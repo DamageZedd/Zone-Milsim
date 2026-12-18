@@ -45,6 +45,7 @@ local env = {
 }
 
 local last_range_ping = nil -- { dist_m, slant_m, incl_deg, azim_deg, t }
+local last_solution = nil   -- cached ballistic solution for handheld 3D calc LCD
 local last_dope = nil       -- cached DOPE snapshot (stays stale without Kestrel)
 local rested = false        -- true when weapon is braced on cover/ground
 local rng_fn = math.random
@@ -84,6 +85,26 @@ function has_kestrel() return has_item("zm_kestrel") end
 function has_lrf_pro() return has_item("zm_f06_lrf_pro") end
 function has_solver()  return has_item("zm_ballistic_calc") end
 function is_rested()   return rested end
+function get_last_solution() return last_solution end
+
+local function active_det_sec()
+	local a = db and db.actor
+	if not a or type(a.active_detector) ~= "function" then return nil end
+	local ok, det = pcall(function() return a:active_detector() end)
+	if ok and det and type(det.section) == "function" then
+		local ok2, s = pcall(function() return det:section() end)
+		if ok2 then return s end
+	end
+	return nil
+end
+
+function is_holding_kestrel() return active_det_sec() == "zm_kestrel" end
+function is_holding_solver()  return active_det_sec() == "zm_ballistic_calc" end
+function is_holding_lrf_pro()
+	local a = db and db.actor
+	local w = a and a.active_item and select(2, pcall(function() return a:active_item() end))
+	return w and type(w.section) == "function" and select(2, pcall(function() return w:section() end)) == "zm_f06_lrf_pro" or false
+end
 
 -- ----------------------------------------------------------------- atmospherics & wind
 function air_density_ratio(temp_c, pressure_hpa, humidity)
@@ -398,6 +419,7 @@ function run_solver(dist_override)
 		spin = cor,
 		wind = wind_on,
 	})
+	last_solution = pt
 	local total_wind = pt.wind_mil + pt.drift_mil
 	local dir_lbl = total_wind >= 0 and "R" or "L"
 	local msg = sformat(gt("ui_st_zm_f11_solver_msg"),
@@ -499,6 +521,21 @@ local function on_range_called(e)
 		azim_deg = e.azim_deg or (dev and dir_azimuth_deg(dev.cam_dir)) or 0,
 		t = zm_core.now(),
 	}
+	-- Keep handheld ballistic calculator LCD live-updated on every range ping
+	if has_solver() then
+		local speed, grav, air_k = active_ballistics()
+		local atm, cor, wind_on = cfg("atmospherics", true), cfg("coriolis", true), cfg("wind", true)
+		local cross_r, head_w = wind_components(last_range_ping.azim_deg, env.wind_speed, env.wind_dir_deg)
+		last_solution = solve_ballistic_point(last_range_ping.dist_m, speed, grav, air_k, {
+			density_ratio = atm and env.density_ratio or 1.0,
+			temp_v_mult = atm and temp_velocity_mult(env.temp_c) or 1.0,
+			azim_deg = last_range_ping.azim_deg,
+			incl_deg = last_range_ping.incl_deg,
+			cross_right = wind_on and cross_r or 0,
+			headwind = wind_on and head_w or 0,
+			coriolis = cor, spin = cor, wind = wind_on,
+		})
+	end
 end
 
 local function ui_call(name, ...)

@@ -1,0 +1,52 @@
+--[[
+	Zone Milsim - F11 Ballistic Calculator Handheld 3D Screen UI (zm_f11_calc_ui)
+	Rendered directly onto the handheld D_CUSTOM device via custom_ui_func.
+--]]
+
+local GUI = nil
+local UPDATE_MS = 250
+
+function get_ui()
+	if not GUI then GUI = ZmF11CalcUI() end
+	return GUI
+end
+
+class "ZmF11CalcUI" (CUIScriptWnd)
+
+function ZmF11CalcUI:__init() super()
+	self:Show(true)
+	self:Enable(true)
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_f11_calc.xml")
+	xml:InitWindow("calc", 0, self)
+
+	self.bg     = xml:InitStatic("calc:bg", self)
+	self.line1  = xml:InitTextWnd("calc:line1", self)
+	self.line2  = xml:InitTextWnd("calc:line2", self)
+	self.line3  = xml:InitTextWnd("calc:line3", self)
+	self.next_t = 0
+end
+
+function ZmF11CalcUI:__finalize()
+	GUI = nil
+end
+
+function ZmF11CalcUI:Update()
+	CUIScriptWnd.Update(self)
+	local tg = time_global()
+	if tg < self.next_t then return end
+	self.next_t = tg + UPDATE_MS
+	if not (zm_f11_ballistics and zm_core and zm_core.enabled("f11")) then return end
+	local pt = zm_f11_ballistics.get_last_solution()
+	if not pt then
+		self.line1:SetText("SOLVER READY")
+		self.line2:SetText("RANGE TARGET")
+		self.line3:SetText("PRESS [U]")
+		return
+	end
+	local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
+	local wdir = tw >= 0 and "R" or "L"
+	self.line1:SetText(string.format("RNG %dm", math.floor((pt.range_m or 0) + 0.5)))
+	self.line2:SetText(string.format("UP %.1fM", pt.elev_mil or 0))
+	self.line3:SetText(string.format("W %.1f%s %.1fs", math.abs(tw), wdir, pt.tof or 0))
+end

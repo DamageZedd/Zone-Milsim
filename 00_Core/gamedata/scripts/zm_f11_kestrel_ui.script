@@ -1,0 +1,48 @@
+--[[
+	Zone Milsim - F11 Kestrel 5700 Handheld 3D Screen UI (zm_f11_kestrel_ui)
+	Rendered directly onto the handheld D_CUSTOM device via custom_ui_func
+	(same pattern as Western Goods' GPS/Rangefinder and ui_dosimeter).
+--]]
+
+local GUI = nil
+local UPDATE_MS = 250
+
+function get_ui()
+	if not GUI then GUI = ZmF11KestrelUI() end
+	return GUI
+end
+
+class "ZmF11KestrelUI" (CUIScriptWnd)
+
+function ZmF11KestrelUI:__init() super()
+	self:Show(true)
+	self:Enable(true)
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_f11_kestrel.xml")
+	xml:InitWindow("kestrel", 0, self)
+
+	self.bg     = xml:InitStatic("kestrel:bg", self)
+	self.line1  = xml:InitTextWnd("kestrel:line1", self)
+	self.line2  = xml:InitTextWnd("kestrel:line2", self)
+	self.line3  = xml:InitTextWnd("kestrel:line3", self)
+	self.next_t = 0
+end
+
+function ZmF11KestrelUI:__finalize()
+	GUI = nil
+end
+
+function ZmF11KestrelUI:Update()
+	CUIScriptWnd.Update(self)
+	local tg = time_global()
+	if tg < self.next_t then return end
+	self.next_t = tg + UPDATE_MS
+	if not (zm_f11_ballistics and zm_core and zm_core.enabled("f11")) then return end
+	local e = zm_f11_ballistics.get_environment()
+	local dev = type(device) == "function" and device() or nil
+	local azim = dev and zm_f11_ballistics.dir_azimuth_deg(dev.cam_dir) or 0
+	local clk = zm_f11_ballistics.wind_clock(azim, e.wind_dir_deg)
+	self.line1:SetText(string.format("W %.1fm/s %dH", e.wind_speed, clk))
+	self.line2:SetText(string.format("T %.0fC %.0fhPa", e.temp_c, e.pressure_hpa))
+	self.line3:SetText(string.format("DA %.2fx", e.density_ratio))
+end
