@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.dds binary
+*.ogg binary
+*.7z binary

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm_f06">
+		<text>F06 Rangefinding</text>
+	</string>
+	<string id="ui_mcm_zm_f06_stub_desc">
+		<text>Mil-dot ranging, a purchasable handheld rangefinder, and a spotter companion that calls range. (Not implemented yet.)</text>
+	</string>
+	<string id="ui_st_zm_f06_name">
+		<text>Rangefinding</text>
+	</string>
+</string_table>

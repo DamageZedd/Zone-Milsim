@@ -1,0 +1,62 @@
+--[[
+	Zone Milsim - F10 Lasting Injuries (stub)
+	After a revive: temporary limp and aim shake until treated by a medic.
+
+	Owner: G1 casualty session. This feature owns ONLY its own files:
+	  scripts/zm_f10_*.script, scripts/modxml_zm_f10*.script,
+	  configs/**/mod_*_zm_f10*.ltx, configs/ui/ui_zm_f10*.xml,
+	  configs/text/eng/ui_st_zm_f10*.xml, textures/ui/zm/f10/**,
+	  sounds/zm/f10/**, anims/zm_f10*, docs/features/f10.md
+	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
+	Contract + core API: docs/ARCHITECTURE.md
+--]]
+
+local FID = "f10"
+
+-- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f10",
+
+	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
+	-- Read values with zm_core.cfg(FID, "key").
+	defaults = {},
+
+	-- MCM rows for this feature's subpage (zm/f10/<id>). zm_mcm sets
+	-- hint = "zm_f10_<id>", so captions are ui_mcm_zm_f10_<id> (+ "_desc").
+	mcm_options = function()
+		return {
+			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f10_stub_desc" },
+		}
+	end,
+
+	-- Player toggled the feature on, or first update of a level with it on.
+	-- Apply effects here. Called again after every level change / load.
+	on_enable = function()
+		zm_core.dbg(FID, "enabled")
+	end,
+
+	-- Player toggled the feature off: undo every effect immediately.
+	on_disable = function()
+		zm_core.dbg(FID, "disabled")
+	end,
+
+	-- Persist plain data only (numbers, strings, booleans, tables of those).
+	save = function(t)
+		t.stub_v = 1
+	end,
+
+	-- t is {} on new games, old saves or saves made without this feature.
+	load = function(t)
+	end,
+}
+
+function on_game_start()
+	-- Register raw engine callbacks HERE (never later: axr_main drops unused
+	-- intercepts at on_game_load). Gate every handler:
+	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
+	--   RegisterScriptCallback("some_callback", handler)
+	-- Core events / ticks are registered once here too and gated automatically:
+	--   zm_core.on("actor_downed", fn, FID)
+	--   zm_core.tick(FID, 250, fn)
+end

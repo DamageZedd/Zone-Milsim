@@ -1,0 +1,63 @@
+--[[
+	Zone Milsim - MCM page builder (zm_mcm)
+	Owned by the core. Builds one "Zone Milsim" entry: a "core" subpage with an
+	enable toggle per feature + debug, then one subpage per feature from its
+	zm_feature.mcm_options(). Never calls ui_mcm.get (forbidden here).
+
+	String ids (MCM derives captions from the option id, so we set hints):
+	  page            ui_mcm_menu_zm
+	  subpage         ui_mcm_menu_zm_<page>        (page = core | f01..f10)
+	  option caption  ui_mcm_zm_<page>_<id>        hint "zm_<page>_<id>"
+	  option tooltip  ui_mcm_zm_<page>_<id>_desc
+	Values: ui_mcm.get("zm/<page>/<id>") - read only via zm_core.cfg/enabled.
+--]]
+
+local NO_HINT = { desc = true, line = true, slide = true, title = true }
+
+local function hintify(page, rows)
+	for _, row in ipairs(rows) do
+		if type(row) == "table" and row.id and not row.hint and not NO_HINT[row.type] then
+			row.hint = "zm_" .. page .. "_" .. row.id
+		end
+	end
+	return rows
+end
+
+local function core_rows()
+	local rows = {
+		{ id = "core_desc", type = "desc", text = "ui_mcm_zm_core_desc" },
+	}
+	for _, f in ipairs(zm_core.features()) do
+		table.insert(rows, { id = f.id .. "_enabled", type = "check", val = 1, def = true })
+	end
+	table.insert(rows, { id = "line_debug", type = "line" })
+	table.insert(rows, { id = "debug", type = "check", val = 1, def = false })
+	return rows
+end
+
+local function feature_rows(id)
+	local tbl = zm_core.get_feature(id)
+	local rows
+	if tbl and type(tbl.mcm_options) == "function" then
+		local ok, r = pcall(tbl.mcm_options)
+		if ok and type(r) == "table" then
+			rows = r
+		else
+			zm_core.log(id, "mcm_options error: %s", tostring(r))
+		end
+	end
+	if not rows or #rows == 0 then
+		rows = { { id = "stub_desc", type = "desc", text = "ui_mcm_zm_" .. id .. "_stub_desc" } }
+	end
+	return hintify(id, rows)
+end
+
+function on_mcm_load()
+	local gr = {
+		{ id = "core", sh = true, text = "ui_mcm_menu_zm_core", gr = hintify("core", core_rows()) },
+	}
+	for _, f in ipairs(zm_core.features()) do
+		table.insert(gr, { id = f.id, sh = true, text = "ui_mcm_menu_zm_" .. f.id, gr = feature_rows(f.id) })
+	end
+	return { id = "zm", gr = gr }
+end

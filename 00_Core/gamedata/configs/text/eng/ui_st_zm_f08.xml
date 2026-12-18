@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm_f08">
+		<text>F08 Suppression</text>
+	</string>
+	<string id="ui_mcm_zm_f08_stub_desc">
+		<text>Near misses cause sway and aim penalty on the player; NPCs under fire seek cover. (Not implemented yet.)</text>
+	</string>
+	<string id="ui_st_zm_f08_name">
+		<text>Suppression</text>
+	</string>
+</string_table>

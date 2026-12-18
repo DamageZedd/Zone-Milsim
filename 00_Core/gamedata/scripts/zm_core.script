@@ -1,0 +1,607 @@
+--[[
+	Zone Milsim - shared core (zm_core)
+	Owned by the core. Feature sessions must NOT edit this file; request changes
+	in notes. Full API reference: docs/ARCHITECTURE.md
+
+	Provides: static feature registry + enable gates, config cache (MCM optional),
+	logging, error-isolated event bus, throttled tick scheduler, player downed
+	state, wounded-NPC registry, per-limb damage store, companion list, and one
+	versioned save blob (m_data.zone_milsim) with a sub-table per feature.
+--]]
+
+VERSION = 1
+ACTOR_ID = 0
+
+local pairs, ipairs, type, pcall, tostring, tonumber = pairs, ipairs, type, pcall, tostring, tonumber
+local sformat, sfind, slower, tinsert, tremove = string.format, string.find, string.lower, table.insert, table.remove
+
+-- ----------------------------------------------------------------- registry
+-- Fixed list. Adding a feature = one line here (parent session only).
+FEATURES = {
+	{ id = "f01", module = "zm_f01_downed" },
+	{ id = "f02", module = "zm_f02_triage" },
+	{ id = "f03", module = "zm_f03_medics" },
+	{ id = "f04", module = "zm_f04_drag" },
+	{ id = "f05", module = "zm_f05_zeroing" },
+	{ id = "f06", module = "zm_f06_rangefinding" },
+	{ id = "f07", module = "zm_f07_callouts" },
+	{ id = "f08", module = "zm_f08_suppression" },
+	{ id = "f09", module = "zm_f09_iff" },
+	{ id = "f10", module = "zm_f10_injuries" },
+}
+
+LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }
+local LIMB_SET = {}
+for _, l in ipairs(LIMBS) do LIMB_SET[l] = true end
+
+local feature_by_id = {}
+for _, f in ipairs(FEATURES) do feature_by_id[f.id] = f end
+
+local enabled_cache = {}   -- id -> bool (unset = enabled until settings are read)
+local cfg_cache = {}       -- id -> { key -> value }
+local debug_on = false
+local started = false      -- true between actor_on_first_update and net_destroy
+local active = {}          -- id -> bool, features whose on_enable ran
+local missing_logged = {}
+
+-- ----------------------------------------------------------------- logging
+function log(owner, fmt, ...)
+	local ok, msg = pcall(sformat, tostring(fmt), ...)
+	printf("[ZM][%s] %s", tostring(owner or "core"), ok and msg or tostring(fmt))
+end
+
+function dbg(owner, fmt, ...)
+	if debug_on then log(owner, fmt, ...) end
+end
+
+function is_debug() return debug_on end
+
+-- ----------------------------------------------------------------- features
+function features() return FEATURES end
+
+-- Returns the feature's zm_feature table, or nil (logged once) if the module
+-- is missing or failed to load.
+function get_feature(id)
+	local f = feature_by_id[id]
+	if not f then return nil end
+	local ok, mod = pcall(function() return _G[f.module] end)
+	local tbl = ok and type(mod) == "table" and mod.zm_feature
+	if type(tbl) ~= "table" then
+		if not missing_logged[id] then
+			missing_logged[id] = true
+			log("core", "feature %s (%s) missing or failed to load", id, f.module)
+		end
+		return nil
+	end
+	return tbl
+end
+
+function enabled(id)
+	if id == nil or id == "core" then return true end
+	local v = enabled_cache[id]
+	if v == nil then return feature_by_id[id] ~= nil end
+	return v
+end
+
+function cfg(id, key)
+	local c = cfg_cache[id]
+	if c and c[key] ~= nil then return c[key] end
+	local f = get_feature(id)
+	if f and type(f.defaults) == "table" then return f.defaults[key] end
+	return nil
+end
+
+local function mcm_get(path)
+	if type(ui_mcm) ~= "table" or type(ui_mcm.get) ~= "function" then return nil end
+	local ok, v = pcall(ui_mcm.get, path)
+	if ok then return v end
+	return nil
+end
+
+-- Default values for a feature: `def` of its MCM option rows, overridden by
+-- zm_feature.defaults (so either can be the single source).
+local function feature_defaults(f)
+	local d = {}
+	if type(f.mcm_options) == "function" then
+		local ok, rows = pcall(f.mcm_options)
+		if ok and type(rows) == "table" then
+			for _, r in ipairs(rows) do
+				if type(r) == "table" and r.id and r.def ~= nil then d[r.id] = r.def end
+			end
+		end
+	end
+	if type(f.defaults) == "table" then
+		for k, v in pairs(f.defaults) do d[k] = v end
+	end
+	return d
+end
+
+local function call_feature(id, fname, ...)
+	local f = get_feature(id)
+	if not f or type(f[fname]) ~= "function" then return end
+	local ok, err = pcall(f[fname], ...)
+	if not ok then log(id, "%s error: %s", fname, tostring(err)) end
+end
+
+local function set_active(id, state)
+	if (active[id] or false) == state then return end
+	active[id] = state
+	call_feature(id, state and "on_enable" or "on_disable")
+end
+
+-- Reads MCM into caches. Never call at script load or from on_mcm_load.
+function refresh_settings()
+	debug_on = mcm_get("zm/core/debug") == true
+	for _, f in ipairs(FEATURES) do
+		local id = f.id
+		local v = mcm_get("zm/core/" .. id .. "_enabled")
+		local was = enabled(id)
+		local is_on = (v == nil) or (v == true)
+		enabled_cache[id] = is_on
+		local tbl = get_feature(id)
+		local c = {}
+		if tbl then
+			for k, def in pairs(feature_defaults(tbl)) do
+				local mv = mcm_get("zm/" .. id .. "/" .. k)
+				if mv == nil then c[k] = def else c[k] = mv end
+			end
+		end
+		cfg_cache[id] = c
+		if started and was ~= is_on then
+			set_active(id, is_on)
+			emit("feature_toggled", id, is_on)
+		end
+	end
+end
+
+-- ----------------------------------------------------------------- events
+local listeners = {} -- event -> array of { fn, owner }
+
+function on(event, fn, owner)
+	if type(event) ~= "string" or type(fn) ~= "function" then
+		log(owner, "on(): bad args for event %s", tostring(event))
+		return
+	end
+	listeners[event] = listeners[event] or {}
+	tinsert(listeners[event], { fn = fn, owner = owner or "core" })
+end
+
+function off(event, fn)
+	local l = listeners[event]
+	if not l then return end
+	for i = #l, 1, -1 do
+		if l[i].fn == fn then tremove(l, i) end
+	end
+end
+
+function emit(event, ...)
+	local l = listeners[event]
+	if not l then return end
+	local snapshot = {}
+	for i = 1, #l do snapshot[i] = l[i] end
+	for i = 1, #snapshot do
+		local e = snapshot[i]
+		if enabled(e.owner) then
+			local ok, err = pcall(e.fn, ...)
+			if not ok then log(e.owner, "listener error in '%s': %s", event, tostring(err)) end
+		end
+	end
+end
+
+-- ----------------------------------------------------------------- ticks
+local ticks = {} -- array of { owner, interval, fn, next }
+
+function now() return time_global() end
+
+-- fn(now_ms) runs at most every interval_ms while owner is enabled.
+-- A tick that errors is logged and removed (no per-frame log spam).
+function tick(owner, interval_ms, fn)
+	if type(fn) ~= "function" then return end
+	tinsert(ticks, { owner = owner or "core", interval = tonumber(interval_ms) or 0, fn = fn, next = 0 })
+end
+
+function untick(owner, fn)
+	for i = #ticks, 1, -1 do
+		local t = ticks[i]
+		if t.owner == owner and (fn == nil or t.fn == fn) then tremove(ticks, i) end
+	end
+end
+
+local function actor_on_update()
+	if #ticks == 0 then return end
+	local t_now = time_global()
+	local i = 1
+	while i <= #ticks do
+		local t = ticks[i]
+		local removed = false
+		if t_now >= t.next and enabled(t.owner) then
+			t.next = t_now + t.interval
+			local ok, err = pcall(t.fn, t_now)
+			if not ok then
+				log(t.owner, "tick error (tick removed): %s", tostring(err))
+				tremove(ticks, i)
+				removed = true
+			end
+		end
+		if not removed then i = i + 1 end
+	end
+end
+
+function dist(a, b)
+	if not (a and b) then return nil end
+	local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
+	return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+-- ----------------------------------------------------------------- downed (player)
+local actor_downed = false
+local actor_info = nil
+
+function is_actor_downed() return actor_downed end
+function actor_downed_info() return actor_info end
+
+-- F01 owns the decision; core stores it and broadcasts.
+-- (true, info) = downed | (false) = revived | (false, nil, true) = bled out
+function set_actor_downed(state, info, bled_out)
+	if state then
+		if actor_downed then return end
+		actor_downed = true
+		actor_info = type(info) == "table" and info or {}
+		actor_info.t = actor_info.t or time_global()
+		emit("actor_downed", actor_info)
+	else
+		if not actor_downed then return end
+		local last = actor_info
+		actor_downed = false
+		actor_info = nil
+		emit(bled_out and "actor_bled_out" or "actor_revived", last)
+	end
+end
+
+-- ----------------------------------------------------------------- downed NPC registry
+local downed = {} -- id -> info
+
+local function to_id(x)
+	if type(x) == "number" then return x end
+	if type(x) == "userdata" or type(x) == "table" then
+		local ok, id = pcall(function() return x:id() end)
+		if ok then return id end
+	end
+	return nil
+end
+
+function mark_npc_downed(id, state, info)
+	id = to_id(id)
+	if not id then return end
+	if state then
+		if downed[id] then return end
+		downed[id] = type(info) == "table" and info or {}
+		downed[id].t = downed[id].t or time_global()
+		emit("npc_downed", id, downed[id])
+	else
+		if not downed[id] then return end
+		local last = downed[id]
+		downed[id] = nil
+		emit("npc_revived", id, last)
+	end
+end
+
+-- True if registered OR in vanilla wounded state (online NPCs only).
+function is_npc_downed(x)
+	local id = to_id(x)
+	if not id then return false end
+	if downed[id] then return true end
+	local obj = (type(x) ~= "number") and x or (level and level.object_by_id(id))
+	if obj and xr_wounded and xr_wounded.is_wounded then
+		local ok, w = pcall(xr_wounded.is_wounded, obj)
+		return ok and w == true
+	end
+	return false
+end
+
+function downed_npcs()
+	local out = {}
+	for id, info in pairs(downed) do out[id] = info end
+	return out
+end
+
+-- ----------------------------------------------------------------- limb store
+local MAX_NPC_LIMBS = 64
+local limbs = {}      -- id -> { limb -> record }
+local limb_touch = {} -- id -> monotonic counter (for eviction)
+local touch_seq = 0
+local limb_npc_count = 0
+
+-- Numeric fallback = stalker skeleton bone ids (as used by BHS).
+local BONE_NUM = {
+	[14] = "head", [15] = "head", [16] = "head", [17] = "head", [19] = "head",
+	[2] = "torso", [11] = "torso", [12] = "torso", [13] = "torso",
+	[20] = "leftarm", [21] = "leftarm", [22] = "leftarm", [23] = "leftarm",
+	[33] = "rightarm", [34] = "rightarm", [35] = "rightarm", [36] = "rightarm",
+	[3] = "leftleg", [4] = "leftleg",
+	[7] = "rightleg", [8] = "rightleg",
+}
+
+local function limb_from_name(n)
+	n = slower(n)
+	if sfind(n, "head") or sfind(n, "neck") or sfind(n, "jaw") or sfind(n, "eye") then return "head" end
+	local side = ((sfind(n, "_l_") or sfind(n, "left")) and "left")
+		or ((sfind(n, "_r_") or sfind(n, "right")) and "right") or nil
+	if side then
+		if sfind(n, "thigh") or sfind(n, "calf") or sfind(n, "foot") or sfind(n, "toe") then
+			return side .. "leg"
+		end
+		if sfind(n, "clavicle") or sfind(n, "arm") or sfind(n, "hand") or sfind(n, "finger") then
+			return side .. "arm"
+		end
+	end
+	return nil
+end
+
+-- Uses Modded Exes game_object:bone_name(id) when available, else numeric map.
+function limb_from_bone(obj, bone_id)
+	bone_id = tonumber(bone_id)
+	if obj and bone_id then
+		local ok, name = pcall(function() return obj:bone_name(bone_id) end)
+		if ok and type(name) == "string" and name ~= "" then
+			return limb_from_name(name) or "torso"
+		end
+	end
+	return (bone_id and BONE_NUM[bone_id]) or "torso"
+end
+
+local function new_limb()
+	return { dmg = 0, bleed = 0, fracture = false, bandaged = false, splinted = false }
+end
+
+local function evict_oldest(protect_id)
+	local oldest_id, oldest_t
+	for id, t in pairs(limb_touch) do
+		if id ~= ACTOR_ID and id ~= protect_id and (oldest_t == nil or t < oldest_t) then
+			oldest_id, oldest_t = id, t
+		end
+	end
+	if oldest_id then
+		limbs[oldest_id] = nil
+		limb_touch[oldest_id] = nil
+		limb_npc_count = limb_npc_count - 1
+	end
+end
+
+local function ensure_limbs(id)
+	local rec = limbs[id]
+	if not rec then
+		rec = {}
+		for _, l in ipairs(LIMBS) do rec[l] = new_limb() end
+		limbs[id] = rec
+		if id ~= ACTOR_ID then
+			limb_npc_count = limb_npc_count + 1
+			if limb_npc_count > MAX_NPC_LIMBS then evict_oldest(id) end
+		end
+	end
+	touch_seq = touch_seq + 1
+	limb_touch[id] = touch_seq
+	return rec
+end
+
+function add_limb_damage(id, limb, amount, bone_id)
+	id = to_id(id)
+	amount = tonumber(amount)
+	if not id or not LIMB_SET[limb] or not amount then return end
+	local rec = ensure_limbs(id)
+	rec[limb].dmg = rec[limb].dmg + amount
+	emit("limb_damaged", id, limb, amount, bone_id)
+end
+
+-- Returns the live record table (mutate via set_limb) or nil.
+function get_limbs(id)
+	id = to_id(id)
+	return id and limbs[id] or nil
+end
+
+function set_limb(id, limb, field, value)
+	id = to_id(id)
+	if not id or not LIMB_SET[limb] or type(field) ~= "string" then return end
+	ensure_limbs(id)[limb][field] = value
+end
+
+function clear_limbs(id)
+	id = to_id(id)
+	if not id or not limbs[id] then return end
+	limbs[id] = nil
+	limb_touch[id] = nil
+	if id ~= ACTOR_ID then limb_npc_count = limb_npc_count - 1 end
+end
+
+-- ----------------------------------------------------------------- companions
+local comp_cache, comp_set, comp_time = {}, {}, -1
+local COMP_MEMO_MS = 1000
+
+-- Array of companion NPC ids (memoized 1 s).
+function get_companions()
+	local t = time_global()
+	if comp_time >= 0 and t - comp_time < COMP_MEMO_MS then return comp_cache end
+	local list, set = {}, {}
+	local ok, squads = pcall(function() return axr_companions.companion_squads end)
+	if ok and type(squads) == "table" then
+		for _, squad in pairs(squads) do
+			local ok2 = pcall(function()
+				for m in squad:squad_members() do
+					if m and m.id and not set[m.id] then
+						set[m.id] = true
+						tinsert(list, m.id)
+					end
+				end
+			end)
+			if not ok2 then dbg("core", "squad_members failed") end
+		end
+	end
+	comp_cache, comp_set, comp_time = list, set, t
+	return list
+end
+
+function is_companion(x)
+	if x == nil then return false end
+	if type(x) ~= "number" then
+		local ok, has = pcall(function() return x:has_info("npcx_is_companion") end)
+		if ok and has then return true end
+	end
+	local id = to_id(x)
+	if not id then return false end
+	get_companions()
+	return comp_set[id] == true
+end
+
+-- ----------------------------------------------------------------- save / load
+-- Plain-data deep copy (drops functions/userdata, guards cycles).
+local function copy_plain(v, seen)
+	local tv = type(v)
+	if tv == "number" or tv == "string" or tv == "boolean" then return v end
+	if tv ~= "table" then return nil end
+	seen = seen or {}
+	if seen[v] then return nil end
+	seen[v] = true
+	local out = {}
+	for k, x in pairs(v) do
+		local tk = type(k)
+		if tk == "number" or tk == "string" then
+			local cx = copy_plain(x, seen)
+			if cx ~= nil then out[k] = cx end
+		end
+	end
+	seen[v] = nil
+	return out
+end
+
+local function reset_state()
+	actor_downed, actor_info = false, nil
+	downed = {}
+	limbs, limb_touch, touch_seq, limb_npc_count = {}, {}, 0, 0
+end
+
+function save_state(m_data)
+	if type(m_data) ~= "table" then return end
+	local blob = { v = VERSION, core = {
+		actor_downed = actor_downed,
+		actor_info = copy_plain(actor_info),
+		downed = copy_plain(downed),
+		limbs = copy_plain(limbs),
+	} }
+	for _, f in ipairs(FEATURES) do
+		local tbl = get_feature(f.id)
+		if tbl and type(tbl.save) == "function" then
+			local sub = {}
+			local ok, err = pcall(tbl.save, sub)
+			if ok then blob[f.id] = copy_plain(sub)
+			else log(f.id, "save error: %s", tostring(err)) end
+		end
+	end
+	m_data.zone_milsim = blob
+end
+
+local function load_core(c)
+	if c.actor_downed == true then
+		actor_downed = true
+		actor_info = type(c.actor_info) == "table" and c.actor_info or {}
+	end
+	if type(c.downed) == "table" then
+		for id, info in pairs(c.downed) do
+			id = tonumber(id)
+			if id then downed[id] = type(info) == "table" and info or {} end
+		end
+	end
+	if type(c.limbs) == "table" then
+		for id, rec in pairs(c.limbs) do
+			id = tonumber(id)
+			if id and type(rec) == "table" then
+				local r = ensure_limbs(id)
+				for _, l in ipairs(LIMBS) do
+					if type(rec[l]) == "table" then
+						for k, v in pairs(rec[l]) do r[l][k] = v end
+					end
+				end
+			end
+		end
+	end
+end
+
+function load_state(m_data)
+	reset_state()
+	local blob = type(m_data) == "table" and m_data.zone_milsim or nil
+	if type(blob) ~= "table" then blob = nil end
+	if blob and tonumber(blob.v) ~= VERSION then
+		log("core", "save blob version %s unsupported (expected %d); starting clean", tostring(blob.v), VERSION)
+		blob = nil
+	end
+	load_core(blob and type(blob.core) == "table" and blob.core or {})
+	for _, f in ipairs(FEATURES) do
+		local tbl = get_feature(f.id)
+		if tbl and type(tbl.load) == "function" then
+			local sub = blob and type(blob[f.id]) == "table" and blob[f.id] or {}
+			local ok, err = pcall(tbl.load, sub)
+			if not ok then log(f.id, "load error: %s", tostring(err)) end
+		end
+	end
+end
+
+-- Server objects exist by first update; drop registry entries for gone NPCs.
+local function prune_missing()
+	if type(alife) ~= "function" then return end
+	local sim = alife()
+	if not sim then return end
+	local function exists(id)
+		if id == ACTOR_ID then return true end
+		local ok, se = pcall(function() return sim:object(id) end)
+		return ok and se ~= nil
+	end
+	for id in pairs(downed) do
+		if not exists(id) then downed[id] = nil end
+	end
+	for id in pairs(limbs) do
+		if not exists(id) then clear_limbs(id) end
+	end
+end
+
+-- ----------------------------------------------------------------- engine callbacks
+local function casualty_features_on()
+	return enabled("f02") or enabled("f03") or enabled("f10")
+end
+
+local function npc_on_hit_callback(npc, amount, local_direction, who, bone_id)
+	if not npc or not casualty_features_on() then return end
+	amount = tonumber(amount)
+	if not amount or amount <= 0 then return end
+	if not is_companion(npc) then return end
+	add_limb_damage(npc, limb_from_bone(npc, bone_id), amount, bone_id)
+end
+
+local function actor_on_first_update()
+	refresh_settings()
+	prune_missing()
+	started = true
+	for _, f in ipairs(FEATURES) do
+		if enabled(f.id) then set_active(f.id, true) end
+	end
+	log("core", "Zone Milsim core v%d ready (debug=%s)", VERSION, tostring(debug_on))
+end
+
+local function on_option_change()
+	refresh_settings()
+end
+
+-- Level change / quit: features get on_enable again at the next first update.
+-- (on_disable is NOT called here; it means "player turned the feature off".)
+local function actor_on_net_destroy()
+	started = false
+	for id in pairs(active) do active[id] = false end
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+	RegisterScriptCallback("actor_on_update", actor_on_update)
+	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
+	RegisterScriptCallback("on_option_change", on_option_change)
+	RegisterScriptCallback("npc_on_hit_callback", npc_on_hit_callback)
+	RegisterScriptCallback("save_state", save_state)
+	RegisterScriptCallback("load_state", load_state)
+end

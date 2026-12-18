@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm_f09">
+		<text>F09 Friend-or-Foe ID</text>
+	</string>
+	<string id="ui_mcm_zm_f09_stub_desc">
+		<text>IR strobes on friendlies visible in night vision, and friendly-fire consequences. (Not implemented yet.)</text>
+	</string>
+	<string id="ui_st_zm_f09_name">
+		<text>Friend-or-Foe ID</text>
+	</string>
+</string_table>

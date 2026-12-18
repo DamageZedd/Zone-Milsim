@@ -1,6 +1,6 @@
 # Zone Milsim — Design (core + feature seams)
 
-Date: 2026-12-18 · Status: draft for approval
+Date: 2026-12-18 · Status: approved 2026-12-18
 
 ## Intent
 
@@ -188,9 +188,10 @@ document them in their own `docs/features/fNN.md`.
 One mod entry **Zone Milsim** (`zm`): a `core` subpage (one enable checkbox per
 feature + debug logging), then one subpage per feature built from its
 `mcm_options()`. Paths: `zm/core/f01_enabled`, `zm/f05/<key>`. Never call
-`ui_mcm.get` inside `on_mcm_load`. MCM derives string ids from the path:
-`ui_mcm_zm` (page), `ui_mcm_zm_core`, `ui_mcm_zm_core_f01_enabled`, `ui_mcm_zm_f05`
-(subpage), `ui_mcm_zm_f05_<key>` and optional `ui_mcm_zm_f05_<key>_desc` (hint).
+`ui_mcm.get` inside `on_mcm_load`. MCM builds option captions from the option
+*id* (not the path), so `zm_mcm` sets `hint = "zm_<page>_<id>"`: page
+`ui_mcm_menu_zm`, subpage `ui_mcm_menu_zm_<page>`, option `ui_mcm_zm_<page>_<id>`
+(+ `_desc` tooltip). Details in ARCHITECTURE.md.
 Each feature defines its own ids in its own `ui_st_zm_fNN.xml`; missing ids show
 as raw keys, not crashes. Text XML: `windows-1251` header, ASCII-only content.
 

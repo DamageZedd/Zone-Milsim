@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm_f07">
+		<text>F07 Contact Callouts</text>
+	</string>
+	<string id="ui_mcm_zm_f07_stub_desc">
+		<text>Companions call out contacts with direction and distance; a radio item extends range. (Not implemented yet.)</text>
+	</string>
+	<string id="ui_st_zm_f07_name">
+		<text>Contact Callouts</text>
+	</string>
+</string_table>

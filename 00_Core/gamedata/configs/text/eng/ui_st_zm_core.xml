@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm">
+		<text>Zone Milsim</text>
+	</string>
+	<string id="ui_mcm_menu_zm_core">
+		<text>Features</text>
+	</string>
+	<string id="ui_mcm_zm_core_desc">
+		<text>Zone Milsim: turn each module on or off. Each module has its own page below with its settings.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f01_enabled">
+		<text>F01 Downed State</text>
+	</string>
+	<string id="ui_mcm_zm_core_f01_enabled_desc">
+		<text>Instead of dying you go down for a while, can crawl, and bleed out unless revived.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f02_enabled">
+		<text>F02 Limb Triage</text>
+	</string>
+	<string id="ui_mcm_zm_core_f02_enabled_desc">
+		<text>Inspect yourself or a companion limb by limb: bandage, splint and stop bleeding per limb.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f03_enabled">
+		<text>F03 AI Medics</text>
+	</string>
+	<string id="ui_mcm_zm_core_f03_enabled_desc">
+		<text>Friendly NPCs notice a downed player or companion mid-fight, move to them and treat them.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f04_enabled">
+		<text>F04 Drag Wounded</text>
+	</string>
+	<string id="ui_mcm_zm_core_f04_enabled_desc">
+		<text>Drag a downed companion to cover.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f05_enabled">
+		<text>F05 Scope Zeroing</text>
+	</string>
+	<string id="ui_mcm_zm_core_f05_enabled_desc">
+		<text>Per-weapon adjustable zero (100/200/300 m...) via key, saved per weapon.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f06_enabled">
+		<text>F06 Rangefinding</text>
+	</string>
+	<string id="ui_mcm_zm_core_f06_enabled_desc">
+		<text>Mil-dot ranging, a purchasable handheld rangefinder, and a spotter companion that calls range.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f07_enabled">
+		<text>F07 Contact Callouts</text>
+	</string>
+	<string id="ui_mcm_zm_core_f07_enabled_desc">
+		<text>Companions call out contacts with direction and distance; a radio item extends range.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f08_enabled">
+		<text>F08 Suppression</text>
+	</string>
+	<string id="ui_mcm_zm_core_f08_enabled_desc">
+		<text>Near misses cause sway and aim penalty on the player; NPCs under fire seek cover.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f09_enabled">
+		<text>F09 Friend-or-Foe ID</text>
+	</string>
+	<string id="ui_mcm_zm_core_f09_enabled_desc">
+		<text>IR strobes on friendlies visible in night vision, and friendly-fire consequences.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f10_enabled">
+		<text>F10 Lasting Injuries</text>
+	</string>
+	<string id="ui_mcm_zm_core_f10_enabled_desc">
+		<text>After a revive: temporary limp and aim shake until treated by a medic.</text>
+	</string>
+	<string id="ui_mcm_zm_core_debug">
+		<text>Debug logging</text>
+	</string>
+	<string id="ui_mcm_zm_core_debug_desc">
+		<text>Write detailed [ZM] lines to the game log.</text>
+	</string>
+</string_table>

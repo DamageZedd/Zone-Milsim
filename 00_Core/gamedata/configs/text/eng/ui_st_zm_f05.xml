@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm_f05">
+		<text>F05 Scope Zeroing</text>
+	</string>
+	<string id="ui_mcm_zm_f05_stub_desc">
+		<text>Per-weapon adjustable zero (100/200/300 m...) via key, saved per weapon. (Not implemented yet.)</text>
+	</string>
+	<string id="ui_st_zm_f05_name">
+		<text>Scope Zeroing</text>
+	</string>
+</string_table>
