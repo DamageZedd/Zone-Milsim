@@ -334,6 +334,51 @@ test("every MCM text id exists in localization XML", function()
 	ok(not xml:find("[\128-\255]"), "ASCII only")
 end)
 
+test("core load clears actor_downed when f01 is disabled", function()
+	local c = boot({})
+	c.set_actor_downed(true, { cause = "test" })
+	local m = {}
+	c.save_state(m)
+	eq(c.is_actor_downed(), true)
+
+	local c2 = boot({ ["zm/core/f01_enabled"] = false })
+	c2.load_state(m)
+	eq(c2.is_actor_downed(), false)
+end)
+
+test("core load re-anchors downed timestamps to current clock", function()
+	local c = boot({})
+	H.clock = 50000
+	c.set_actor_downed(true, { cause = "test" })
+	c.mark_npc_downed(42, true, { cause = "test" })
+	local m = {}
+	c.save_state(m)
+
+	H.clock = 100
+	c.load_state(m)
+	eq(c.actor_downed_info().t, 100)
+	eq(c.downed_npcs()[42].t, 100)
+end)
+
+test("mark_npc_downed death/bled_out/silent do not emit npc_revived", function()
+	local c = boot({})
+	local ev = {}
+	c.on("npc_revived", function(id) ev[#ev + 1] = "rev:" .. id end, "core")
+	c.on("npc_died", function(id) ev[#ev + 1] = "died:" .. id end, "core")
+	c.on("npc_bled_out", function(id) ev[#ev + 1] = "bled:" .. id end, "core")
+
+	c.mark_npc_downed(1, true)
+	c.mark_npc_downed(1, false, nil, true)
+	c.mark_npc_downed(2, true)
+	c.mark_npc_downed(2, false, nil, "bled_out")
+	c.mark_npc_downed(3, true)
+	c.mark_npc_downed(3, false, nil, "silent")
+	c.mark_npc_downed(4, true)
+	c.mark_npc_downed(4, false)
+
+	eq(table.concat(ev, ","), "died:1,bled:2,rev:4")
+end)
+
 -- ------------------------------------------------------------ feature tests
 -- Each feature owns tests/fNN_test.lua (optional). Use the global H
 -- (H.test, H.eq, H.ok, H.load_script, H.fire, ...). Define extra engine stubs

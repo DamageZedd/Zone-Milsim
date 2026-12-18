@@ -38,6 +38,7 @@ local orig = nil           -- { crouch, accel } saved movement coefs
 local comp = {}            -- id -> remaining ms (downed companions)
 local comp_last = nil
 local loaded_remaining = nil
+local lethal_until = -1    -- F02 lethal wound bypass window (time_global ms)
 
 local function cfg(k) return zm_core.cfg(FID, k) end
 local function num(k, d) return tonumber(cfg(k)) or d end
@@ -172,6 +173,15 @@ end
 
 local function actor_on_before_death(who_id, flags)
 	if not zm_core.enabled(FID) or allow_death or type(flags) ~= "table" or not db.actor then return end
+	if lethal_until >= 0 and zm_core.now() <= lethal_until then
+		lethal_until = -1
+		if zm_core.is_actor_downed() then
+			clear_effects()
+			zm_core.set_actor_downed(false, nil, true)
+		end
+		zm_core.log(FID, "lethal F02 wound bypassed downed state")
+		return
+	end
 	if not zm_core.is_actor_downed() and death_game_mode() then return end
 	flags.ret_value = false
 	if zm_core.is_actor_downed() then
@@ -296,7 +306,7 @@ local function npc_tick(t)
 			local h = get_health(npc) or 0
 			if not alive then
 				comp[id] = nil
-				zm_core.mark_npc_downed(id, false)
+				zm_core.mark_npc_downed(id, false, nil, true)
 			elseif h > NPC_REVIVED_HP then
 				comp[id] = nil
 				zm_core.mark_npc_downed(id, false)
@@ -312,7 +322,7 @@ local function npc_tick(t)
 					comp[id] = nil
 					try(function() npc:kill(npc) end)
 					zm_core.emit("f01_npc_bled_out", id)
-					zm_core.mark_npc_downed(id, false)
+					zm_core.mark_npc_downed(id, false, nil, "bled_out")
 					zm_core.log(FID, "companion %s bled out", tostring(id))
 				end
 			end
@@ -390,6 +400,13 @@ local function actor_on_net_destroy()
 	applied, orig, last_tick, comp_last = false, nil, nil, nil
 end
 
+local function on_f02_wound(id, wound)
+	if id ~= 0 or type(wound) ~= "table" or wound.lethal ~= true then return end
+	if zm_core.enabled("f02") and zm_core.cfg("f02", "lethal_wounds") ~= false then
+		lethal_until = zm_core.now() + 2000
+	end
+end
+
 function on_game_start()
 	RegisterScriptCallback("actor_on_before_death", actor_on_before_death)
 	RegisterScriptCallback("actor_on_item_before_use", actor_on_item_before_use)
@@ -398,6 +415,7 @@ function on_game_start()
 	RegisterScriptCallback("npc_on_before_hit", npc_on_before_hit)
 	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
 	zm_core.on("actor_revived", on_actor_revived, FID)
+	zm_core.on("f02_wound", on_f02_wound, FID)
 	zm_core.tick(FID, TICK_MS, player_tick)
 	zm_core.tick(FID, NPC_TICK_MS, npc_tick)
 end

@@ -270,7 +270,7 @@ local function to_id(x)
 	return nil
 end
 
-function mark_npc_downed(id, state, info)
+function mark_npc_downed(id, state, info, dead)
 	id = to_id(id)
 	if not id then return end
 	if state then
@@ -282,7 +282,13 @@ function mark_npc_downed(id, state, info)
 		if not downed[id] then return end
 		local last = downed[id]
 		downed[id] = nil
-		emit("npc_revived", id, last)
+		if dead == "silent" then
+			return
+		elseif dead then
+			emit(dead == "bled_out" and "npc_bled_out" or "npc_died", id, last)
+		else
+			emit("npc_revived", id, last)
+		end
 	end
 end
 
@@ -500,14 +506,26 @@ function save_state(m_data)
 end
 
 local function load_core(c)
+	local now_t = time_global()
 	if c.actor_downed == true then
-		actor_downed = true
-		actor_info = type(c.actor_info) == "table" and c.actor_info or {}
+		if enabled("f01") then
+			actor_downed = true
+			actor_info = type(c.actor_info) == "table" and c.actor_info or {}
+			actor_info.t = now_t
+		else
+			actor_downed = false
+			actor_info = nil
+			dbg("core", "clearing saved actor_downed state because f01 is disabled")
+		end
 	end
 	if type(c.downed) == "table" then
 		for id, info in pairs(c.downed) do
 			id = tonumber(id)
-			if id then downed[id] = type(info) == "table" and info or {} end
+			if id then
+				local entry = type(info) == "table" and info or {}
+				entry.t = now_t
+				downed[id] = entry
+			end
 		end
 	end
 	if type(c.limbs) == "table" then
