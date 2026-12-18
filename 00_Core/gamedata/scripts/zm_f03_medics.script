@@ -1,62 +1,296 @@
 --[[
-	Zone Milsim - F03 AI Medics (stub)
-	Friendly NPCs notice a downed player or companion mid-fight, move to them and treat them.
+	Zone Milsim - F03 AI Medics
+	Companions (and, optionally, any friendly NPC) come to a downed player and
+	revive them with a medkit from their inventory. Downed companions are
+	already helped by vanilla xr_help_wounded (F01 puts them in vanilla wounded
+	state), so F03 only adds the player as a help target.
 
-	Owner: G1 casualty session. This feature owns ONLY its own files:
-	  scripts/zm_f03_*.script, scripts/modxml_zm_f03*.script,
-	  configs/**/mod_*_zm_f03*.ltx, configs/ui/ui_zm_f03*.xml,
-	  configs/text/eng/ui_st_zm_f03*.xml, textures/ui/zm/f03/**,
-	  sounds/zm/f03/**, anims/zm_f03*, docs/features/f03.md
-	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
-	Contract + core API: docs/ARCHITECTURE.md
+	How: a narrow wrap of xr_help_wounded.evaluator_wounded_exist.find_valid_target
+	makes ONE claimed medic select the actor (selected_id 0); the vanilla
+	action then paths there and plays its help_victim animation. F03's own tick
+	revives once the medic has stayed next to the player for revive_s. The
+	vanilla help_wounded() animation callback is skipped for the actor target
+	(it would hand the player a medkit_script). Non-ZM cases fall through to the
+	original functions unchanged.
+
+	Also: a companion standing next to an injured patient (F10 events) out of
+	combat treats them -> emits f03_medic_treated(patient_id, medic_id).
+
+	Owner: G1 casualty session. Contract + core API: docs/ARCHITECTURE.md
+	Private events emitted: f03_revived(medic_id, patient_id), f03_medic_treated(patient_id, medic_id)
+	Consumed: f10_injured(id), f10_healed(id)
 --]]
 
 local FID = "f03"
+local ACTOR = 0
+local TICK_MS = 250
+local NEAR_M = 2.5          -- revive distance
+local TREAT_NEAR_M = 3
+local CLAIM_TIMEOUT_MS = 60000
+local BLACKLIST_MS = 30000
+local MEDKITS = { "medkit", "medkit_army", "medkit_scientic", "medkit_elite",
+	"medkit_exo", "medkit_army_exo", "medkit_scientic_exo", "medkit_elite_exo", "medkit_script" }
 
--- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+local type, pairs, ipairs, tonumber, pcall, tostring = type, pairs, ipairs, tonumber, pcall, tostring
+
+-- ----------------------------------------------------------------- state
+local medic = nil          -- claimed medic id for the downed player
+local claim_t = 0          -- when claimed
+local near_ms = 0          -- time the medic has spent next to the player
+local blacklist = {}       -- id -> until time_global
+local last_t = nil
+local patients = {}        -- id -> treat progress ms (F10 injured)
+
+local function cfg(k) return zm_core.cfg(FID, k) end
+local function num(k, d) return tonumber(cfg(k)) or d end
+
+local function try(fn)
+	local ok, r = pcall(fn)
+	if ok then return r end
+	return nil
+end
+
+local function msg(id, secs)
+	pcall(function() actor_menu.set_msg(1, game.translate_string(id), secs or 4) end)
+end
+
+local function obj_by_id(id)
+	if id == ACTOR then return db.actor end
+	return level and level.object_by_id and level.object_by_id(id) or nil
+end
+
+local function pos(o) return o and try(function() return o:position() end) end
+
+local function usable_medic(npc)
+	if not npc then return false end
+	if not try(function() return npc:alive() end) then return false end
+	return not zm_core.is_npc_downed(npc)
+end
+
+local function is_friend(npc)
+	local rel = try(function() return npc:relation(db.actor) end)
+	local friend = type(game_object) == "table" and game_object.friend or 0
+	return rel ~= nil and rel == friend
+end
+
+local function in_range(npc, max_m)
+	local d = zm_core.dist(pos(npc), pos(db.actor))
+	return d ~= nil and d <= max_m
+end
+
+local function blacklisted(id) return blacklist[id] ~= nil and blacklist[id] > zm_core.now() end
+
+-- Any companion online, usable and in range? (then friendlies wait)
+local function companion_available(range)
+	for _, id in ipairs(zm_core.get_companions()) do
+		local c = obj_by_id(id)
+		if c and usable_medic(c) and in_range(c, range) and not blacklisted(id) then return true end
+	end
+	return false
+end
+
+local function eligible(npc)
+	if not usable_medic(npc) then return false end
+	if blacklisted(npc:id()) then return false end
+	local range = num("range_m", 40)
+	if not in_range(npc, range) then return false end
+	if zm_core.is_companion(npc) then return true end
+	if cfg("friendlies_help") ~= true or not is_friend(npc) then return false end
+	return not companion_available(range)
+end
+
+local function release(reason, bl)
+	if medic then
+		zm_core.dbg(FID, "medic %s released (%s)", tostring(medic), tostring(reason))
+		if bl then blacklist[medic] = zm_core.now() + BLACKLIST_MS end
+	end
+	medic, near_ms, claim_t = nil, 0, 0
+end
+
+function medic_id() return medic end
+
+-- ----------------------------------------------------------------- vanilla wraps
+local function wrap_vanilla()
+	local hw = xr_help_wounded
+	if type(hw) ~= "table" or hw.__zm_f03_wrapped then return end
+	local ev = hw.evaluator_wounded_exist
+	if not ev or type(ev.find_valid_target) ~= "function" or type(hw.help_wounded) ~= "function" then
+		zm_core.log(FID, "xr_help_wounded not as expected; player revive by medics disabled")
+		return
+	end
+	local orig_find = ev.find_valid_target
+	ev.find_valid_target = function(self, ...)
+		local npc = self and self.object
+		local st = self and self.a
+		if npc and st and zm_core.enabled(FID) and zm_core.is_actor_downed() and db.actor then
+			local id = try(function() return npc:id() end)
+			if id and (medic == id or (medic == nil and eligible(npc))) then
+				if medic ~= id then
+					medic, claim_t, near_ms = id, zm_core.now(), 0
+					zm_core.dbg(FID, "medic %s claimed the player", tostring(id))
+				end
+				st.selected_id = ACTOR
+				st.vertex_id = try(function() return db.actor:level_vertex_id() end)
+				st.vertex_position = pos(db.actor)
+				return true
+			end
+		end
+		if st and st.selected_id == ACTOR then
+			st.selected_id, st.vertex_id, st.vertex_position = nil, nil, nil
+		end
+		return orig_find(self, ...)
+	end
+	local orig_help = hw.help_wounded
+	hw.help_wounded = function(npc, ...)
+		local id = npc and try(function() return npc:id() end)
+		local st = id and db.storage[id] and db.storage[id].help_wounded
+		if st and st.selected_id == ACTOR then
+			st.selected_id, st.vertex_id, st.vertex_position = nil, nil, nil
+			return
+		end
+		return orig_help(npc, ...)
+	end
+	hw.__zm_f03_wrapped = true
+end
+
+-- ----------------------------------------------------------------- revive
+local function take_medkit(npc)
+	for _, sec in ipairs(MEDKITS) do
+		local item = try(function() return npc:object(sec) end)
+		if item then
+			local iid = try(function() return item:id() end)
+			if iid and type(alife_release_id) == "function" then pcall(alife_release_id, iid) end
+			return true
+		end
+	end
+	return false
+end
+
+local function revive_tick(dt, t)
+	if not zm_core.is_actor_downed() then
+		if medic then release("player up") end
+		return
+	end
+	if not medic then return end
+	local npc = obj_by_id(medic)
+	if not usable_medic(npc) then return release("medic gone or down") end
+	if t - claim_t > CLAIM_TIMEOUT_MS and near_ms == 0 then return release("timeout", true) end
+	if not in_range(npc, NEAR_M) then
+		near_ms = 0
+		return
+	end
+	if near_ms == 0 then
+		local mid = medic
+		pcall(function() xr_sound.set_sound_play(mid, "wounded_medkit") end)
+	end
+	near_ms = near_ms + dt
+	if near_ms < num("revive_s", 6) * 1000 then return end
+	local need = cfg("need_medkit") == true
+	if not take_medkit(npc) and need then
+		msg("ui_st_zm_f03_no_medkit", 3)
+		return release("no medkit", true)
+	end
+	local mid = medic
+	release("revived")
+	zm_core.log(FID, "player revived by %s", tostring(mid))
+	zm_core.set_actor_downed(false)
+	zm_core.emit("f03_revived", mid, ACTOR)
+end
+
+-- ----------------------------------------------------------------- injury treatment
+local function find_treater(pid, patient)
+	local ppos = pos(patient)
+	for _, cid in ipairs(zm_core.get_companions()) do
+		local c = (cid ~= pid) and obj_by_id(cid) or nil
+		if c and usable_medic(c) and not try(function() return c:best_enemy() end) then
+			local d = zm_core.dist(pos(c), ppos)
+			if d and d <= TREAT_NEAR_M then return cid end
+		end
+	end
+	return nil
+end
+
+local function treat_tick(dt)
+	if cfg("treat_injuries") ~= true then return end
+	for pid, prog in pairs(patients) do
+		local patient = obj_by_id(pid)
+		local downed = (pid == ACTOR and zm_core.is_actor_downed()) or (pid ~= ACTOR and zm_core.is_npc_downed(pid))
+		local found = patient and not downed and find_treater(pid, patient) or nil
+		if found then
+			prog = prog + dt
+			if prog >= num("treat_s", 8) * 1000 then
+				patients[pid] = nil
+				zm_core.log(FID, "%s treated %s", tostring(found), tostring(pid))
+				if pid == ACTOR then msg("ui_st_zm_f03_treated", 4) end
+				zm_core.emit("f03_medic_treated", pid, found)
+			else
+				patients[pid] = prog
+			end
+		else
+			patients[pid] = 0
+		end
+	end
+end
+
+local function tick(t)
+	local dt = last_t and (t - last_t) or 0
+	last_t = t
+	revive_tick(dt, t)
+	treat_tick(dt)
+end
+
+-- ----------------------------------------------------------------- feature contract
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f03",
-
-	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
-	-- Read values with zm_core.cfg(FID, "key").
 	defaults = {},
 
-	-- MCM rows for this feature's subpage (zm/f03/<id>). zm_mcm sets
-	-- hint = "zm_f03_<id>", so captions are ui_mcm_zm_f03_<id> (+ "_desc").
 	mcm_options = function()
 		return {
-			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f03_stub_desc" },
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f03_desc" },
+			{ id = "friendlies_help", type = "check", val = 1, def = true },
+			{ id = "range_m", type = "track", val = 2, min = 10, max = 100, step = 5, def = 40 },
+			{ id = "revive_s", type = "track", val = 2, min = 1, max = 30, step = 1, def = 6 },
+			{ id = "need_medkit", type = "check", val = 1, def = true },
+			{ id = "treat_injuries", type = "check", val = 1, def = true },
+			{ id = "treat_s", type = "track", val = 2, min = 2, max = 60, step = 1, def = 8 },
 		}
 	end,
 
-	-- Player toggled the feature on, or first update of a level with it on.
-	-- Apply effects here. Called again after every level change / load.
 	on_enable = function()
-		zm_core.dbg(FID, "enabled")
+		last_t = nil
+		release("level start")
 	end,
 
-	-- Player toggled the feature off: undo every effect immediately.
 	on_disable = function()
-		zm_core.dbg(FID, "disabled")
+		release("disabled")
+		patients = {}
 	end,
 
-	-- Persist plain data only (numbers, strings, booleans, tables of those).
 	save = function(t)
-		t.stub_v = 1
+		local p = {}
+		for id in pairs(patients) do p[#p + 1] = id end
+		t.patients = p
 	end,
 
-	-- t is {} on new games, old saves or saves made without this feature.
 	load = function(t)
+		patients, blacklist = {}, {}
+		medic, near_ms, last_t = nil, 0, nil
+		if type(t.patients) == "table" then
+			for _, id in ipairs(t.patients) do
+				id = tonumber(id)
+				if id then patients[id] = 0 end
+			end
+		end
 	end,
 }
 
+local function on_injured(id) id = tonumber(id) if id then patients[id] = patients[id] or 0 end end
+local function on_healed(id) id = tonumber(id) if id then patients[id] = nil end end
+
 function on_game_start()
-	-- Register raw engine callbacks HERE (never later: axr_main drops unused
-	-- intercepts at on_game_load). Gate every handler:
-	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
-	--   RegisterScriptCallback("some_callback", handler)
-	-- Core events / ticks are registered once here too and gated automatically:
-	--   zm_core.on("actor_downed", fn, FID)
-	--   zm_core.tick(FID, 250, fn)
+	wrap_vanilla()
+	zm_core.on("f10_injured", on_injured, FID)
+	zm_core.on("f10_healed", on_healed, FID)
+	zm_core.tick(FID, TICK_MS, tick)
 end
