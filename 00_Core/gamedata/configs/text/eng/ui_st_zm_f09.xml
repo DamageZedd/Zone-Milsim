@@ -3,10 +3,85 @@
 	<string id="ui_mcm_menu_zm_f09">
 		<text>F09 Friend-or-Foe ID</text>
 	</string>
-	<string id="ui_mcm_zm_f09_stub_desc">
-		<text>IR strobes on friendlies visible in night vision, and friendly-fire consequences. (Not implemented yet.)</text>
+	<string id="ui_mcm_zm_f09_desc">
+		<text>Give companions an IR strobe to see them through night vision. Shooting friendlies costs goodwill; repeated hits make a companion leave.</text>
+	</string>
+	<string id="ui_mcm_zm_f09_strobes">
+		<text>Show IR strobes</text>
+	</string>
+	<string id="ui_mcm_zm_f09_strobes_desc">
+		<text>Companions carrying an IR strobe blink while your night vision is on.</text>
+	</string>
+	<string id="ui_mcm_zm_f09_blink_ms">
+		<text>Strobe period (ms)</text>
+	</string>
+	<string id="ui_mcm_zm_f09_blink_ms_desc">
+		<text>Time between strobe flashes.</text>
+	</string>
+	<string id="ui_mcm_zm_f09_strobe_range">
+		<text>Strobe light range (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f09_strobe_range_desc">
+		<text>Radius of the strobe flash.</text>
+	</string>
+	<string id="ui_mcm_zm_f09_ff">
+		<text>Friendly fire consequences</text>
+	</string>
+	<string id="ui_mcm_zm_f09_ff_desc">
+		<text>Shooting companions or non-hostile NPCs costs goodwill.</text>
+	</string>
+	<string id="ui_mcm_zm_f09_companion_gw">
+		<text>Companion goodwill loss</text>
+	</string>
+	<string id="ui_mcm_zm_f09_companion_gw_desc">
+		<text>Goodwill a companion loses toward you per incident.</text>
+	</string>
+	<string id="ui_mcm_zm_f09_faction_gw">
+		<text>Faction goodwill loss</text>
+	</string>
+	<string id="ui_mcm_zm_f09_faction_gw_desc">
+		<text>Faction goodwill lost per incident against a non-hostile NPC.</text>
+	</string>
+	<string id="ui_mcm_zm_f09_max_strikes">
+		<text>Strikes before a companion leaves</text>
+	</string>
+	<string id="ui_mcm_zm_f09_max_strikes_desc">
+		<text>Friendly-fire incidents before a companion leaves your squad (0 = never).</text>
+	</string>
+	<string id="ui_mcm_zm_f09_strike_decay_min">
+		<text>Strike forgiveness (min)</text>
+	</string>
+	<string id="ui_mcm_zm_f09_strike_decay_min_desc">
+		<text>One strike is forgiven after this many minutes without new incidents.</text>
+	</string>
+	<string id="ui_mcm_zm_f09_forgive_first">
+		<text>Own strobe forgives first hit</text>
+	</string>
+	<string id="ui_mcm_zm_f09_forgive_first_desc">
+		<text>While you carry an IR strobe, the first incident per person is only a warning. Neutrals may still turn hostile when shot.</text>
 	</string>
 	<string id="ui_st_zm_f09_name">
 		<text>Friend-or-Foe ID</text>
+	</string>
+	<string id="ui_st_zm_f09_warn">
+		<text>%s: Check your fire! (%s/%s)</text>
+	</string>
+	<string id="ui_st_zm_f09_warn_nolimit">
+		<text>%s: Check your fire!</text>
+	</string>
+	<string id="ui_st_zm_f09_forgiven">
+		<text>%s: Watch it - I saw your strobe. Check your fire!</text>
+	</string>
+	<string id="ui_st_zm_f09_left">
+		<text>%s has had enough of your friendly fire and left the squad.</text>
+	</string>
+	<string id="ui_st_zm_f09_faction">
+		<text>You shot a friendly %s. They will remember it.</text>
+	</string>
+	<string id="st_zm_f09_ir_strobe">
+		<text>IR Strobe</text>
+	</string>
+	<string id="st_zm_f09_ir_strobe_descr">
+		<text>A small infrared marker, invisible to the naked eye. Give one to each companion to see them blink through night vision; carry one yourself so friendlies recognise you.</text>
 	</string>
 </string_table>
