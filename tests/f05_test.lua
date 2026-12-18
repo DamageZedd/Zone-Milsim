@@ -1,0 +1,209 @@
+-- Offline tests for F05 Scope Zeroing (loaded by tests/run_tests.lua).
+local H = H
+local test, eq, ok = H.test, H.eq, H.ok
+
+local STUBS = { "AC_ID", "IsWeapon", "hit", "actor_menu", "game", "DIK_keys", "vector", "ini_sys" }
+
+local function done()
+	for _, k in ipairs(STUBS) do rawset(_G, k, nil) end
+	db.actor = nil
+	level.gravity = nil
+	level.add_bullet = nil
+	level.fired = nil
+end
+
+local function make_weapon(id, opts)
+	opts = opts or {}
+	local w = {
+		_id = id,
+		_sec = opts.section or "wpn_svd",
+		_fire_dist = opts.fire_dist or 1000,
+		_scope_status = opts.scope_status ~= nil and opts.scope_status or 1,
+		_scope_attached = opts.scope_attached == true,
+		_zoomed = opts.zoomed == true,
+		_power = opts.power or 0.9,
+		_impulse = opts.impulse or 1.5,
+		_cam_written = false,
+	}
+	function w:id() return self._id end
+	function w:section() return self._sec end
+	function w:GetFireDistance() return self._fire_dist end
+	function w:SetFireDistance(v) self._fire_dist = v end
+	function w:GetScopeStatus() return self._scope_status end
+	function w:IsScopeAttached() return self._scope_attached end
+	function w:IsZoomed() return self._zoomed end
+	function w:GetHitPower() return self._power end
+	function w:GetHitImpulse() return self._impulse end
+	function w:SetCamDispersion() self._cam_written = true end
+	function w:SetZoomCamDispersion() self._cam_written = true end
+	return w
+end
+
+local function setup(wpn, mcm)
+	H.reset()
+	H.set_mcm(mcm)
+	rawset(_G, "AC_ID", 0)
+	rawset(_G, "IsWeapon", function(o) return type(o) == "table" and o.GetFireDistance ~= nil end)
+	rawset(_G, "hit", { fire_wound = 6 })
+	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
+	rawset(_G, "game", { translate_string = function(id) return id == "ui_st_zm_f05_zero_msg" and "Zero: %d m" or id end })
+	rawset(_G, "DIK_keys", { DIK_PRIOR = 201, DIK_NEXT = 209 })
+	rawset(_G, "vector", function()
+		return { set = function(_, x, y, z) return { x = x, y = y, z = z } end }
+	end)
+	rawset(_G, "ini_sys", { r_float_ex = function(_, sec, key, def) return def end })
+	if wpn then H.objects[wpn:id()] = wpn end
+	db.actor = {
+		active_item = function() return wpn end,
+		position = function() return { x = 0, y = 0, z = 0 } end,
+	}
+	level.gravity = function() return 19.62 end
+	level.fired = {}
+	level.add_bullet = function(t) level.fired[#level.fired + 1] = t end
+
+	H.load_script("zm_core").on_game_start()
+	H.load_script("zm_f05_zeroing").on_game_start()
+	H.fire("actor_on_first_update")
+end
+
+local function advance(ms)
+	H.clock = H.clock + ms
+	H.fire("actor_on_update")
+end
+
+test("f05 ballistics: pitch increases with range and lifts direction", function()
+	setup()
+	local a100 = zm_f05_zeroing.solve_zero_pitch(100, 800, 19.62, 0.3)
+	local a300 = zm_f05_zeroing.solve_zero_pitch(300, 800, 19.62, 0.3)
+	local a600 = zm_f05_zeroing.solve_zero_pitch(600, 800, 19.62, 0.3)
+	ok(a100 > 0, "100 m pitch should be positive")
+	ok(a300 > a100, "300 m pitch > 100 m pitch")
+	ok(a600 > a300, "600 m pitch > 300 m pitch")
+	local d = zm_f05_zeroing.pitch_dir({ x = 0, y = 0, z = 1 }, a300)
+	ok(d.y > 0 and d.z > 0, "pitched dir points up and forward")
+	local len = math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+	ok(math.abs(len - 1) < 1e-5, "pitched dir stays unit length")
+	done()
+end)
+
+test("f05 keys step zero, clamp bounds, show HUD msg and emit event", function()
+	local w = make_weapon(101)
+	setup(w)
+	local events = {}
+	zm_core.on("f05_zero_changed", function(id, r) events[#events + 1] = { id, r } end, "core")
+
+	eq(zm_f05_zeroing.get_zero(101), 100)
+	H.fire("on_key_press", 201) -- PgUp
+	eq(zm_f05_zeroing.get_zero(101), 200)
+	eq(events[#events][1], 101)
+	eq(events[#events][2], 200)
+	eq(actor_menu.msgs[#actor_menu.msgs], "Zero: 200 m")
+
+	for _ = 1, 10 do H.fire("on_key_press", 201) end
+	eq(zm_f05_zeroing.get_zero(101), 600)
+	H.fire("on_key_press", 209) -- PgDn
+	eq(zm_f05_zeroing.get_zero(101), 500)
+	for _ = 1, 10 do H.fire("on_key_press", 209) end
+	eq(zm_f05_zeroing.get_zero(101), 100)
+	done()
+end)
+
+test("f05 iron sights gated by MCM option", function()
+	local w = make_weapon(102, { scope_status = 0, scope_attached = false })
+	setup(w)
+	H.fire("on_key_press", 201)
+	eq(zm_f05_zeroing.get_zero(102), 100)
+	H.fire("actor_on_weapon_zoom_in", w)
+	eq(w._fire_dist, 1000)
+
+	setup(w, { ["zm/f05/iron_sights"] = true })
+	H.fire("on_key_press", 201)
+	eq(zm_f05_zeroing.get_zero(102), 200)
+	H.fire("actor_on_weapon_zoom_in", w)
+	ok(w._fire_dist < 0.1, "swap armed with iron_sights=true")
+	done()
+end)
+
+test("f05 bullet swap re-fires pitched bullet without touching recoil", function()
+	local w = make_weapon(201, { zoomed = true, fire_dist = 900, power = 1.2, impulse = 2.5 })
+	setup(w)
+	zm_f05_zeroing.set_zero(201, 400)
+
+	H.fire("actor_on_weapon_zoom_in", w)
+	ok(w._fire_dist < 0.1, "fire distance shortened on zoom-in")
+
+	H.fire("bullet_on_init", {
+		parent_id = 0,
+		weapon_id = 201,
+		position = { x = 1, y = 2, z = 3 },
+		direction = { x = 0, y = 0, z = 1 },
+		speed = 850,
+		section = "ammo_7.62x54_7h14",
+	})
+	eq(#level.fired, 1)
+	local b = level.fired[1]
+	eq(b.senderweapon, 201)
+	eq(b.ammo_sect, "ammo_7.62x54_7h14")
+	eq(b.max_dist, 900)
+	eq(b.power, 1.2)
+	eq(b.impulse, 2.5)
+	ok(b.dir.y > 0, "replacement bullet is pitched upward")
+	eq(w._cam_written, false)
+
+	H.fire("actor_on_weapon_zoom_out")
+	eq(w._fire_dist, 900)
+	done()
+end)
+
+test("f05 restores fire distance on switch, death, and disable", function()
+	local w = make_weapon(301, { zoomed = true, fire_dist = 800 })
+	setup(w)
+
+	H.fire("actor_on_weapon_zoom_in", w)
+	ok(w._fire_dist < 0.1, "swapped")
+	w._zoomed = false
+	advance(300)
+	eq(w._fire_dist, 800)
+
+	w._zoomed = true
+	H.fire("actor_on_weapon_zoom_in", w)
+	H.fire("actor_on_before_death")
+	eq(w._fire_dist, 800)
+
+	H.fire("actor_on_weapon_zoom_in", w)
+	zm_f05_zeroing.zm_feature.on_disable()
+	eq(w._fire_dist, 800)
+	done()
+end)
+
+test("f05 save/load round trip preserves zeros and prunes missing weapons", function()
+	local w = make_weapon(401)
+	setup(w)
+	zm_f05_zeroing.set_zero(401, 300)
+	zm_f05_zeroing.set_zero(999, 500)
+
+	local m = {}
+	zm_core.save_state(m)
+	eq(zm_f05_zeroing.get_zero(401), 300)
+
+	zm_core.load_state(m)
+	eq(zm_f05_zeroing.get_zero(401), 300)
+	zm_f05_zeroing.zm_feature.on_enable()
+	eq(zm_f05_zeroing.get_zero(999), 100)
+	done()
+end)
+
+test("f05 MCM rows have localized strings", function()
+	setup()
+	local xml = io.open(H.TEXT_DIR .. "ui_st_zm_f05.xml", "r"):read("*a")
+	local has = function(id) return xml:find('id="' .. id .. '"', 1, true) ~= nil end
+	ok(has("ui_mcm_menu_zm_f05"), "menu string exists")
+	for _, row in ipairs(zm_f05_zeroing.zm_feature.mcm_options()) do
+		if row.type == "desc" then
+			ok(has(row.text), "desc string " .. tostring(row.text))
+		elseif row.id then
+			ok(has("ui_mcm_zm_f05_" .. row.id), "row string " .. row.id)
+		end
+	end
+	done()
+end)

@@ -3,10 +3,31 @@
 	<string id="ui_mcm_menu_zm_f05">
 		<text>F05 Scope Zeroing</text>
 	</string>
-	<string id="ui_mcm_zm_f05_stub_desc">
-		<text>Per-weapon adjustable zero (100/200/300 m...) via key, saved per weapon. (Not implemented yet.)</text>
+	<string id="ui_mcm_zm_f05_desc">
+		<text>Per-weapon adjustable zero while aiming down sights (saved per weapon). Uses bullet swap so recoil stays owned by F08 Suppression.</text>
+	</string>
+	<string id="ui_mcm_zm_f05_key_up">
+		<text>Zero up</text>
+	</string>
+	<string id="ui_mcm_zm_f05_key_down">
+		<text>Zero down</text>
+	</string>
+	<string id="ui_mcm_zm_f05_min_m">
+		<text>Minimum zero (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f05_max_m">
+		<text>Maximum zero (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f05_step_m">
+		<text>Zero step (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f05_iron_sights">
+		<text>Allow zeroing on iron sights</text>
 	</string>
 	<string id="ui_st_zm_f05_name">
 		<text>Scope Zeroing</text>
+	</string>
+	<string id="ui_st_zm_f05_zero_msg">
+		<text>Zero: %d m</text>
 	</string>
 </string_table>

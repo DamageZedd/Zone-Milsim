@@ -1,62 +1,282 @@
 --[[
-	Zone Milsim - F06 Rangefinding (stub)
-	Mil-dot ranging, a purchasable handheld rangefinder, and a spotter companion that calls range.
+	Zone Milsim - F06 Rangefinding
+	Single Range key (default Home) picks the best available source:
+	  1. Handheld rangefinder (zm_f06_rangefinder or Western Goods wg_rangefinder)
+	     -> exact laser range up to lrf_max_m.
+	  2. Spotter companion within spotter_range_m -> calls range after 1-2 s with
+	     rank-based error (novice +/-15% down to master +/-3%).
+	  3. Self estimate -> starts at +/-25% error and improves with practice toward
+	     +/-5%; practice is saved. Includes mil-dot reference (1.8 m man).
 
-	Owner: G3 marksman session. This feature owns ONLY its own files:
-	  scripts/zm_f06_*.script, scripts/modxml_zm_f06*.script,
-	  configs/**/mod_*_zm_f06*.ltx, configs/ui/ui_zm_f06*.xml,
-	  configs/text/eng/ui_st_zm_f06*.xml, textures/ui/zm/f06/**,
-	  sounds/zm/f06/**, anims/zm_f06*, docs/features/f06.md
-	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
-	Contract + core API: docs/ARCHITECTURE.md
+	Owner: G3 marksman session. Owns only zm_f06_* files (see docs/ARCHITECTURE.md).
 --]]
 
 local FID = "f06"
+local pairs, ipairs, type, tonumber, pcall, tostring = pairs, ipairs, type, tonumber, pcall, tostring
+local mmin, mmax, mfloor = math.min, math.max, math.floor
+local sformat = string.format
 
--- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+local DEFAULT_KEY = (type(DIK_keys) == "table" and DIK_keys.DIK_HOME) or 199
+local RANGEFINDER_SECTIONS = { zm_f06_rangefinder = true, wg_rangefinder = true }
+local MAN_HEIGHT_M = 1.8
+
+local RANK_ERROR = {
+	novice       = 0.15,
+	trainee      = 0.12,
+	experienced  = 0.09,
+	professional = 0.07,
+	veteran      = 0.05,
+	expert       = 0.04,
+	master       = 0.03,
+	legend       = 0.02,
+}
+
+local practice = 0
+local pending_call = nil -- { due_ms, dist_m, by_id, rank_err }
+local rng_fn = math.random
+
+-- Test hook: fn() -> float in [0, 1).
+function set_rng(fn) rng_fn = fn or math.random end
+
+local function rand_signed()
+	return rng_fn() * 2 - 1
+end
+
+local function cfg(key, def)
+	local v = zm_core.cfg(FID, key)
+	if v == nil then return def end
+	return v
+end
+
+local function gt(id)
+	if type(game) == "table" and type(game.translate_string) == "function" then
+		local ok, s = pcall(game.translate_string, id)
+		if ok and type(s) == "string" then return s end
+	end
+	return id
+end
+
+local function hud_msg(text)
+	if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
+		pcall(actor_menu.set_msg, 1, text, 4)
+	elseif db and db.actor and type(db.actor.give_game_news) == "function" then
+		pcall(db.actor.give_game_news, db.actor, gt("ui_st_zm_f06_name"), text, "ui_inGame2_PD_Lider", 0, 4000)
+	end
+end
+
+-- ----------------------------------------------------------------- pure helpers
+function mildot_for(dist_m)
+	dist_m = tonumber(dist_m) or 0
+	if dist_m <= 0 then return nil end
+	return (MAN_HEIGHT_M / dist_m) * 1000
+end
+
+function self_error(practice_count)
+	local p = mmax(0, tonumber(practice_count) or 0)
+	return mmax(0.05, 0.25 - p * 0.005)
+end
+
+function rank_error(rank_name)
+	if type(rank_name) == "string" and RANK_ERROR[rank_name] then return RANK_ERROR[rank_name] end
+	return 0.12
+end
+
+function estimate_distance(true_m, max_err)
+	local raw = true_m * (1 + rand_signed() * max_err)
+	return mmax(1, mfloor(raw + 0.5))
+end
+
+local function format_range(prefix_id, dist_m, exact)
+	local body
+	if exact then
+		body = sformat(gt(prefix_id), mfloor(dist_m + 0.5))
+	else
+		body = sformat(gt(prefix_id), dist_m)
+	end
+	if cfg("show_mildot", true) then
+		local mil = mildot_for(dist_m)
+		if mil then
+			body = body .. " " .. sformat(gt("ui_st_zm_f06_mildot"), mil)
+		end
+	end
+	return body
+end
+
+-- ----------------------------------------------------------------- world queries
+function has_rangefinder()
+	local a = db and db.actor
+	if not a then return false end
+	for sec in pairs(RANGEFINDER_SECTIONS) do
+		local ok, obj = pcall(function() return a:object(sec) end)
+		if ok and obj then return true, sec end
+	end
+	return false
+end
+
+local function obj_rank_name(obj)
+	if not obj then return "trainee" end
+	if type(ranks) == "table" and type(ranks.get_obj_rank_name) == "function" then
+		local ok, r = pcall(ranks.get_obj_rank_name, obj)
+		if ok and type(r) == "string" and r ~= "" then return r end
+	end
+	local ok, n = pcall(function() return obj:character_rank() end)
+	if ok and type(n) == "number" then
+		if n >= 18000 then return "master"
+		elseif n >= 12000 then return "expert"
+		elseif n >= 8000 then return "veteran"
+		elseif n >= 5000 then return "professional"
+		elseif n >= 3000 then return "experienced"
+		elseif n >= 1500 then return "trainee"
+		else return "novice" end
+	end
+	return "trainee"
+end
+
+function find_spotter()
+	local a = db and db.actor
+	if not a then return nil end
+	local max_r = tonumber(cfg("spotter_range_m", 40)) or 40
+	local best_id, best_obj, best_d = nil, nil, max_r + 1
+	for _, id in ipairs(zm_core.get_companions()) do
+		local obj = level and level.object_by_id and level.object_by_id(id)
+		if obj then
+			local ok, alive = pcall(function() return obj:alive() end)
+			if ok and alive and not zm_core.is_npc_downed(id) then
+				local d = zm_core.dist(a:position(), obj:position())
+				if d and d <= max_r and d < best_d then
+					best_id, best_obj, best_d = id, obj, d
+				end
+			end
+		end
+	end
+	return best_id, best_obj
+end
+
+function trace_range(max_m)
+	max_m = tonumber(max_m) or 1000
+	if type(device) ~= "function" or type(ray_pick) ~= "function" then return nil end
+	local dev = device()
+	if not dev or not db or not db.actor then return nil end
+	local flags = (type(rq_target) == "table" and rq_target.rqtBoth) or 3
+	local ok, dist = pcall(function()
+		local pick = ray_pick(dev.cam_pos, dev.cam_dir, max_m, flags, db.actor)
+		return pick:get_distance()
+	end)
+	if ok and type(dist) == "number" and dist > 0.5 and dist < max_m then
+		return dist
+	end
+	return nil
+end
+
+-- ----------------------------------------------------------------- ranging action
+local function emit_result(dist_m, by_id, source, msg)
+	hud_msg(msg)
+	zm_core.emit("f06_range_called", { dist_m = dist_m, by_id = by_id, source = source })
+end
+
+function get_practice() return practice end
+function pending() return pending_call end
+
+function request_range()
+	if not zm_core.enabled(FID) then return nil end
+	local lrf_max = tonumber(cfg("lrf_max_m", 1000)) or 1000
+	local has_lrf = has_rangefinder()
+	local true_d = trace_range(lrf_max)
+	if not true_d then
+		hud_msg(gt("ui_st_zm_f06_no_target"))
+		return nil
+	end
+
+	-- 1. Laser rangefinder (exact)
+	if has_lrf then
+		local rounded = mfloor(true_d + 0.5)
+		emit_result(rounded, 0, "rangefinder", format_range("ui_st_zm_f06_lrf", rounded, true))
+		return "rangefinder", rounded
+	end
+
+	-- 2. Spotter companion (1-2 s callout delay, rank-scaled error)
+	local comp_id, comp_obj = find_spotter()
+	if comp_id then
+		local err = rank_error(obj_rank_name(comp_obj))
+		local delay_ms = mfloor((1 + rng_fn()) * 1000)
+		pending_call = { due_ms = zm_core.now() + delay_ms, dist_m = true_d, by_id = comp_id, err = err }
+		hud_msg(gt("ui_st_zm_f06_spotter_wait"))
+		return "spotter_pending", nil
+	end
+
+	-- 3. Self estimate (improves with practice)
+	local err = self_error(practice)
+	practice = practice + 1
+	local est = estimate_distance(true_d, err)
+	emit_result(est, 0, "estimate", format_range("ui_st_zm_f06_estimate", est, false))
+	return "estimate", est
+end
+
+local function spotter_tick(now)
+	if not pending_call or now < pending_call.due_ms then return end
+	local job = pending_call
+	pending_call = nil
+	local obj = level and level.object_by_id and level.object_by_id(job.by_id)
+	if not obj then return end
+	local ok, alive = pcall(function() return obj:alive() end)
+	if not (ok and alive) or zm_core.is_npc_downed(job.by_id) then return end
+	local est = estimate_distance(job.dist_m, job.err)
+	emit_result(est, job.by_id, "spotter", format_range("ui_st_zm_f06_spotter", est, false))
+end
+
+local function on_key_press(dik)
+	if not zm_core.enabled(FID) then return end
+	if dik ~= tonumber(cfg("key", DEFAULT_KEY)) then return end
+	request_range()
+end
+
+local function on_net_destroy()
+	pending_call = nil
+end
+
+-- ----------------------------------------------------------------- feature contract
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f06",
+	defaults = {
+		key = DEFAULT_KEY,
+		lrf_max_m = 1000,
+		spotter_range_m = 40,
+		show_mildot = true,
+	},
 
-	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
-	-- Read values with zm_core.cfg(FID, "key").
-	defaults = {},
-
-	-- MCM rows for this feature's subpage (zm/f06/<id>). zm_mcm sets
-	-- hint = "zm_f06_<id>", so captions are ui_mcm_zm_f06_<id> (+ "_desc").
 	mcm_options = function()
 		return {
-			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f06_stub_desc" },
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f06_desc" },
+			{ id = "key", type = "key_bind", val = 2, def = DEFAULT_KEY },
+			{ id = "lrf_max_m", type = "track", val = 2, min = 300, max = 1500, step = 100, def = 1000 },
+			{ id = "spotter_range_m", type = "track", val = 2, min = 10, max = 80, step = 5, def = 40 },
+			{ id = "show_mildot", type = "check", val = 1, def = true },
 		}
 	end,
 
-	-- Player toggled the feature on, or first update of a level with it on.
-	-- Apply effects here. Called again after every level change / load.
 	on_enable = function()
 		zm_core.dbg(FID, "enabled")
 	end,
 
-	-- Player toggled the feature off: undo every effect immediately.
 	on_disable = function()
+		pending_call = nil
 		zm_core.dbg(FID, "disabled")
 	end,
 
-	-- Persist plain data only (numbers, strings, booleans, tables of those).
 	save = function(t)
-		t.stub_v = 1
+		t.v = 1
+		t.practice = practice
 	end,
 
-	-- t is {} on new games, old saves or saves made without this feature.
 	load = function(t)
+		pending_call = nil
+		practice = (type(t) == "table" and tonumber(t.practice)) or 0
 	end,
 }
 
 function on_game_start()
-	-- Register raw engine callbacks HERE (never later: axr_main drops unused
-	-- intercepts at on_game_load). Gate every handler:
-	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
-	--   RegisterScriptCallback("some_callback", handler)
-	-- Core events / ticks are registered once here too and gated automatically:
-	--   zm_core.on("actor_downed", fn, FID)
-	--   zm_core.tick(FID, 250, fn)
+	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
+	zm_core.tick(FID, 100, spotter_tick)
 end
