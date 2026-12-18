@@ -1,21 +1,54 @@
 # Zone Milsim
 
-Milsim-style addon for S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A., inspired by Bellum:
-go down instead of dying, limb-by-limb triage, AI medics, dragging wounded, scope zeroing,
-rangefinding, companion callouts, suppression, IR friend-or-foe, lasting injuries.
-Ten modules, each toggled in MCM -> Zone Milsim.
+Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, combining casualty/triage medicine, precision long-range ballistics with physical handheld instruments, active hearing protection, magazine feel & barrel heat mirage, suppression, and squad comms. All 13 modules are independently configurable via **MCM → Zone Milsim**.
 
-Status: core framework only; features are stubs.
+## Modules (13 Features)
+
+| ID | Module | Summary |
+|----|--------|---------|
+| **F01** | Downed & Bleed-Out | Go down instead of dying instantly (player & companions), prone lock, bleed-out timer, BHS limb preservation, Ironman/Azazel safe. |
+| **F02** | Limb Triage & Blood/IV | Per-limb arterial/internal/minor bleeding, tourniquet timers, blood volume, 500 mL IV saline transfusion, timed treatments, BHS integration. |
+| **F03** | AI Medics | Companion and friendly NPC medics claim, approach, revive, and treat downed/injured squadmates. |
+| **F04** | Casualty Dragging | Drag downed allies out of the line of fire to cover before triage. |
+| **F05** | Scope Zeroing & 0.1-MIL Turrets | Click-by-click elevation/windage zeroing with real trajectory pitch adjustment and HUD confirmation. |
+| **F06** | Rangefinding & Vector 21 LRF | Self-estimation progression, spotter companion callouts, and physical **Safran Vectronix Vector 21 Nite** laser rangefinder integration. |
+| **F07** | Tactical Callouts & Suppressive Orders | Compass/clock enemy contact callouts over voice/radio and squad suppressive fire orders. |
+| **F08** | Suppression & Cover | Bullet fly-by and impact suppression, recoil scaling, blur (Dynamic Suppression compatible), and AI cover reaction. |
+| **F09** | IR Friend-or-Foe & FF Discipline | NVG-visible IR strobes on companions, friendly-fire strike tracking, and goodwill penalties. |
+| **F10** | Lasting Injuries | Post-revive limp and weapon aim shake until treated with medkit, medic, or surgery. |
+| **F11** | Precision Ballistics, DOPE & Handheld Devices | Full atmospheric density, wind drift, Coriolis, Eötvös, spin drift, DOPE cards, weapon resting, spotter splash calls, and physical **Kestrel 5700X** & **Trimble Nomad (ATragMX)** handheld devices (`D_CUSTOM` 3D LCD cycling + Living Devices dynamic screen light). |
+| **F12** | Magazine Feel & Barrel Heat | Quick magazine weight/round-count feel checks and sustained-fire barrel heat accumulation with optic mirage. |
+| **F13** | Hearing Trauma & Active ComTacs | Unsuppressed gunfire acoustic trauma/ringing with attenuation from earplugs and **3M Peltor ComTac V** active headsets. |
+
+## Custom AAA 3D Device Models (`assets/blend/`)
+
+High-detail close-up first-person Blender source models (`assets/blend/` + 2K textures in `assets/textures/`):
+
+1. **Kestrel 5700X Elite Ballistics** (`assets/blend/zm_kestrel_v8.blend`) — Approved
+2. **Safran Vectronix Vector 21 Nite LRF** (`assets/blend/zm_vector21_v7.blend`) — Approved
+3. **Trimble Nomad Tactical Ballistic Computer / ATragMX** (`assets/blend/zm_ballistic_calc_v2.blend`) — Approved
+4. **3M Peltor ComTac V Active Tactical Headset** (`assets/blend/zm_comtac_v4.blend`) — Approved
+5. **500 mL 0.9% NaCl IV Saline Bag** (`assets/blend/zm_f02_saline_wip.blend`) — Work in progress (prior to `.ogf`/`.dds` export)
+
+| Kestrel 5700X | Vector 21 Nite |
+|---|---|
+| ![Kestrel 5700X](docs/previews/compare_kestrel_side_by_side.png) | ![Vector 21 Nite](docs/previews/compare_vector21_side_by_side.png) |
+
+| Trimble Nomad (ATragMX) | 3M Peltor ComTac V |
+|---|---|
+| ![Trimble Nomad](docs/previews/compare_nomad_side_by_side.png) | ![3M Peltor ComTac V](docs/previews/compare_comtac_side_by_side.png) |
 
 ## Requirements
-- Anomaly 1.5.3 with **Modded Exes** (included in GAMMA)
-- Optional: MCM, Body Health System (GAMMA)
+- S.T.A.L.K.E.R. Anomaly 1.5.3 with **Modded Exes** (included in G.A.M.M.A.)
+- Optional / Integrated: MCM, Body Health System (G.A.M.M.A.), Western Goods, Living Devices, Dynamic Suppression
 
 ## Install
-MO2: install the archive (FOMOD) or add `00_Core` as a mod. Safe to add mid-game.
+Install via Mod Organizer 2 using the FOMOD installer or add `00_Core` directly as a mod. Safe to add mid-game.
 
-## Development
-- Design: `docs/superpowers/specs/2026-12-18-zone-milsim-core-design.md`
-- Architecture, core API and file ownership: `docs/ARCHITECTURE.md`
-- Per-feature docs: `docs/features/`
-- Tests: `lua tests/run_tests.lua` (Lua 5.1)
+## Development & Tests
+- Architecture & core API: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Per-feature documentation: `docs/features/`
+- Run unit test suite (Lua 5.1, 164 tests):
+  ```bash
+  lua tests/run_tests.lua
+  ```

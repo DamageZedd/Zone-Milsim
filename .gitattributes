@@ -1,4 +1,8 @@
 * text=auto eol=lf
 *.dds binary
 *.ogg binary
+*.ogf binary
+*.png binary
+*.jpg binary
+*.blend binary
 *.7z binary
