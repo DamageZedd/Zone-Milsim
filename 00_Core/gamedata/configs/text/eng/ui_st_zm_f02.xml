@@ -1,12 +1,203 @@
 <?xml version="1.0" encoding="windows-1251"?>
 <string_table>
+	<!-- MCM -->
 	<string id="ui_mcm_menu_zm_f02">
 		<text>F02 Limb Triage</text>
 	</string>
 	<string id="ui_mcm_zm_f02_stub_desc">
-		<text>Inspect yourself or a companion limb by limb: bandage, splint and stop bleeding per limb. (Not implemented yet.)</text>
+		<text>Inspect yourself or a companion limb by limb: bandage, tourniquet, splint and treat wounds.</text>
 	</string>
+	<string id="ui_mcm_zm_f02_desc">
+		<text>Where you are hit and whether your armor stops the round decides the wound. Press the triage key while looking at a companion (or at nothing, for yourself) to treat each limb with bandages, tourniquets, splints, medkits or surgery kits.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_key">
+		<text>Triage key</text>
+	</string>
+	<string id="ui_mcm_zm_f02_key_desc">
+		<text>Opens the triage screen for the companion under your crosshair, or for yourself.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_range_m">
+		<text>Companion reach (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f02_range_m_desc">
+		<text>How close a companion must be to be treated.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_time_mult">
+		<text>Treatment time multiplier</text>
+	</string>
+	<string id="ui_mcm_zm_f02_time_mult_desc">
+		<text>Scales how long every treatment takes.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_bleed_mult">
+		<text>Wound bleeding multiplier</text>
+	</string>
+	<string id="ui_mcm_zm_f02_bleed_mult_desc">
+		<text>Scales health lost to wound bleeding (on top of the game's own bleeding). 0 turns the drain off.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_npc_bleed">
+		<text>Companions bleed</text>
+	</string>
+	<string id="ui_mcm_zm_f02_npc_bleed_desc">
+		<text>Wounded companions lose health until treated. Bleeding never takes them below 5 percent; at that point they go down.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_npc_pen_dmg">
+		<text>Companion penetration threshold</text>
+	</string>
+	<string id="ui_mcm_zm_f02_npc_pen_dmg_desc">
+		<text>A companion hit doing at least this much damage (after armor) counts as a penetrating wound.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_lethal_wounds">
+		<text>Lethal wounds</text>
+	</string>
+	<string id="ui_mcm_zm_f02_lethal_wounds_desc">
+		<text>A round that penetrates the brain, neck or heart can kill outright instead of downing.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_lethal_head">
+		<text>Penetrating head shot: kill chance</text>
+	</string>
+	<string id="ui_mcm_zm_f02_lethal_head_desc">
+		<text>Chance that a round the helmet did not stop kills instantly.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_lethal_neck">
+		<text>Penetrating neck shot: kill chance</text>
+	</string>
+	<string id="ui_mcm_zm_f02_lethal_neck_desc">
+		<text>Chance that a neck wound kills instantly.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_lethal_chest">
+		<text>Penetrating chest shot: kill chance</text>
+	</string>
+	<string id="ui_mcm_zm_f02_lethal_chest_desc">
+		<text>Chance that a round through the plate, or into an unarmored chest, hits the heart.</text>
+	</string>
+
+	<!-- Triage screen -->
 	<string id="ui_st_zm_f02_name">
 		<text>Limb Triage</text>
+	</string>
+	<string id="ui_st_zm_f02_title_self">
+		<text>Triage: yourself</text>
+	</string>
+	<string id="ui_st_zm_f02_title_npc">
+		<text>Triage: </text>
+	</string>
+	<string id="ui_st_zm_f02_close">
+		<text>Close</text>
+	</string>
+	<string id="ui_st_zm_f02_limb_head">
+		<text>Head</text>
+	</string>
+	<string id="ui_st_zm_f02_limb_torso">
+		<text>Torso</text>
+	</string>
+	<string id="ui_st_zm_f02_limb_leftarm">
+		<text>L arm</text>
+	</string>
+	<string id="ui_st_zm_f02_limb_rightarm">
+		<text>R arm</text>
+	</string>
+	<string id="ui_st_zm_f02_limb_leftleg">
+		<text>L leg</text>
+	</string>
+	<string id="ui_st_zm_f02_limb_rightleg">
+		<text>R leg</text>
+	</string>
+	<string id="ui_st_zm_f02_kind_bandage">
+		<text>Bandage</text>
+	</string>
+	<string id="ui_st_zm_f02_kind_tourniquet">
+		<text>Tourniquet</text>
+	</string>
+	<string id="ui_st_zm_f02_kind_splint">
+		<text>Splint</text>
+	</string>
+	<string id="ui_st_zm_f02_kind_medkit">
+		<text>Medkit</text>
+	</string>
+	<string id="ui_st_zm_f02_kind_surgery">
+		<text>Surgery</text>
+	</string>
+	<string id="ui_st_zm_f02_health">
+		<text>Health</text>
+	</string>
+	<string id="ui_st_zm_f02_state_ok">
+		<text>Stable</text>
+	</string>
+	<string id="ui_st_zm_f02_state_serious">
+		<text>Wounded</text>
+	</string>
+	<string id="ui_st_zm_f02_state_critical">
+		<text>Critical</text>
+	</string>
+	<string id="ui_st_zm_f02_bleed_none">
+		<text>No bleeding</text>
+	</string>
+	<string id="ui_st_zm_f02_bleed_minor">
+		<text>Bleeding</text>
+	</string>
+	<string id="ui_st_zm_f02_bleed_heavy">
+		<text>Heavy bleeding</text>
+	</string>
+	<string id="ui_st_zm_f02_bleed_arterial">
+		<text>Arterial bleeding - tourniquet!</text>
+	</string>
+	<string id="ui_st_zm_f02_bleed_internal">
+		<text>Internal bleeding - needs medkit or surgery</text>
+	</string>
+	<string id="ui_st_zm_f02_fracture">
+		<text>Fracture</text>
+	</string>
+	<string id="ui_st_zm_f02_splinted">
+		<text>Splinted</text>
+	</string>
+	<string id="ui_st_zm_f02_tourniquet">
+		<text>Tourniquet on</text>
+	</string>
+	<string id="ui_st_zm_f02_bandaged">
+		<text>Bandaged</text>
+	</string>
+	<string id="ui_st_zm_f02_select_limb">
+		<text>Select a limb.</text>
+	</string>
+	<string id="ui_st_zm_f02_working">
+		<text>Treating... moving or getting hit cancels.</text>
+	</string>
+	<string id="ui_st_zm_f02_done">
+		<text>Done.</text>
+	</string>
+	<string id="ui_st_zm_f02_cancel_moved">
+		<text>Cancelled: you moved.</text>
+	</string>
+	<string id="ui_st_zm_f02_cancel_hit">
+		<text>Cancelled: you were hit.</text>
+	</string>
+	<string id="ui_st_zm_f02_cancel_target">
+		<text>Cancelled: patient lost.</text>
+	</string>
+	<string id="ui_st_zm_f02_cancel_no_item">
+		<text>Cancelled: item missing.</text>
+	</string>
+	<string id="ui_st_zm_f02_cancel_closed">
+		<text>Cancelled.</text>
+	</string>
+	<string id="ui_st_zm_f02_cancel_replaced">
+		<text>Switched treatment.</text>
+	</string>
+	<string id="ui_st_zm_f02_no_item">
+		<text>You have no item for that.</text>
+	</string>
+	<string id="ui_st_zm_f02_bad_limb">
+		<text>Not possible on this limb.</text>
+	</string>
+	<string id="ui_st_zm_f02_no_target">
+		<text>Patient out of reach.</text>
+	</string>
+
+	<!-- Splint item -->
+	<string id="st_zm_f02_splint">
+		<text>Field Splint</text>
+	</string>
+	<string id="st_zm_f02_splint_descr">
+		<text>A padded aluminium splint with straps. Immobilises a broken arm or leg so it can bear weight again. Apply it from the triage screen to a fractured limb.</text>
 	</string>
 </string_table>

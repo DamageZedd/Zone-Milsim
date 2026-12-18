@@ -1,0 +1,16 @@
+; Zone Milsim F02 - field splint. Inherits bandage visuals/icon (works on both
+; vanilla Anomaly and GAMMA icon overrides). Plain attach/inventory item (no
+; direct eat/consume so it is applied through the F02 triage screen).
+[zm_f02_splint]:bandage
+$spawn                   = "devices\zm_f02_splint"
+class                    = II_ATTCH
+kind                     = i_medical
+inv_name                 = st_zm_f02_splint
+inv_name_short           = st_zm_f02_splint
+description              = st_zm_f02_splint_descr
+inv_weight               = 0.25
+cost                     = 650
+auto_attach              = false
+use_condition            = false
+max_uses                 = 1
+remove_after_use         = true

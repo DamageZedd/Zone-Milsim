@@ -1,0 +1,257 @@
+--[[
+	Zone Milsim - F02 triage screen (zm_f02_ui)
+	Thin window over zm_f02_triage: shows six limbs as a body diagram, the selected
+	limb's wounds, and treatment buttons. All rules live in zm_f02_triage.
+	Layout is authored in 1024x768; x and widths are squeezed by
+	utils_xml.screen_ratio() so it keeps its shape on 16:9 and ultrawide.
+--]]
+
+local GUI = nil
+local LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }
+local PANEL_X, PANEL_Y = 212, 170
+
+-- Body diagram positions inside the panel (x, y, w, h).
+local LIMB_RECT = {
+	head     = { 92, 40, 66, 46 },
+	leftarm  = { 20, 92, 66, 100 },
+	torso    = { 92, 92, 66, 110 },
+	rightarm = { 164, 92, 66, 100 },
+	leftleg  = { 56, 208, 66, 140 },
+	rightleg = { 128, 208, 66, 140 },
+}
+local STATE_RGB = { ok = { 140, 200, 140 }, serious = { 235, 190, 90 }, critical = { 235, 80, 70 } }
+
+local function gt(id) return game.translate_string(id) end
+local function T() return zm_f02_triage end
+
+local function ratio()
+	local ok, r = pcall(utils_xml.screen_ratio)
+	return (ok and type(r) == "number" and r > 0) and r or 1
+end
+
+class "ZmF02Triage" (CUIScriptWnd)
+
+function ZmF02Triage:__init() super()
+	self.target, self.limb, self.msg, self.next_refresh = 0, nil, nil, 0
+	self:InitControls()
+end
+
+function ZmF02Triage:__finalize()
+end
+
+-- Places `wnd` at panel-relative (x, y) with size (w, h), squeezed for wide screens.
+function ZmF02Triage:Place(wnd, x, y, w, h)
+	local r = self.r
+	local ax = PANEL_X + x
+	wnd:SetWndPos(vector2():set(512 + (ax - 512) * r, PANEL_Y + y))
+	wnd:SetWndSize(vector2():set(w * r, h))
+end
+
+function ZmF02Triage:InitControls()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self:SetAutoDelete(true)
+	self.r = ratio()
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_f02.xml")
+
+	self.bg = xml:InitStatic("background", self)
+	self:Place(self.bg, 0, 0, 600, 420)
+
+	self.title = xml:InitTextWnd("title", self)
+	self:Place(self.title, 16, 8, 440, 24)
+
+	self.btn_close = xml:Init3tButton("close_btn", self)
+	self:Place(self.btn_close, 484, 8, 100, 28)
+	self:Register(self.btn_close, "zm_f02_close")
+	self:AddCallback("zm_f02_close", ui_events.BUTTON_CLICKED, function() self:Close() end, self)
+
+	self.limb_btn = {}
+	for _, limb in ipairs(LIMBS) do
+		local b = xml:Init3tButton("limb_btn", self)
+		local rc = LIMB_RECT[limb]
+		self:Place(b, rc[1], rc[2], rc[3], rc[4])
+		local name = "zm_f02_limb_" .. limb
+		self:Register(b, name)
+		self:AddCallback(name, ui_events.BUTTON_CLICKED, function() self:SelectLimb(limb) end, self)
+		self.limb_btn[limb] = b
+	end
+
+	self.limb_title = xml:InitTextWnd("line", self)
+	self:Place(self.limb_title, 252, 44, 330, 22)
+	self.detail = xml:InitTextWnd("detail", self)
+	self:Place(self.detail, 252, 68, 330, 130)
+
+	self.kind_btn = {}
+	for i, kind in ipairs(T().KINDS) do
+		local b = xml:Init3tButton("kind_btn", self)
+		local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+		self:Place(b, 252 + col * 168, 204 + row * 38, 160, 32)
+		local name = "zm_f02_kind_" .. kind
+		self:Register(b, name)
+		self:AddCallback(name, ui_events.BUTTON_CLICKED, function() self:Treat(kind) end, self)
+		self.kind_btn[kind] = b
+	end
+
+	self.progress = xml:InitTextWnd("line", self)
+	self:Place(self.progress, 252, 326, 330, 22)
+	self.status = xml:InitTextWnd("line", self)
+	self:Place(self.status, 252, 352, 330, 44)
+end
+
+function ZmF02Triage:Show(target)
+	self.target = target or 0
+	self.limb, self.msg = nil, nil
+	-- Preselect the worst limb.
+	local worst, rank = nil, -1
+	local order = { ok = 0, serious = 1, critical = 2 }
+	for _, limb in ipairs(LIMBS) do
+		local v = T().limb_view(self.target, limb)
+		if order[v.state] > rank then worst, rank = limb, order[v.state] end
+	end
+	self.limb = worst
+	self:Refresh()
+	self:ShowDialog(true)
+end
+
+function ZmF02Triage:SelectLimb(limb)
+	self.limb = limb
+	self.msg = nil
+	self:Refresh()
+end
+
+function ZmF02Triage:Treat(kind)
+	if not self.limb then
+		self.msg = "ui_st_zm_f02_select_limb"
+	else
+		local ok, why = T().start(self.target, self.limb, kind)
+		self.msg = ok and "ui_st_zm_f02_working" or ("ui_st_zm_f02_" .. tostring(why))
+	end
+	self:Refresh()
+end
+
+local function set_color(btn, rgb)
+	pcall(function() btn:TextControl():SetTextColor(GetARGB(255, rgb[1], rgb[2], rgb[3])) end)
+end
+
+local function wound_lines(v)
+	local t = {}
+	t[#t + 1] = gt("ui_st_zm_f02_health") .. ": " .. tostring(v.hp) .. " / " .. tostring(v.maxhp)
+	if v.internal and v.bleed > 0 then t[#t + 1] = gt("ui_st_zm_f02_bleed_internal")
+	elseif v.arterial and v.bleed > 0 then t[#t + 1] = gt("ui_st_zm_f02_bleed_arterial")
+	elseif v.bleed >= 5 then t[#t + 1] = gt("ui_st_zm_f02_bleed_heavy")
+	elseif v.bleed > 0 then t[#t + 1] = gt("ui_st_zm_f02_bleed_minor")
+	else t[#t + 1] = gt("ui_st_zm_f02_bleed_none") end
+	if v.fracture then t[#t + 1] = gt("ui_st_zm_f02_fracture") end
+	if v.splinted then t[#t + 1] = gt("ui_st_zm_f02_splinted") end
+	if v.tourniquet then t[#t + 1] = gt("ui_st_zm_f02_tourniquet") end
+	if v.bandaged then t[#t + 1] = gt("ui_st_zm_f02_bandaged") end
+	return table.concat(t, "\\n")
+end
+
+function ZmF02Triage:Refresh()
+	local tri = T()
+	-- Title
+	if self.target == 0 then
+		self.title:SetText(gt("ui_st_zm_f02_title_self"))
+	else
+		local obj = level.object_by_id(self.target)
+		local name = obj and obj:character_name() or tostring(self.target)
+		self.title:SetText(gt("ui_st_zm_f02_title_npc") .. name)
+	end
+	-- Limbs
+	for _, limb in ipairs(LIMBS) do
+		local v = tri.limb_view(self.target, limb)
+		local b = self.limb_btn[limb]
+		local label = gt("ui_st_zm_f02_limb_" .. limb) .. " " .. math.floor(v.pct * 100 + 0.5) .. "%"
+		if limb == self.limb then label = "> " .. label end
+		b:TextControl():SetText(label)
+		set_color(b, STATE_RGB[v.state] or STATE_RGB.ok)
+	end
+	-- Detail
+	if self.limb then
+		local v = tri.limb_view(self.target, self.limb)
+		self.limb_title:SetText(gt("ui_st_zm_f02_limb_" .. self.limb) .. " - " .. gt("ui_st_zm_f02_state_" .. v.state))
+		self.detail:SetText(wound_lines(v))
+	else
+		self.limb_title:SetText("")
+		self.detail:SetText(gt("ui_st_zm_f02_select_limb"))
+	end
+	-- Treatments
+	for _, kind in ipairs(tri.KINDS) do
+		local b = self.kind_btn[kind]
+		local n = tri.count_items(kind)
+		local usable = self.limb and tri.can_treat(kind, self.limb)
+		b:TextControl():SetText(gt("ui_st_zm_f02_kind_" .. kind) .. " (" .. n .. ")")
+		set_color(b, (usable and n > 0) and { 220, 220, 220 } or { 110, 110, 110 })
+	end
+	-- Progress / status
+	local act = tri.action()
+	if act then
+		local p = tri.progress()
+		local bars = math.floor(p * 20 + 0.5)
+		self.progress:SetText(gt("ui_st_zm_f02_kind_" .. act.kind) .. " [" .. string.rep("#", bars)
+			.. string.rep("-", 20 - bars) .. "] " .. math.floor(p * 100) .. "%")
+	else
+		self.progress:SetText("")
+	end
+	local st = tri.status()
+	local msg = self.msg
+	if st and st:find("^done_") then msg = "ui_st_zm_f02_done"
+	elseif st and st:find("^cancel_") then msg = "ui_st_zm_f02_" .. st end
+	if act then msg = "ui_st_zm_f02_working" end
+	self.status:SetText(msg and gt(msg) or "")
+end
+
+function ZmF02Triage:Update()
+	CUIScriptWnd.Update(self)
+	local now = time_global()
+	if now < self.next_refresh then return end
+	self.next_refresh = now + 100
+	if not zm_core.enabled("f02") then return self:Close() end
+	self:Refresh()
+end
+
+function ZmF02Triage:OnKeyboard(dik, keyboard_action)
+	local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if res == false and keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+		if dik == DIK_keys.DIK_ESCAPE or dik == tonumber(zm_core.cfg("f02", "key")) then
+			self:Close()
+		end
+	end
+	return res
+end
+
+function ZmF02Triage:Close()
+	if T().action() then T().cancel("closed") end
+	if self:IsShown() then self:HideDialog() end
+end
+
+-- ----------------------------------------------------------------- module API
+function open(target)
+	if not GUI then GUI = ZmF02Triage() end
+	if GUI:IsShown() then return end
+	GUI:Show(target)
+end
+
+function close()
+	if GUI and GUI:IsShown() then GUI:Close() end
+end
+
+function is_open()
+	return GUI ~= nil and GUI:IsShown()
+end
+
+function refresh()
+	if GUI and GUI:IsShown() then GUI:Refresh() end
+end
+
+local function on_net_destroy()
+	if GUI then
+		if GUI:IsShown() then GUI:HideDialog() end
+		GUI = nil
+	end
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
+end

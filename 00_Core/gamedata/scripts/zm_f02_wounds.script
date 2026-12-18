@@ -1,0 +1,249 @@
+--[[
+	Zone Milsim - F02 wound model (zm_f02_wounds)
+	Turns one hit into a wound: anatomical zone, armor penetration, bleed type
+	(minor / arterial / internal), fracture, lethal. Read-only towards GAMMA's
+	damage pipeline: never changes hit power. Design:
+	docs/superpowers/specs/2026-12-18-f02-triage-design.md
+--]]
+
+local FID = "f02"
+local pairs, type, tonumber, mmin, mmax = pairs, type, tonumber, math.min, math.max
+local sfind, slower = string.find, string.lower
+
+BLEED_CAP = 40        -- units per limb (1 unit = 0.001 health/s)
+UNIT = 0.001
+CLOT_RATE = 0.01      -- minor bleeding loses 1 % per second
+
+local rng = math.random
+function set_rng(fn) rng = fn or math.random end
+
+local function cfg(key, def)
+	local v = zm_core.cfg(FID, key)
+	if v == nil then return def end
+	return v
+end
+
+-- ----------------------------------------------------------------- zones
+ZONES = {
+	brain = { limb = "head" }, face = { limb = "head" }, neck = { limb = "head" },
+	chest = { limb = "torso" }, abdomen = { limb = "torso" }, pelvis = { limb = "torso" },
+	upperarm = { part = "arm" }, forearm = { part = "arm" },
+	thigh = { part = "leg" }, calf = { part = "leg" },
+}
+
+-- Stalker skeleton numeric fallback (same ids BHS / GAMMA ADB use).
+local BONE_NUM = {
+	[15] = { "brain" }, [16] = { "brain" }, [17] = { "brain" }, [19] = { "brain" },
+	[14] = { "neck" },
+	[13] = { "chest" }, [12] = { "abdomen" }, [11] = { "abdomen" }, [2] = { "pelvis" },
+	[20] = { "upperarm", "left" }, [21] = { "upperarm", "left" }, [22] = { "forearm", "left" }, [23] = { "forearm", "left" },
+	[33] = { "upperarm", "right" }, [34] = { "upperarm", "right" }, [35] = { "forearm", "right" }, [36] = { "forearm", "right" },
+	[3] = { "thigh", "left" }, [4] = { "calf", "left" }, [5] = { "calf", "left" },
+	[7] = { "thigh", "right" }, [8] = { "calf", "right" }, [9] = { "calf", "right" },
+}
+
+local function zone_from_name(n)
+	n = slower(n)
+	if sfind(n, "jaw") or sfind(n, "lid") then return "face" end
+	if sfind(n, "neck") then return "neck" end
+	if sfind(n, "head") or sfind(n, "eye") then return "brain" end
+	if sfind(n, "spine2") then return "chest" end
+	if sfind(n, "spine") then return "abdomen" end
+	if sfind(n, "pelvis") then return "pelvis" end
+	local side = ((sfind(n, "_l_") or sfind(n, "left")) and "left")
+		or ((sfind(n, "_r_") or sfind(n, "right")) and "right") or nil
+	if side then
+		if sfind(n, "thigh") then return "thigh", side end
+		if sfind(n, "calf") or sfind(n, "foot") or sfind(n, "toe") then return "calf", side end
+		if sfind(n, "clavicle") or sfind(n, "upperarm") then return "upperarm", side end
+		if sfind(n, "forearm") or sfind(n, "hand") or sfind(n, "finger") then return "forearm", side end
+	end
+	return nil
+end
+
+local function limb_of(zone, side)
+	local z = ZONES[zone]
+	if z.limb then return z.limb end
+	return (side or "left") .. z.part
+end
+
+-- Returns zone, limb. Exes bone_name first, numeric map second, chest/torso last.
+function zone_from_bone(obj, bone_id)
+	bone_id = tonumber(bone_id)
+	if obj and bone_id then
+		local ok, name = pcall(function() return obj:bone_name(bone_id) end)
+		if ok and type(name) == "string" and name ~= "" then
+			local z, side = zone_from_name(name)
+			if z then return z, limb_of(z, side) end
+		end
+	end
+	local e = bone_id and BONE_NUM[bone_id]
+	if e then return e[1], limb_of(e[1], e[2]) end
+	return "chest", "torso"
+end
+
+-- ----------------------------------------------------------------- classify
+-- opts = { penetrated = bool, dmg = 0..1, kind = "bullet"|"cut"|"blast"|"blunt" }
+-- Returns { zone, limb, penetrated, bleed, arterial, internal, fracture, lethal, concussion, dmg }
+local function scaled(base, dmg)
+	return base * mmin(2, mmax(0.5, 0.5 + 2 * (dmg or 0)))
+end
+
+local function chance(p)
+	p = tonumber(p) or 0
+	return p > 0 and rng() < p
+end
+
+local LIMB_ZONE = { upperarm = true, forearm = true, thigh = true, calf = true }
+
+function classify(zone, limb, opts)
+	opts = opts or {}
+	local dmg = tonumber(opts.dmg) or 0
+	local kind = opts.kind or "bullet"
+	local pen = opts.penetrated == true
+	local w = { zone = zone, limb = limb, penetrated = pen, bleed = 0, arterial = false,
+		internal = false, fracture = false, lethal = false, concussion = false, dmg = dmg }
+
+	if kind == "cut" then
+		w.bleed = scaled(2, dmg)
+		return w
+	end
+	if kind == "blast" then
+		w.bleed = scaled(2, dmg)
+		if LIMB_ZONE[zone] and chance(0.15) then w.fracture = true end
+		return w
+	end
+	if kind ~= "bullet" or not pen then
+		-- Armor stopped it (or blunt): bruising, concussion, maybe broken ribs.
+		if zone == "brain" or zone == "face" then w.concussion = true end
+		if zone == "chest" and dmg >= 0.4 and chance(0.1) then w.fracture = true end
+		return w
+	end
+
+	if zone == "brain" then
+		if chance(cfg("lethal_head", 0.9)) then w.lethal = true end
+		w.bleed = 8
+	elseif zone == "face" then
+		w.bleed = scaled(5, dmg)
+	elseif zone == "neck" then
+		if chance(0.6) then w.arterial = true ; w.bleed = 20 else w.bleed = scaled(6, dmg) end
+		if chance(cfg("lethal_neck", 0.25)) then w.lethal = true end
+	elseif zone == "chest" then
+		w.internal = true ; w.bleed = scaled(5, dmg)
+		if chance(cfg("lethal_chest", 0.1)) then w.lethal = true end
+	elseif zone == "abdomen" then
+		w.internal = true ; w.bleed = scaled(4, dmg)
+	elseif zone == "pelvis" then
+		w.internal = true ; w.bleed = scaled(6, dmg)
+	elseif zone == "upperarm" then
+		if chance(0.25) then w.arterial = true ; w.bleed = 8 else w.bleed = scaled(2, dmg) end
+		if chance(0.3) then w.fracture = true end
+	elseif zone == "thigh" then
+		if chance(0.35) then w.arterial = true ; w.bleed = 12 else w.bleed = scaled(3, dmg) end
+		if chance(0.3) then w.fracture = true end
+	else -- forearm, calf
+		w.bleed = scaled(1.5, dmg)
+		if chance(0.25) then w.fracture = true end
+	end
+	return w
+end
+
+-- ----------------------------------------------------------------- apply / clot
+-- Adds the wound to the core limb store of `id`.
+function apply(id, w)
+	if not (id and type(w) == "table" and w.limb) then return end
+	local recs = zm_core.get_limbs(id)
+	local rec = recs and recs[w.limb]
+	local add = tonumber(w.bleed) or 0
+	local bleed = (rec and tonumber(rec.bleed) or 0) + add
+	zm_core.set_limb(id, w.limb, "bleed", mmin(BLEED_CAP, bleed))
+	if w.arterial then zm_core.set_limb(id, w.limb, "arterial", true) end
+	if w.internal then zm_core.set_limb(id, w.limb, "internal", true) end
+	if w.fracture then
+		zm_core.set_limb(id, w.limb, "fracture", true)
+		zm_core.set_limb(id, w.limb, "splinted", false)
+	end
+	if add > 0 then zm_core.set_limb(id, w.limb, "bandaged", false) end
+end
+
+-- Minor bleeding clots on its own; arterial and internal bleeding does not.
+function clot(rec, dt_s)
+	local b = tonumber(rec.bleed) or 0
+	if b <= 0 or rec.arterial or rec.internal then return end
+	b = b * (1 - CLOT_RATE * (dt_s or 1))
+	if b < 0.05 then b = 0 end
+	rec.bleed = b
+end
+
+function total_bleed(recs)
+	local t = 0
+	if type(recs) ~= "table" then return 0 end
+	for _, rec in pairs(recs) do t = t + (tonumber(rec.bleed) or 0) end
+	return t
+end
+
+-- ----------------------------------------------------------------- penetration (player)
+local HEAD_ZONE = { brain = true, face = true, neck = true }
+local BODY_ZONE = { chest = true, abdomen = true, pelvis = true }
+local SPINE_BONE, HEAD_BONE = 11, 15
+
+-- Plate/helmet class like GAMMA ADB: (1 - hit_fraction_actor) * condition.
+local function slot_class(slot)
+	local a = db.actor
+	local obj = a and a:item_in_slot(slot)
+	if not obj then return nil end
+	local frac = ini_sys:r_float_ex(obj:section(), "hit_fraction_actor") or 1
+	local ok, cond = pcall(function() return obj:condition() end)
+	cond = ok and tonumber(cond) or 1
+	return mmax(0, 1 - frac) * cond, obj
+end
+
+-- Coverage of `bone` relative to `ref_bone` from the item's bones_koeff_protection.
+local function bone_ratio(obj, cast, bone, ref_bone)
+	local ok, r = pcall(function()
+		local c = obj[cast](obj)
+		local ref = c:GetBoneArmor(ref_bone)
+		if not ref or ref <= 0 then return 0 end
+		return (c:GetBoneArmor(bone) or 0) / ref
+	end)
+	if not ok or type(r) ~= "number" then return nil end
+	return mmin(1, mmax(0, r))
+end
+
+-- Armor class protecting `bone_id` in `zone` (same scale as ammo k_ap * 10).
+function actor_armor(bone_id, zone)
+	if HEAD_ZONE[zone] then
+		local hc, helm = slot_class(12)
+		if helm then
+			if zone == "brain" then return hc end
+			return hc * (bone_ratio(helm, "cast_Helmet", bone_id, HEAD_BONE) or 0)
+		end
+		local oc, outfit = slot_class(7)
+		if outfit then return oc * (bone_ratio(outfit, "cast_CustomOutfit", bone_id, SPINE_BONE) or 0) end
+		return 0
+	end
+	local oc, outfit = slot_class(7)
+	if not outfit then return 0 end
+	if BODY_ZONE[zone] then return oc end
+	return oc * (bone_ratio(outfit, "cast_CustomOutfit", bone_id, SPINE_BONE) or 0)
+end
+
+function ammo_ap(ammo_section)
+	return ammo_section and ((ini_sys:r_float_ex(ammo_section, "k_ap") or 0) * 10) or 0
+end
+
+function actor_penetrated(ammo_section, bone_id, zone)
+	return ammo_ap(ammo_section) > actor_armor(bone_id, zone)
+end
+
+-- Loaded ammo section of the weapon that fired `shit` (exes: shit.weapon_id), or nil.
+function ammo_of_hit(shit)
+	local ok, sec = pcall(function()
+		local wid = shit.weapon_id
+		local wpn = wid and level.object_by_id(wid)
+		if not wpn then return nil end
+		local list = utils_item.get_ammo(wpn:section(), wpn:id())
+		return list and list[(wpn:get_ammo_type() or 0) + 1]
+	end)
+	return ok and sec or nil
+end
