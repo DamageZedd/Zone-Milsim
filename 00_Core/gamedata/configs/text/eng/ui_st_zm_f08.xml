@@ -3,8 +3,74 @@
 	<string id="ui_mcm_menu_zm_f08">
 		<text>F08 Suppression</text>
 	</string>
-	<string id="ui_mcm_zm_f08_stub_desc">
-		<text>Near misses cause sway and aim penalty on the player; NPCs under fire seek cover. (Not implemented yet.)</text>
+	<string id="ui_mcm_zm_f08_desc">
+		<text>Near misses and incoming fire shake your aim and raise recoil; NPCs under fire fight from cover. Adds its own blur only when Dynamic Suppression is not installed.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_flyby_m">
+		<text>Fly-by radius (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f08_flyby_m_desc">
+		<text>Bullets passing closer than this to your head suppress you.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_impact_m">
+		<text>Impact radius (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f08_impact_m_desc">
+		<text>Bullets landing closer than this suppress you.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_hit_add">
+		<text>Suppression from hits</text>
+	</string>
+	<string id="ui_mcm_zm_f08_hit_add_desc">
+		<text>Suppression added when you are hit.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_decay_ps">
+		<text>Recovery per second</text>
+	</string>
+	<string id="ui_mcm_zm_f08_decay_ps_desc">
+		<text>How fast suppression fades once the shooting stops.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_shake">
+		<text>Flinch strength</text>
+	</string>
+	<string id="ui_mcm_zm_f08_shake_desc">
+		<text>Strength of the camera flinch on near misses.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_recoil_mult">
+		<text>Recoil at full suppression</text>
+	</string>
+	<string id="ui_mcm_zm_f08_recoil_mult_desc">
+		<text>Weapon recoil multiplier when fully suppressed (1 = off).</text>
+	</string>
+	<string id="ui_mcm_zm_f08_blur">
+		<text>Blur</text>
+	</string>
+	<string id="ui_mcm_zm_f08_blur_desc">
+		<text>Blur the screen while suppressed. Skipped automatically when Dynamic Suppression is installed.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_friendly_suppress">
+		<text>Companion fire suppresses</text>
+	</string>
+	<string id="ui_mcm_zm_f08_friendly_suppress_desc">
+		<text>Your companions' bullets can suppress you too.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_npc_cover">
+		<text>NPCs seek cover</text>
+	</string>
+	<string id="ui_mcm_zm_f08_npc_cover_desc">
+		<text>NPCs under fire switch to fighting from nearby cover. Companions are never affected.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_npc_m">
+		<text>NPC suppression radius (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f08_npc_m_desc">
+		<text>Bullets passing or landing this close to an NPC make it take cover.</text>
+	</string>
+	<string id="ui_mcm_zm_f08_npc_cover_s">
+		<text>NPC cover time (s)</text>
+	</string>
+	<string id="ui_mcm_zm_f08_npc_cover_s_desc">
+		<text>How long an NPC keeps to cover after the last near miss.</text>
 	</string>
 	<string id="ui_st_zm_f08_name">
 		<text>Suppression</text>

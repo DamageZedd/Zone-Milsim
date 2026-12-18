@@ -1,62 +1,347 @@
 --[[
-	Zone Milsim - F09 Friend-or-Foe ID (stub)
-	IR strobes on friendlies visible in night vision, and friendly-fire consequences.
-
-	Owner: G4 comms session. This feature owns ONLY its own files:
-	  scripts/zm_f09_*.script, scripts/modxml_zm_f09*.script,
-	  configs/**/mod_*_zm_f09*.ltx, configs/ui/ui_zm_f09*.xml,
-	  configs/text/eng/ui_st_zm_f09*.xml, textures/ui/zm/f09/**,
-	  sounds/zm/f09/**, anims/zm_f09*, docs/features/f09.md
-	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
-	Contract + core API: docs/ARCHITECTURE.md
+	Zone Milsim - F09 Friend-or-Foe ID
+	IR strobes: companions carrying zm_f09_ir_strobe show a blinking light while the
+	player's night vision is on. Friendly fire: hitting companions or non-hostile
+	NPCs costs goodwill; repeated hits make a companion leave. The player's own strobe
+	forgives the first incident per victim.
+	Design: docs/features/f09.md
 --]]
 
 local FID = "f09"
+local STROBE = "zm_f09_ir_strobe"
+local STROBE_MS = 100
+local DECAY_TICK_MS = 10000
+local FLASH_MS = 100
+local INCIDENT_MS = 3000
+local MAX_LIGHTS = 8
+local MAX_ENTRIES = 64
+local ENEMY = 2 -- game_object.enemy
 
--- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+local min = math.min
+
+local FALLBACK = {
+	ui_st_zm_f09_warn = "%s: Check your fire! (%s/%s)",
+	ui_st_zm_f09_warn_nolimit = "%s: Check your fire!",
+	ui_st_zm_f09_forgiven = "%s: Watch it - I saw your strobe. Check your fire!",
+	ui_st_zm_f09_left = "%s has had enough of your friendly fire and left the squad.",
+	ui_st_zm_f09_faction = "You shot a friendly %s. They will remember it.",
+}
+
+local function tr(id)
+	local s
+	if type(game) == "table" and type(game.translate_string) == "function" then
+		local ok, r = pcall(game.translate_string, id)
+		if ok then s = r end
+	end
+	if not s or s == id then s = FALLBACK[id] or id end
+	return s
+end
+
+local function cfg(key) return zm_core.cfg(FID, key) end
+
+local function safe(obj, method, ...)
+	if obj and type(obj[method]) == "function" then
+		local ok, r = pcall(obj[method], obj, ...)
+		if ok then return r end
+	end
+	return nil
+end
+
+local function message(text)
+	if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
+		pcall(actor_menu.set_msg, 1, text, 4)
+	elseif db.actor and type(db.actor.give_game_news) == "function" then
+		pcall(db.actor.give_game_news, db.actor, "", text, "ui_iconsTotal_grouping", 0, 5000)
+	end
+end
+
+-- ------------------------------------------------------------- friendly fire state
+local strikes_t = {}  -- [id] = n          (saved)
+local forgiven_t = {} -- [id] = true       (saved)
+local strike_at = {}  -- [id] = ms of last strike or decay step (transient)
+local last_hit = {}   -- [id] = ms of last counted incident (transient)
+
+function strikes(id) return strikes_t[id] or 0 end
+
+-- overridable for tests; vanilla companion dismissal
+-- Like the vanilla "leave" dialog: the whole squad leaves together.
+_remove_companion = function(npc)
+	if type(axr_companions) ~= "table" or type(axr_companions.remove_from_actor_squad) ~= "function" then return end
+	if type(utils_obj) == "table" and type(utils_obj.execute_script_on_squad) == "function" then
+		utils_obj.execute_script_on_squad(npc, axr_companions.remove_from_actor_squad)
+	else
+		axr_companions.remove_from_actor_squad(npc)
+	end
+end
+
+local function count(t)
+	local n = 0
+	for _ in pairs(t) do n = n + 1 end
+	return n
+end
+
+local function companion_incident(npc, id, name, now)
+	local gw = cfg("companion_gw") or 50
+	if gw > 0 then safe(npc, "change_goodwill", -gw, db.actor) end
+	if not strikes_t[id] and count(strikes_t) >= MAX_ENTRIES then return end
+	strikes_t[id] = (strikes_t[id] or 0) + 1
+	strike_at[id] = now
+	local max_s = cfg("max_strikes") or 3
+	if max_s > 0 and strikes_t[id] >= max_s then
+		strikes_t[id], strike_at[id] = nil, nil
+		pcall(_remove_companion, npc)
+		message(string.format(tr("ui_st_zm_f09_left"), name))
+		zm_core.log(FID, "companion %s left after friendly fire", tostring(id))
+	elseif max_s > 0 then
+		message(string.format(tr("ui_st_zm_f09_warn"), name, tostring(strikes_t[id]), tostring(max_s)))
+	else
+		message(string.format(tr("ui_st_zm_f09_warn_nolimit"), name))
+	end
+end
+
+local function faction_incident(npc)
+	local comm = safe(npc, "character_community")
+	local gw = cfg("faction_gw") or 25
+	if not comm or comm == "" or gw <= 0 then return end
+	if type(relation_registry) == "table" and type(relation_registry.change_community_goodwill) == "function" then
+		pcall(relation_registry.change_community_goodwill, comm, zm_core.ACTOR_ID, -gw)
+	end
+	message(string.format(tr("ui_st_zm_f09_faction"), comm))
+end
+
+local function npc_on_hit_callback(npc, amount, dir, who, bone)
+	if not zm_core.enabled(FID) or not cfg("ff") then return end
+	if not (npc and who and db.actor) then return end
+	if safe(who, "id") ~= zm_core.ACTOR_ID then return end
+	if type(amount) ~= "number" or amount <= 0 or not safe(npc, "alive") then return end
+	local id = safe(npc, "id")
+	if not id then return end
+	local companion = zm_core.is_companion(id)
+	if not companion and safe(npc, "relation", db.actor) == ENEMY then return end
+
+	local now = zm_core.now()
+	if last_hit[id] and now - last_hit[id] < INCIDENT_MS then return end
+	last_hit[id] = now
+
+	zm_core.emit("friendly_fire", id, zm_core.ACTOR_ID)
+	local name = safe(npc, "character_name") or "?"
+	if cfg("forgive_first") and not forgiven_t[id] and safe(db.actor, "object", STROBE)
+		and count(forgiven_t) < MAX_ENTRIES then
+		forgiven_t[id] = true
+		message(string.format(tr("ui_st_zm_f09_forgiven"), name))
+		return
+	end
+	if companion then
+		companion_incident(npc, id, name, now)
+	else
+		faction_incident(npc)
+	end
+end
+
+-- One strike forgiven per strike_decay_min since the last strike/decay step.
+function decay(now)
+	now = now or zm_core.now()
+	local step = (cfg("strike_decay_min") or 10) * 60000
+	for id, n in pairs(strikes_t) do
+		local t = strike_at[id]
+		if not t then
+			strike_at[id] = now
+		elseif now - t >= step then
+			n = n - 1
+			strikes_t[id] = n > 0 and n or nil
+			strike_at[id] = n > 0 and now or nil
+		end
+	end
+	for id, t in pairs(last_hit) do
+		if now - t > INCIDENT_MS then last_hit[id] = nil end
+	end
+end
+
+local function prune_missing()
+	local sim = type(alife) == "function" and alife()
+	if not sim then return end
+	local function gone(id)
+		local ok, o = pcall(sim.object, sim, id)
+		return ok and o == nil
+	end
+	for id in pairs(strikes_t) do if gone(id) then strikes_t[id], strike_at[id] = nil, nil end end
+	for id in pairs(forgiven_t) do if gone(id) then forgiven_t[id] = nil end end
+end
+
+-- ------------------------------------------------------------- strobe lights
+-- lights[companion id] = { l = script_light, next_ms, off_ms }. Flashes are edge
+-- driven (on when next_ms is reached, off on the first tick after off_ms) so an
+-- irregular tick never skips a flash.
+local lights = {}
+local light_n = 0
+
+function light_count() return light_n end
+
+local function kill_light(id)
+	local rec = lights[id]
+	if not rec then return end
+	pcall(function() rec.l.enabled = false ; rec.l:update() end)
+	lights[id] = nil
+	light_n = light_n - 1
+end
+
+local function clear_lights()
+	for id in pairs(lights) do kill_light(id) end
+	light_n = 0
+end
+
+local function nv_active()
+	if type(item_device) ~= "table" or type(item_device.is_nv_active) ~= "function" then return false end
+	local ok, on = pcall(item_device.is_nv_active)
+	return ok and on == true
+end
+
+local function new_light()
+	if type(script_light) ~= "function" then return nil end
+	local ok, l = pcall(script_light)
+	if not ok or not l then return nil end
+	pcall(function()
+		l.range = cfg("strobe_range") or 4
+		l.shadow = false
+		l.volumetric = false
+		if type(fcolor) == "function" then l.color = fcolor():set(0.85, 0.9, 1, 1) end
+	end)
+	return l
+end
+
+local function head(npc)
+	local p = safe(npc, "bone_position", "bip01_head") or safe(npc, "position")
+	if not p then return nil end
+	local y = p.y + 0.2
+	if type(vector) == "function" then return vector():set(p.x, y, p.z) end
+	return { x = p.x, y = y, z = p.z }
+end
+
+local function drive(rec, now, period)
+	local on = rec.l.enabled
+	if now >= rec.next_ms then
+		on = true
+		rec.off_ms = now + FLASH_MS
+		rec.next_ms = now + period
+	elseif on and now >= rec.off_ms then
+		on = false
+	end
+	return on
+end
+
+function update_strobes(now)
+	now = now or zm_core.now()
+	if not cfg("strobes") or not nv_active() then
+		if light_n > 0 then clear_lights() end
+		return
+	end
+	local period = math.max(200, cfg("blink_ms") or 1000)
+	local want = {}
+	for _, id in ipairs(zm_core.get_companions()) do
+		local npc = level.object_by_id(id)
+		if npc and safe(npc, "alive") and safe(npc, "object", STROBE) then
+			local pos = head(npc)
+			if pos then
+				local rec = lights[id]
+				if not rec and light_n < MAX_LIGHTS then
+					local l = new_light()
+					if l then
+						rec = { l = l, next_ms = now, off_ms = 0 }
+						lights[id] = rec
+						light_n = light_n + 1
+					end
+				end
+				if rec then
+					want[id] = true
+					local on = drive(rec, now, period)
+					pcall(function()
+						rec.l:set_position(pos)
+						rec.l.enabled = on
+						rec.l:update()
+					end)
+				end
+			end
+		end
+	end
+	for id in pairs(lights) do
+		if not want[id] then kill_light(id) end
+	end
+end
+
+-- ------------------------------------------------------------- contract
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f09",
 
-	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
-	-- Read values with zm_core.cfg(FID, "key").
-	defaults = {},
+	defaults = {
+		strobes = true, blink_ms = 1000, strobe_range = 4, ff = true,
+		companion_gw = 50, faction_gw = 25, max_strikes = 3, strike_decay_min = 10,
+		forgive_first = true,
+	},
 
-	-- MCM rows for this feature's subpage (zm/f09/<id>). zm_mcm sets
-	-- hint = "zm_f09_<id>", so captions are ui_mcm_zm_f09_<id> (+ "_desc").
 	mcm_options = function()
 		return {
-			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f09_stub_desc" },
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f09_desc" },
+			{ id = "strobes", type = "check", val = 1, def = true },
+			{ id = "blink_ms", type = "track", val = 2, min = 300, max = 3000, step = 100, def = 1000 },
+			{ id = "strobe_range", type = "track", val = 2, min = 1, max = 10, step = 0.5, def = 4 },
+			{ id = "ff", type = "check", val = 1, def = true },
+			{ id = "companion_gw", type = "track", val = 2, min = 0, max = 500, step = 10, def = 50 },
+			{ id = "faction_gw", type = "track", val = 2, min = 0, max = 200, step = 5, def = 25 },
+			{ id = "max_strikes", type = "track", val = 2, min = 0, max = 10, step = 1, def = 3 },
+			{ id = "strike_decay_min", type = "track", val = 2, min = 1, max = 60, step = 1, def = 10 },
+			{ id = "forgive_first", type = "check", val = 1, def = true },
 		}
 	end,
 
-	-- Player toggled the feature on, or first update of a level with it on.
-	-- Apply effects here. Called again after every level change / load.
 	on_enable = function()
-		zm_core.dbg(FID, "enabled")
+		clear_lights() -- lights from a previous level are stale
 	end,
 
-	-- Player toggled the feature off: undo every effect immediately.
 	on_disable = function()
-		zm_core.dbg(FID, "disabled")
+		clear_lights()
 	end,
 
-	-- Persist plain data only (numbers, strings, booleans, tables of those).
 	save = function(t)
-		t.stub_v = 1
+		local s, f = {}, {}
+		for id, n in pairs(strikes_t) do s[id] = n end
+		for id in pairs(forgiven_t) do f[id] = true end
+		t.strikes, t.forgiven = s, f
 	end,
 
-	-- t is {} on new games, old saves or saves made without this feature.
 	load = function(t)
+		strikes_t, forgiven_t, strike_at, last_hit = {}, {}, {}, {}
+		local n = 0
+		if type(t.strikes) == "table" then
+			for id, v in pairs(t.strikes) do
+				if type(id) == "number" and type(v) == "number" and v > 0 and n < MAX_ENTRIES then
+					strikes_t[id] = v ; n = n + 1
+				end
+			end
+		end
+		n = 0
+		if type(t.forgiven) == "table" then
+			for id, v in pairs(t.forgiven) do
+				if type(id) == "number" and v == true and n < MAX_ENTRIES then
+					forgiven_t[id] = true ; n = n + 1
+				end
+			end
+		end
 	end,
 }
 
+local function actor_on_first_update()
+	if zm_core.enabled(FID) then prune_missing() end
+end
+
+local function actor_on_net_destroy()
+	clear_lights()
+end
+
 function on_game_start()
-	-- Register raw engine callbacks HERE (never later: axr_main drops unused
-	-- intercepts at on_game_load). Gate every handler:
-	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
-	--   RegisterScriptCallback("some_callback", handler)
-	-- Core events / ticks are registered once here too and gated automatically:
-	--   zm_core.on("actor_downed", fn, FID)
-	--   zm_core.tick(FID, 250, fn)
+	RegisterScriptCallback("npc_on_hit_callback", npc_on_hit_callback)
+	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
+	zm_core.tick(FID, STROBE_MS, update_strobes)
+	zm_core.tick(FID, DECAY_TICK_MS, decay)
 end

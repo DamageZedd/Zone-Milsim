@@ -1,62 +1,215 @@
 --[[
-	Zone Milsim - F07 Contact Callouts (stub)
-	Companions call out contacts with direction and distance; a radio item extends range.
-
-	Owner: G4 comms session. This feature owns ONLY its own files:
-	  scripts/zm_f07_*.script, scripts/modxml_zm_f07*.script,
-	  configs/**/mod_*_zm_f07*.ltx, configs/ui/ui_zm_f07*.xml,
-	  configs/text/eng/ui_st_zm_f07*.xml, textures/ui/zm/f07/**,
-	  sounds/zm/f07/**, anims/zm_f07*, docs/features/f07.md
-	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
-	Contract + core API: docs/ARCHITECTURE.md
+	Zone Milsim - F07 Contact Callouts
+	Companions call out contacts with direction and distance ("Contact, northeast,
+	200 meters!"). Without a radio only companions within voice range report; with
+	the field radio (zm_f07_radio) in the player's inventory any online companion does.
+	Design: docs/features/f07.md
 --]]
 
 local FID = "f07"
+local RADIO = "zm_f07_radio"
+local SCAN_MS = 1500
+local MAX_COOLDOWNS = 64
 
--- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+local floor, atan2, deg = math.floor, math.atan2, math.deg
+
+local COMPASS = { "n", "ne", "e", "se", "s", "sw", "w", "nw" }
+
+-- English fallbacks when the string table is unavailable (offline tests, missing XML).
+local FALLBACK = {
+	ui_st_zm_f07_callout = "Contact, %s, %s meters!",
+	ui_st_zm_f07_close = "Contact, %s, close!",
+	ui_st_zm_f07_clock = "%s o'clock",
+	ui_st_zm_f07_radio = "[Radio] ",
+	ui_st_zm_f07_dir_n = "north", ui_st_zm_f07_dir_ne = "northeast",
+	ui_st_zm_f07_dir_e = "east", ui_st_zm_f07_dir_se = "southeast",
+	ui_st_zm_f07_dir_s = "south", ui_st_zm_f07_dir_sw = "southwest",
+	ui_st_zm_f07_dir_w = "west", ui_st_zm_f07_dir_nw = "northwest",
+}
+
+local function tr(id)
+	local s
+	if type(game) == "table" and type(game.translate_string) == "function" then
+		local ok, r = pcall(game.translate_string, id)
+		if ok then s = r end
+	end
+	if not s or s == id then s = FALLBACK[id] or id end
+	return s
+end
+
+local function cfg(key) return zm_core.cfg(FID, key) end
+
+local function safe(obj, method, ...)
+	if obj and type(obj[method]) == "function" then
+		local ok, r = pcall(obj[method], obj, ...)
+		if ok then return r end
+	end
+	return nil
+end
+
+-- ------------------------------------------------------------- pure helpers
+-- Bearing in whole degrees, 0 = +z (north), 90 = +x (east).
+function bearing(dx, dz)
+	return floor(deg(atan2(dx, dz)) + 0.5) % 360
+end
+
+function compass(b)
+	return COMPASS[floor(((b % 360) + 22.5) / 45) % 8 + 1]
+end
+
+-- rel = bearing relative to the view direction (degrees, any range) -> 1..12
+function clock(rel)
+	local h = floor(((rel % 360) + 15) / 30) % 12
+	return h == 0 and 12 or h
+end
+
+local function round_to(x, step) return floor(x / step + 0.5) * step end
+
+-- nil means "close"
+function round_dist(m)
+	if m < 15 then return nil end
+	if m < 100 then return round_to(m, 10) end
+	if m < 300 then return round_to(m, 25) end
+	return round_to(m, 50)
+end
+
+-- ------------------------------------------------------------- state
+local last_contact = {} -- [enemy_id] = time (ms) of the last callout
+local cd_count = 0
+local last_any = nil
+
+local function reset_state()
+	last_contact, cd_count, last_any = {}, 0, nil
+end
+
+local function prune(now, cd_ms)
+	if cd_count <= MAX_COOLDOWNS then return end
+	local n = 0
+	for id, t in pairs(last_contact) do
+		if now - t >= cd_ms then last_contact[id] = nil else n = n + 1 end
+	end
+	cd_count = n
+end
+
+local function has_radio(actor)
+	return safe(actor, "object", RADIO) ~= nil
+end
+
+local function direction_text(b, actor)
+	if cfg("use_clock") then
+		local dir = safe(actor, "direction")
+		local heading = dir and bearing(dir.x, dir.z) or 0
+		return string.format(tr("ui_st_zm_f07_clock"), tostring(clock(b - heading)))
+	end
+	return tr("ui_st_zm_f07_dir_" .. compass(b))
+end
+
+local function announce(npc, actor, text)
+	local name = safe(npc, "character_name") or "?"
+	if cfg("center_text") and type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
+		pcall(actor_menu.set_msg, 1, name .. ": " .. text, 4)
+	elseif type(actor.give_game_news) == "function" then
+		local icon = safe(npc, "character_icon") or "ui_iconsTotal_grouping"
+		pcall(actor.give_game_news, actor, name, text, icon, 0, 5000)
+	end
+	if cfg("voice") and type(xr_sound) == "table" and type(xr_sound.set_sound_play) == "function" then
+		pcall(xr_sound.set_sound_play, npc:id(), "fight_attack")
+	end
+end
+
+-- Returns true when a callout was made.
+local function consider(npc, enemy, actor, apos, now, via_radio)
+	local eid = enemy:id()
+	local cd_ms = (cfg("contact_cd_s") or 30) * 1000
+	local t = last_contact[eid]
+	if t and now - t < cd_ms then return false end
+	local epos = safe(enemy, "position")
+	local d = zm_core.dist(epos, apos)
+	if not d or d > (cfg("max_dist_m") or 300) then return false end
+
+	local b = bearing(epos.x - apos.x, epos.z - apos.z)
+	local rd = round_dist(d)
+	local dir_text = direction_text(b, actor)
+	local text = rd and string.format(tr("ui_st_zm_f07_callout"), dir_text, tostring(rd))
+		or string.format(tr("ui_st_zm_f07_close"), dir_text)
+	if via_radio then text = tr("ui_st_zm_f07_radio") .. text end
+
+	if not t then cd_count = cd_count + 1 end
+	last_contact[eid] = now
+	last_any = now
+	prune(now, cd_ms)
+	announce(npc, actor, text)
+	zm_core.emit("contact_spotted", { npc_id = eid, dir_deg = b, dist_m = d, by_id = npc:id() })
+	return true
+end
+
+-- Core tick: at most one callout per call.
+function scan(now)
+	local actor = db.actor
+	if not actor then return end
+	now = now or zm_core.now()
+	if last_any and now - last_any < (cfg("global_cd_s") or 4) * 1000 then return end
+	local apos = safe(actor, "position")
+	if not apos then return end
+	local voice_m = cfg("voice_m") or 60
+	local range = has_radio(actor) and math.max(voice_m, cfg("radio_m") or 1000) or voice_m
+	local need_sight = cfg("need_sight")
+	for _, id in ipairs(zm_core.get_companions()) do
+		local npc = level.object_by_id(id)
+		if npc and safe(npc, "alive") and not zm_core.is_npc_downed(id) then
+			local d = zm_core.dist(safe(npc, "position"), apos)
+			if d and d <= range then
+				local enemy = safe(npc, "best_enemy")
+				if enemy and safe(enemy, "alive") and enemy:id() ~= id
+					and (not need_sight or safe(npc, "see", enemy)) then
+					if consider(npc, enemy, actor, apos, now, d > voice_m) then return end
+				end
+			end
+		end
+	end
+end
+
+-- ------------------------------------------------------------- contract
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f07",
 
-	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
-	-- Read values with zm_core.cfg(FID, "key").
-	defaults = {},
+	defaults = {
+		use_clock = false, voice_m = 60, radio_m = 1000, max_dist_m = 300,
+		contact_cd_s = 30, global_cd_s = 4, need_sight = true, voice = true,
+		center_text = false,
+	},
 
-	-- MCM rows for this feature's subpage (zm/f07/<id>). zm_mcm sets
-	-- hint = "zm_f07_<id>", so captions are ui_mcm_zm_f07_<id> (+ "_desc").
 	mcm_options = function()
 		return {
-			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f07_stub_desc" },
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f07_desc" },
+			{ id = "use_clock", type = "check", val = 1, def = false },
+			{ id = "need_sight", type = "check", val = 1, def = true },
+			{ id = "voice", type = "check", val = 1, def = true },
+			{ id = "center_text", type = "check", val = 1, def = false },
+			{ id = "voice_m", type = "track", val = 2, min = 10, max = 200, step = 5, def = 60 },
+			{ id = "radio_m", type = "track", val = 2, min = 100, max = 2000, step = 50, def = 1000 },
+			{ id = "max_dist_m", type = "track", val = 2, min = 50, max = 600, step = 25, def = 300 },
+			{ id = "contact_cd_s", type = "track", val = 2, min = 5, max = 120, step = 5, def = 30 },
+			{ id = "global_cd_s", type = "track", val = 2, min = 1, max = 20, step = 1, def = 4 },
 		}
 	end,
 
-	-- Player toggled the feature on, or first update of a level with it on.
-	-- Apply effects here. Called again after every level change / load.
 	on_enable = function()
 		zm_core.dbg(FID, "enabled")
 	end,
 
-	-- Player toggled the feature off: undo every effect immediately.
 	on_disable = function()
-		zm_core.dbg(FID, "disabled")
+		reset_state()
 	end,
 
-	-- Persist plain data only (numbers, strings, booleans, tables of those).
-	save = function(t)
-		t.stub_v = 1
-	end,
+	save = function(t) end,
 
-	-- t is {} on new games, old saves or saves made without this feature.
 	load = function(t)
+		reset_state()
 	end,
 }
 
 function on_game_start()
-	-- Register raw engine callbacks HERE (never later: axr_main drops unused
-	-- intercepts at on_game_load). Gate every handler:
-	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
-	--   RegisterScriptCallback("some_callback", handler)
-	-- Core events / ticks are registered once here too and gated automatically:
-	--   zm_core.on("actor_downed", fn, FID)
-	--   zm_core.tick(FID, 250, fn)
+	zm_core.tick(FID, SCAN_MS, scan)
 end
