@@ -20,14 +20,24 @@ local NPC_MEDKIT_HP, NPC_SURGERY_HP = 0.3, 0.2
 local ALL = { head = true, torso = true, leftarm = true, rightarm = true, leftleg = true, rightleg = true }
 local EXTREMITY = { leftarm = true, rightarm = true, leftleg = true, rightleg = true }
 
-KINDS = { "bandage", "tourniquet", "splint", "medkit", "surgery" }
+KINDS = { "bandage", "tourniquet", "splint", "medkit", "surgery", "saline" }
 TREATMENTS = {
 	bandage    = { time = 4,   limbs = ALL,       exact = { "bandage" }, pattern = "bandage" },
 	tourniquet = { time = 2.5, limbs = EXTREMITY, exact = { "jgut" }, pattern = "tourniquet" },
 	splint     = { time = 8,   limbs = EXTREMITY, exact = { "zm_f02_splint" }, pattern = "splint" },
 	medkit     = { time = 6,   limbs = ALL,       exact = { "medkit", "medkit_army", "medkit_scientic" } },
 	surgery    = { time = 20,  limbs = ALL,       pattern = "surg" },
+	saline     = { time = 10,  limbs = ALL,       exact = { "zm_f02_saline" }, pattern = "saline" },
 }
+
+local BLOOD_PPE_ID = 99302
+local BLOOD_PPE_FILE = "gray_day.ppe"
+local blood_vol = 100.0 -- 0..100 % player blood volume
+local blood_ppe_on = false
+local tq_warned = {}    -- limb -> bool
+
+function get_blood_volume() return blood_vol end
+function set_blood_volume(v) blood_vol = mmin(100, mmax(0, tonumber(v) or 100)) end
 
 -- BHS fallbacks when its medkits table is missing (values of GAMMA's copy).
 local BHS_BANDAGE = { head = 2, torso = 3, leftarm = 3, rightarm = 3, leftleg = 3, rightleg = 3 }
@@ -203,7 +213,8 @@ function apply_treatment(id, limb, kind, section)
 		rec.bandaged = true
 		if id == ACTOR then bhs_heal(limb, bhs_amount("bandage", limb, BHS_BANDAGE), false) end
 	elseif kind == "tourniquet" then
-		rec.bleed, rec.arterial, rec.tourniquet = 0, false, true
+		rec.bleed, rec.arterial, rec.tourniquet, rec.tq_s = 0, false, true, 0
+		if id == ACTOR then tq_warned[limb] = false end
 	elseif kind == "splint" then
 		rec.fracture, rec.splinted = false, true
 		local b = id == ACTOR and bhs()
@@ -218,9 +229,16 @@ function apply_treatment(id, limb, kind, section)
 			npc_heal(id, NPC_MEDKIT_HP)
 		end
 	elseif kind == "surgery" then
-		rec.bleed, rec.internal, rec.arterial, rec.tourniquet = 0, false, false, false
+		rec.bleed, rec.internal, rec.arterial, rec.tourniquet, rec.tq_s = 0, false, false, false, 0
 		rec.fracture, rec.dmg = false, 0
+		if id == ACTOR then tq_warned[limb] = false end
 		npc_heal(id, NPC_SURGERY_HP)
+	elseif kind == "saline" then
+		if id == ACTOR then
+			blood_vol = mmin(100, blood_vol + 35)
+		else
+			npc_heal(id, 0.25)
+		end
 	end
 	if (tonumber(rec.bleed) or 0) < 0.05 then rec.bleed = 0 end
 	zm_core.emit("limb_treated", id, limb, kind, { item = section, by = ACTOR })
@@ -373,14 +391,67 @@ local function on_limb_damaged(id, limb, amount, bone_id)
 end
 
 -- ----------------------------------------------------------------- bleeding
+local function clear_blood_ppe()
+	if not blood_ppe_on then return end
+	blood_ppe_on = false
+	if level and type(level.remove_pp_effector) == "function" then
+		pcall(level.remove_pp_effector, BLOOD_PPE_ID)
+	end
+end
+
+local function update_blood_ppe()
+	if not cfg("blood_volume", true) or blood_vol >= 65 then
+		clear_blood_ppe()
+		return
+	end
+	local factor = mmin(0.85, (65 - blood_vol) / 65 * 0.85)
+	if level and type(level.add_pp_effector) == "function" then
+		if not blood_ppe_on then
+			pcall(level.add_pp_effector, BLOOD_PPE_FILE, BLOOD_PPE_ID, true)
+			blood_ppe_on = true
+		end
+		if type(level.set_pp_effector_factor) == "function" then
+			pcall(level.set_pp_effector_factor, BLOOD_PPE_ID, factor)
+		end
+	end
+end
+
 local function bleed_player(mult)
 	local a = db.actor
 	local recs = zm_core.get_limbs(ACTOR)
-	if not (recs and is_alive(a)) then return end
+	if not (recs and is_alive(a)) then clear_blood_ppe(); return end
 	local w = wounds()
-	for _, rec in pairs(recs) do w.clot(rec, 1) end
+	for limb, rec in pairs(recs) do
+		w.clot(rec, 1)
+		-- Tourniquet timer: warn at 10 min, damage after 15 min until surgery
+		if rec.tourniquet then
+			rec.tq_s = (tonumber(rec.tq_s) or 0) + 1
+			if rec.tq_s >= 600 and not tq_warned[limb] then
+				tq_warned[limb] = true
+				if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
+					pcall(actor_menu.set_msg, 1, game.translate_string("ui_st_zm_f02_tq_warn"), 5)
+				end
+				zm_core.emit("f02_tourniquet_overdue", ACTOR, limb, rec.tq_s)
+			end
+			if rec.tq_s >= 900 then
+				pcall(function() a:change_health(-0.004) end)
+			end
+		end
+	end
 	local total = w.total_bleed(recs)
-	if total > 0 then pcall(function() a:change_health(-total * w.UNIT * mult) end) end
+	if total > 0 then
+		pcall(function() a:change_health(-total * w.UNIT * mult) end)
+		if cfg("blood_volume", true) then
+			blood_vol = mmax(0, blood_vol - total * 0.12 * mult)
+			if blood_vol <= 0 then
+				zm_core.log(FID, "fatal exsanguination (blood volume 0)")
+				kill(a)
+			end
+		end
+	elseif cfg("blood_volume", true) and blood_vol < 100 then
+		blood_vol = mmin(100, blood_vol + 0.05)
+	end
+	update_blood_ppe()
 end
 
 local function bleed_npc(id, mult)
@@ -475,6 +546,7 @@ zm_feature = {
 			{ id = "time_mult", type = "track", val = 2, min = 0.25, max = 3, step = 0.25, def = 1 },
 			{ id = "line_wounds", type = "line" },
 			{ id = "bleed_mult", type = "track", val = 2, min = 0, max = 3, step = 0.1, def = 1 },
+			{ id = "blood_volume", type = "check", val = 1, def = true },
 			{ id = "npc_bleed", type = "check", val = 1, def = true },
 			{ id = "npc_pen_dmg", type = "track", val = 2, min = 0.02, max = 0.5, step = 0.02, def = 0.1 },
 			{ id = "line_lethal", type = "line" },
@@ -492,16 +564,21 @@ zm_feature = {
 
 	on_disable = function()
 		cur, pending, hit_flag = nil, {}, false
+		clear_blood_ppe()
 		ui_call("close")
 		zm_core.dbg(FID, "disabled")
 	end,
 
 	save = function(t)
 		t.v = 1
+		t.blood_vol = blood_vol
 	end,
 
 	load = function(t)
 		cur, pending, hit_flag, last_status = nil, {}, false, nil
+		clear_blood_ppe()
+		tq_warned = {}
+		blood_vol = (type(t) == "table" and tonumber(t.blood_vol)) or 100.0
 	end,
 }
 

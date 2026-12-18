@@ -28,6 +28,9 @@ FEATURES = {
 	{ id = "f08", module = "zm_f08_suppression" },
 	{ id = "f09", module = "zm_f09_iff" },
 	{ id = "f10", module = "zm_f10_injuries" },
+	{ id = "f11", module = "zm_f11_ballistics" },
+	{ id = "f12", module = "zm_f12_weapons" },
+	{ id = "f13", module = "zm_f13_hearing" },
 }
 
 LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }

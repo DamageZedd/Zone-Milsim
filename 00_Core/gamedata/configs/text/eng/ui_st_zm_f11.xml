@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm_f11">
+		<text>F11 Precision Ballistics &amp; DOPE</text>
+	</string>
+	<string id="ui_mcm_zm_f11_desc">
+		<text>Dynamic wind, atmospherics (temp/pressure/density altitude), Coriolis &amp; spin drift, Kestrel/Vector 21/Ballistic Solver devices, Wrist DOPE Card, spotter splash calls, and weapon resting.</text>
+	</string>
+	<string id="ui_mcm_zm_f11_key_dope">
+		<text>Wrist DOPE card key</text>
+	</string>
+	<string id="ui_mcm_zm_f11_key_kestrel">
+		<text>Read Kestrel weather meter key</text>
+	</string>
+	<string id="ui_mcm_zm_f11_key_solver">
+		<text>Ballistic solver key</text>
+	</string>
+	<string id="ui_mcm_zm_f11_wind">
+		<text>Enable ballistic wind drift</text>
+	</string>
+	<string id="ui_mcm_zm_f11_wind_mult">
+		<text>Wind strength multiplier</text>
+	</string>
+	<string id="ui_mcm_zm_f11_atmospherics">
+		<text>Enable temperature &amp; air density effects</text>
+	</string>
+	<string id="ui_mcm_zm_f11_coriolis">
+		<text>Enable Coriolis &amp; spin drift (51.4 N)</text>
+	</string>
+	<string id="ui_mcm_zm_f11_spotter_splash">
+		<text>Companion spotter splash corrections</text>
+	</string>
+	<string id="ui_mcm_zm_f11_weapon_resting">
+		<text>Enable weapon resting / bipod bracing</text>
+	</string>
+	<string id="ui_st_zm_f11_name">
+		<text>Ballistics &amp; DOPE</text>
+	</string>
+	<string id="ui_st_zm_f11_dope_title">
+		<text>WRIST DOPE CARD (MIL)</text>
+	</string>
+	<string id="ui_st_zm_f11_dope_no_kestrel">
+		<text>No Kestrel: estimated table (may be stale)</text>
+	</string>
+	<string id="ui_st_zm_f11_need_kestrel">
+		<text>Need a Kestrel Weather Meter in inventory.</text>
+	</string>
+	<string id="ui_st_zm_f11_kestrel_msg">
+		<text>Kestrel: %.1f m/s from %d o'clock (%d%% cross) | %.0f C | %.0f hPa</text>
+	</string>
+	<string id="ui_st_zm_f11_need_solver">
+		<text>Need a Ballistic Calculator in inventory.</text>
+	</string>
+	<string id="ui_st_zm_f11_need_range">
+		<text>Range a target first (F06) to compute a firing solution.</text>
+	</string>
+	<string id="ui_st_zm_f11_solver_msg">
+		<text>Solution (%dm): UP %.1f mil (%d clicks) | WIND %.1f mil %s | ToF %.2fs</text>
+	</string>
+	<string id="ui_st_zm_f11_splash_hit">
+		<text>Spotter: On target!</text>
+	</string>
+	<string id="ui_st_zm_f11_splash_msg">
+		<text>Spotter: Impact %.1f mil %s, %.1f mil %s</text>
+	</string>
+	<string id="ui_st_zm_f11_high">
+		<text>high</text>
+	</string>
+	<string id="ui_st_zm_f11_low">
+		<text>low</text>
+	</string>
+	<string id="ui_st_zm_f11_left">
+		<text>left</text>
+	</string>
+	<string id="ui_st_zm_f11_right">
+		<text>right</text>
+	</string>
+	<string id="ui_st_zm_f11_rested">
+		<text>Weapon braced</text>
+	</string>
+	<string id="st_zm_kestrel">
+		<text>Kestrel 5700 Weather Meter</text>
+	</string>
+	<string id="st_zm_kestrel_descr">
+		<text>Handheld ballistic anemometer and weather station. Measures live wind speed, crosswind clock angle, air temperature, and barometric pressure to keep your DOPE card current.</text>
+	</string>
+	<string id="st_zm_f06_lrf_pro">
+		<text>Vector 21 Laser Rangefinder</text>
+	</string>
+	<string id="st_zm_f06_lrf_pro_descr">
+		<text>Military-grade rangefinder with built-in inclinometer and digital compass. Reports slant range, inclination angle, cosine-corrected horizontal range, and firing azimuth for Coriolis calculations.</text>
+	</string>
+	<string id="st_zm_ballistic_calc">
+		<text>Ballistic Calculator</text>
+	</string>
+	<string id="st_zm_ballistic_calc_descr">
+		<text>Ruggedized firing-solution solver. Combines your rifle, ammo, rangefinder ping, and atmospheric data into exact elevation clicks and windage holdovers.</text>
+	</string>
+</string_table>

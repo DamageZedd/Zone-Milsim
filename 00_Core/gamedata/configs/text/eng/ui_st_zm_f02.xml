@@ -34,6 +34,12 @@
 	<string id="ui_mcm_zm_f02_bleed_mult_desc">
 		<text>Scales health lost to wound bleeding (on top of the game's own bleeding). 0 turns the drain off.</text>
 	</string>
+	<string id="ui_mcm_zm_f02_blood_volume">
+		<text>Track blood volume &amp; shock</text>
+	</string>
+	<string id="ui_mcm_zm_f02_blood_volume_desc">
+		<text>Active bleeding drains blood volume (0-100 percent), causing desaturation/shock below 65 percent. Restore with IV Saline bags.</text>
+	</string>
 	<string id="ui_mcm_zm_f02_npc_bleed">
 		<text>Companions bleed</text>
 	</string>
@@ -117,6 +123,12 @@
 	<string id="ui_st_zm_f02_kind_surgery">
 		<text>Surgery</text>
 	</string>
+	<string id="ui_st_zm_f02_kind_saline">
+		<text>IV Saline</text>
+	</string>
+	<string id="ui_st_zm_f02_tq_warn">
+		<text>Tourniquet on too long - needs surgery!</text>
+	</string>
 	<string id="ui_st_zm_f02_health">
 		<text>Health</text>
 	</string>
@@ -199,5 +211,11 @@
 	</string>
 	<string id="st_zm_f02_splint_descr">
 		<text>A padded aluminium splint with straps. Immobilises a broken arm or leg so it can bear weight again. Apply it from the triage screen to a fractured limb.</text>
+	</string>
+	<string id="st_zm_f02_saline">
+		<text>IV Saline Bag</text>
+	</string>
+	<string id="st_zm_f02_saline_descr">
+		<text>500 ml isotonic saline drip. Apply from the triage screen after stopping bleeding to restore lost blood volume and clear hypovolemic shock.</text>
 	</string>
 </string_table>

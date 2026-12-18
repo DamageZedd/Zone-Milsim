@@ -6,6 +6,12 @@
 	<string id="ui_mcm_zm_f07_desc">
 		<text>Companions call out contacts with direction and distance. Carry the field radio to hear companions that are out of voice range.</text>
 	</string>
+	<string id="ui_mcm_zm_f07_key_suppress">
+		<text>Order suppressive fire key</text>
+	</string>
+	<string id="ui_st_zm_f07_suppress_ack">
+		<text>Suppressing target area!</text>
+	</string>
 	<string id="ui_mcm_zm_f07_use_clock">
 		<text>Clock directions</text>
 	</string>

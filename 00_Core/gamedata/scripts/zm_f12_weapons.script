@@ -1,0 +1,229 @@
+--[[
+	Zone Milsim - F12 Tactical Mag Check & Barrel Heat
+	- Mag check key: estimates magazine fullness by weight/feel without showing
+	  exact round counts (Full / Mostly full / About half / Less than half /
+	  Nearly empty / Empty).
+	- Low-ammo cue: subtle cue when <= 3 rounds remain after a shot.
+	- Barrel heat & mirage: sustained fire heats the barrel; cools over time;
+	  above mirage_thresh, zooming adds subtle heat-shimmer PPE (removed on
+	  zoom-out, cool-down, switch, or disable). Never touches F08 recoil fields.
+--]]
+
+local FID = "f12"
+local pairs, type, tonumber, pcall, tostring = pairs, type, tonumber, pcall, tostring
+local mmin, mmax = math.min, math.max
+
+local PPE_ID = 99312
+local PPE_FILE = "thermal.ppe"
+local DEFAULT_KEY_MAG = (type(DIK_keys) == "table" and DIK_keys.DIK_COMMA) or 51
+
+local heat = {}         -- weapon_id -> 0..100
+local mirage_on = false
+local last_cool = nil
+
+local function cfg(key, def)
+	local v = zm_core.cfg(FID, key)
+	if v == nil then return def end
+	return v
+end
+
+local function gt(id)
+	if type(game) == "table" and type(game.translate_string) == "function" then
+		local ok, s = pcall(game.translate_string, id)
+		if ok and type(s) == "string" then return s end
+	end
+	return id
+end
+
+local function hud_msg(text, secs)
+	if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
+		pcall(actor_menu.set_msg, 1, text, secs or 3)
+	elseif db and db.actor and type(db.actor.give_game_news) == "function" then
+		pcall(db.actor.give_game_news, db.actor, gt("ui_st_zm_f12_name"), text, "ui_inGame2_PD_Lider", 0, (secs or 3) * 1000)
+	end
+end
+
+local function safe(obj, method, ...)
+	if not obj or type(obj[method]) ~= "function" then return nil end
+	local ok, res = pcall(obj[method], obj, ...)
+	return ok and res or nil
+end
+
+local function active_weapon()
+	local a = db and db.actor
+	if not a then return nil end
+	local w = safe(a, "active_item")
+	if not w or type(w.GetAmmoElapsed) ~= "function" then return nil end
+	return w
+end
+
+-- ----------------------------------------------------------------- mag check
+function mag_feel_key(elapsed, mag_size)
+	elapsed = tonumber(elapsed) or 0
+	mag_size = mmax(1, tonumber(mag_size) or 1)
+	if elapsed <= 0 then return "ui_st_zm_f12_mag_empty" end
+	local frac = elapsed / mag_size
+	if frac >= 0.95 then return "ui_st_zm_f12_mag_full"
+	elseif frac >= 0.70 then return "ui_st_zm_f12_mag_most"
+	elseif frac >= 0.45 then return "ui_st_zm_f12_mag_half"
+	elseif frac >= 0.20 then return "ui_st_zm_f12_mag_low"
+	else return "ui_st_zm_f12_mag_almost_empty" end
+end
+
+function check_magazine()
+	local w = active_weapon()
+	if not w then return nil end
+	local el = safe(w, "GetAmmoElapsed") or 0
+	local sz = safe(w, "GetAmmoMagSize") or 1
+	local key = mag_feel_key(el, sz)
+	local text = gt(key)
+	hud_msg(text, 3)
+	zm_core.emit("f12_mag_checked", safe(w, "id"), key)
+	return key, text
+end
+
+-- ----------------------------------------------------------------- barrel heat & mirage
+function get_heat(weapon_id)
+	return heat[tonumber(weapon_id)] or 0
+end
+
+local function clear_mirage()
+	if not mirage_on then return end
+	mirage_on = false
+	if level and type(level.remove_pp_effector) == "function" then
+		pcall(level.remove_pp_effector, PPE_ID)
+	end
+end
+
+local function update_mirage()
+	if not cfg("heat_enabled", true) then clear_mirage(); return end
+	local w = active_weapon()
+	local zoomed = (w and safe(w, "IsZoomed") == true) or (axr_main and axr_main.weapon_is_zoomed == true)
+	local h = w and get_heat(safe(w, "id")) or 0
+	local thresh = tonumber(cfg("mirage_thresh", 45)) or 45
+	if not (w and zoomed and h >= thresh) then
+		clear_mirage()
+		return
+	end
+	local factor = mmin(0.6, ((h - thresh) / mmax(1, 100 - thresh)) * 0.6)
+	if level and type(level.add_pp_effector) == "function" then
+		if not mirage_on then
+			pcall(level.add_pp_effector, PPE_FILE, PPE_ID, true)
+			mirage_on = true
+		end
+		if type(level.set_pp_effector_factor) == "function" then
+			pcall(level.set_pp_effector_factor, PPE_ID, factor)
+		end
+	end
+end
+
+local function on_weapon_fired(obj, wpn)
+	if not zm_core.enabled(FID) then return end
+	local w = wpn or active_weapon()
+	if not w then return end
+	local id = safe(w, "id")
+	if not id then return end
+
+	if cfg("heat_enabled", true) then
+		local prev = heat[id] or 0
+		local add = tonumber(cfg("heat_per_shot", 3.5)) or 3.5
+		local nxt = mmin(100, prev + add)
+		heat[id] = nxt
+		if prev < 85 and nxt >= 85 then
+			hud_msg(gt("ui_st_zm_f12_overheat"), 3)
+			zm_core.emit("f12_overheat", id, nxt)
+		end
+	end
+
+	if cfg("low_ammo_cue", true) then
+		local el = safe(w, "GetAmmoElapsed")
+		if el and el > 0 and el <= 3 then
+			hud_msg(gt("ui_st_zm_f12_low_ammo"), 2)
+		end
+	end
+end
+
+local function cool_tick(now)
+	local dt = last_cool and ((now - last_cool) / 1000) or 0.5
+	last_cool = now
+	local rate = tonumber(cfg("cool_rate", 3.0)) or 3.0
+	local drop = rate * mmax(0, dt)
+	for id, v in pairs(heat) do
+		local nv = v - drop
+		if nv <= 0.1 then heat[id] = nil else heat[id] = nv end
+	end
+	update_mirage()
+end
+
+local function on_key_press(dik)
+	if not zm_core.enabled(FID) then return end
+	if dik == tonumber(cfg("key_mag", DEFAULT_KEY_MAG)) then
+		check_magazine()
+	end
+end
+
+local function on_net_destroy()
+	mirage_on = false
+	last_cool = nil
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f12",
+	defaults = {
+		key_mag = DEFAULT_KEY_MAG,
+		low_ammo_cue = true,
+		heat_enabled = true,
+		heat_per_shot = 3.5,
+		cool_rate = 3.0,
+		mirage_thresh = 45,
+	},
+
+	mcm_options = function()
+		return {
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f12_desc" },
+			{ id = "key_mag", type = "key_bind", val = 2, def = DEFAULT_KEY_MAG },
+			{ id = "low_ammo_cue", type = "check", val = 1, def = true },
+			{ id = "heat_enabled", type = "check", val = 1, def = true },
+			{ id = "heat_per_shot", type = "track", val = 2, min = 1, max = 10, step = 0.5, def = 3.5 },
+			{ id = "cool_rate", type = "track", val = 2, min = 0.5, max = 10, step = 0.5, def = 3.0 },
+			{ id = "mirage_thresh", type = "track", val = 2, min = 20, max = 90, step = 5, def = 45 },
+		}
+	end,
+
+	on_enable = function()
+		last_cool = zm_core.now()
+		zm_core.dbg(FID, "enabled")
+	end,
+
+	on_disable = function()
+		clear_mirage()
+		zm_core.dbg(FID, "disabled")
+	end,
+
+	save = function(t)
+		t.v = 1
+		local h = {}
+		for id, v in pairs(heat) do h[tostring(id)] = v end
+		t.heat = h
+	end,
+
+	load = function(t)
+		clear_mirage()
+		heat, last_cool = {}, nil
+		if type(t) == "table" and type(t.heat) == "table" then
+			for k, v in pairs(t.heat) do
+				local id, val = tonumber(k), tonumber(v)
+				if id and val and val > 0 then heat[id] = val end
+			end
+		end
+	end,
+}
+
+function on_game_start()
+	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("actor_on_weapon_fired", on_weapon_fired)
+	RegisterScriptCallback("actor_on_weapon_zoom_out", clear_mirage)
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
+	zm_core.tick(FID, 500, cool_tick)
+end

@@ -1,0 +1,583 @@
+--[[
+	Zone Milsim - F11 Precision Ballistics, Devices & DOPE
+	Real external ballistics for long-range shooting:
+	  - Dynamic wind (weather-synced speed/direction + gusts)
+	  - Atmospherics (temperature, barometric pressure, humidity -> air density
+	    ratio + powder temperature muzzle velocity shift)
+	  - Coriolis horizontal drift + Eotvos vertical shift (Chernobyl lat 51.4 N)
+	  - Right-hand spin drift + inclination cosine (Rifleman's Rule)
+	  - Sniping devices: Kestrel (zm_kestrel), Vector 21 LRF (zm_f06_lrf_pro),
+	    Ballistic Calculator (zm_ballistic_calc), Wrist DOPE Card (zm_f11_dope_ui)
+	  - Companion spotter splash corrections via bullet_on_impact
+	  - Weapon resting / bipod detection via short downward ray_pick (reduces
+	    sway via actor_on_update camera stabilization without touching F08 recoil)
+
+	Integrates with F05 (apply_environment on bullet swap) and F06 (Vector 21).
+--]]
+
+local FID = "f11"
+local pairs, ipairs, type, tonumber, pcall, tostring = pairs, ipairs, type, tonumber, pcall, tostring
+local mmin, mmax, mfloor, msqrt, msin, mcos, matan2, mabs = math.min, math.max, math.floor, math.sqrt, math.sin, math.cos, math.atan2, math.abs
+local PI = math.pi
+local sformat = string.format
+
+-- Chernobyl Exclusion Zone latitude (~51.4 N) and Earth angular velocity (rad/s)
+local LAT_RAD = 51.4 * PI / 180
+local EARTH_OMEGA = 7.2921159e-5
+local STD_DENSITY = 1.225 -- kg/m^3 at 15 C, 1013.25 hPa
+local STD_TEMP_C = 15.0
+local DEFAULT_GRAVITY = 19.62
+local DEFAULT_AIR_K = 0.3
+
+local DEFAULT_KEY_DOPE    = (type(DIK_keys) == "table" and DIK_keys.DIK_K) or 37
+local DEFAULT_KEY_KESTREL = (type(DIK_keys) == "table" and DIK_keys.DIK_J) or 36
+local DEFAULT_KEY_SOLVER  = (type(DIK_keys) == "table" and DIK_keys.DIK_U) or 22
+
+-- Environment state (updated periodically from weather + time of day)
+local env = {
+	wind_speed = 3.0,    -- m/s
+	wind_dir_deg = 90.0, -- degrees clockwise from +Z North (direction wind blows FROM)
+	temp_c = 15.0,       -- Celsius
+	pressure_hpa = 1013, -- hPa
+	humidity = 0.55,     -- 0..1
+	density_ratio = 1.0, -- rho / STD_DENSITY
+	gust_phase = 0,
+}
+
+local last_range_ping = nil -- { dist_m, slant_m, incl_deg, azim_deg, t }
+local last_dope = nil       -- cached DOPE snapshot (stays stale without Kestrel)
+local rested = false        -- true when weapon is braced on cover/ground
+local rng_fn = math.random
+
+function set_rng(fn) rng_fn = fn or math.random end
+
+local function cfg(key, def)
+	local v = zm_core.cfg(FID, key)
+	if v == nil then return def end
+	return v
+end
+
+local function gt(id)
+	if type(game) == "table" and type(game.translate_string) == "function" then
+		local ok, s = pcall(game.translate_string, id)
+		if ok and type(s) == "string" then return s end
+	end
+	return id
+end
+
+local function hud_msg(text, secs)
+	if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
+		pcall(actor_menu.set_msg, 1, text, secs or 5)
+	elseif db and db.actor and type(db.actor.give_game_news) == "function" then
+		pcall(db.actor.give_game_news, db.actor, gt("ui_st_zm_f11_name"), text, "ui_inGame2_PD_Lider", 0, (secs or 5) * 1000)
+	end
+end
+
+local function has_item(sec)
+	local a = db and db.actor
+	if not a then return false end
+	local ok, obj = pcall(function() return a:object(sec) end)
+	return ok and obj ~= nil
+end
+
+function has_kestrel() return has_item("zm_kestrel") end
+function has_lrf_pro() return has_item("zm_f06_lrf_pro") end
+function has_solver()  return has_item("zm_ballistic_calc") end
+function is_rested()   return rested end
+
+-- ----------------------------------------------------------------- atmospherics & wind
+function air_density_ratio(temp_c, pressure_hpa, humidity)
+	local tk = (tonumber(temp_c) or STD_TEMP_C) + 273.15
+	local p_pa = (tonumber(pressure_hpa) or 1013.25) * 100
+	local rh = mmin(1, mmax(0, tonumber(humidity) or 0.5))
+	-- Tetens saturation vapor pressure (Pa)
+	local es = 610.78 * math.exp((17.27 * (tk - 273.15)) / (tk - 35.85))
+	local pv = rh * es
+	local pd = mmax(0, p_pa - pv)
+	local rho = (pd / (287.058 * tk)) + (pv / (461.495 * tk))
+	return rho / STD_DENSITY
+end
+
+-- Powder temperature sensitivity: ~0.06% muzzle velocity shift per deg C from 15 C.
+function temp_velocity_mult(temp_c)
+	local dt = (tonumber(temp_c) or STD_TEMP_C) - STD_TEMP_C
+	return mmax(0.92, mmin(1.08, 1 + dt * 0.0006))
+end
+
+local function weather_profile(wname, hour)
+	wname = type(wname) == "string" and wname:lower() or "clear"
+	hour = tonumber(hour) or 12
+	-- Diurnal temperature wave: coolest ~05:00, warmest ~15:00
+	local diurnal = -5 * mcos((hour - 5) * PI / 12)
+	local base_temp, base_press, base_hum, base_wind = 14 + diurnal, 1015, 0.50, 2.5
+	if wname:find("storm") or wname:find("thunder") then
+		base_temp, base_press, base_hum, base_wind = 10 + diurnal * 0.5, 992, 0.92, 9.5
+	elseif wname:find("rain") then
+		base_temp, base_press, base_hum, base_wind = 11 + diurnal * 0.6, 1001, 0.85, 6.2
+	elseif wname:find("fog") then
+		base_temp, base_press, base_hum, base_wind = 8 + diurnal * 0.4, 1010, 0.95, 1.2
+	elseif wname:find("partly") or wname:find("cloudy") then
+		base_temp, base_press, base_hum, base_wind = 13 + diurnal * 0.8, 1009, 0.65, 4.0
+	end
+	return base_temp, base_press, base_hum, base_wind
+end
+
+function set_environment(opts)
+	if type(opts) ~= "table" then return end
+	if opts.wind_speed ~= nil then env.wind_speed = mmax(0, tonumber(opts.wind_speed) or 0) end
+	if opts.wind_dir_deg ~= nil then env.wind_dir_deg = (tonumber(opts.wind_dir_deg) or 0) % 360 end
+	if opts.temp_c ~= nil then env.temp_c = tonumber(opts.temp_c) or STD_TEMP_C end
+	if opts.pressure_hpa ~= nil then env.pressure_hpa = tonumber(opts.pressure_hpa) or 1013 end
+	if opts.humidity ~= nil then env.humidity = mmin(1, mmax(0, tonumber(opts.humidity) or 0.5)) end
+	env.density_ratio = air_density_ratio(env.temp_c, env.pressure_hpa, env.humidity)
+end
+
+function get_environment()
+	return {
+		wind_speed = env.wind_speed,
+		wind_dir_deg = env.wind_dir_deg,
+		temp_c = env.temp_c,
+		pressure_hpa = env.pressure_hpa,
+		humidity = env.humidity,
+		density_ratio = env.density_ratio,
+	}
+end
+
+local function update_environment()
+	local wname = (level and type(level.get_weather) == "function") and select(2, pcall(level.get_weather)) or "clear"
+	local hour = (level and type(level.get_time_hours) == "function") and select(2, pcall(level.get_time_hours)) or 12
+	local bt, bp, bh, bw = weather_profile(wname, hour)
+	env.gust_phase = (env.gust_phase + 0.35) % (2 * PI)
+	local mult = tonumber(cfg("wind_mult", 1.0)) or 1.0
+	local gust = 1 + 0.25 * msin(env.gust_phase) + (rng_fn() - 0.5) * 0.15
+	env.wind_speed = mmax(0, bw * gust * mult)
+	env.wind_dir_deg = (env.wind_dir_deg + (rng_fn() - 0.5) * 4) % 360
+	env.temp_c = bt
+	env.pressure_hpa = bp
+	env.humidity = bh
+	env.density_ratio = air_density_ratio(env.temp_c, env.pressure_hpa, env.humidity)
+end
+
+-- ----------------------------------------------------------------- ballistics math (pure Lua)
+-- Bearing clockwise from +Z North (+X East), in degrees [0, 360).
+function dir_azimuth_deg(dir)
+	if not dir then return 0 end
+	return (matan2(dir.x or 0, dir.z or 1) * 180 / PI) % 360
+end
+
+-- Inclination angle above/below horizontal in degrees (-90..+90).
+function dir_inclination_deg(dir)
+	if not dir then return 0 end
+	local h = msqrt((dir.x or 0) ^ 2 + (dir.z or 0) ^ 2)
+	return matan2(dir.y or 0, h) * 180 / PI
+end
+
+-- Crosswind component (m/s, positive = pushing bullet RIGHT) and headwind (positive = opposing bullet).
+function wind_components(shot_azim_deg, wind_speed, wind_from_deg)
+	local rel_rad = ((wind_from_deg - shot_azim_deg) % 360) * PI / 180
+	-- Wind FROM 90 deg right (rel=90) pushes bullet LEFT (cross = -wind_speed)
+	-- Wind FROM 270 deg left (rel=270) pushes bullet RIGHT (cross = +wind_speed)
+	local cross_right = -wind_speed * msin(rel_rad)
+	local headwind = wind_speed * mcos(rel_rad)
+	return cross_right, headwind
+end
+
+-- Clock direction of wind relative to shooter facing (1..12).
+function wind_clock(shot_azim_deg, wind_from_deg)
+	local rel = (wind_from_deg - shot_azim_deg) % 360
+	local c = mfloor((rel + 15) / 30) % 12
+	return c == 0 and 12 or c
+end
+
+-- Time of flight (s) and drop (m) for range_m using X-Ray drag model.
+function solve_ballistic_point(range_m, speed, gravity, air_k, opts)
+	opts = opts or {}
+	range_m = tonumber(range_m) or 0
+	speed = (tonumber(speed) or 800) * (opts.temp_v_mult or 1)
+	gravity = tonumber(gravity) or DEFAULT_GRAVITY
+	air_k = (tonumber(air_k) or DEFAULT_AIR_K) * (opts.density_ratio or 1)
+	if range_m <= 0 or speed <= 1 then
+		return { range_m = range_m, tof = 0, drop_m = 0, elev_mil = 0, wind_mil = 0, drift_mil = 0 }
+	end
+
+	local incl_rad = (tonumber(opts.incl_deg) or 0) * PI / 180
+	local azim_rad = (tonumber(opts.azim_deg) or 0) * PI / 180
+	local cross_right = tonumber(opts.cross_right) or 0
+	local headwind = tonumber(opts.headwind) or 0
+	local eff_speed = mmax(10, speed - headwind)
+
+	-- Forward integrate horizontal distance with linear drag
+	local dt, x, t, y = 0.004, 0, 0, 0
+	-- Effective gravity includes Rifleman's Rule cosine & Eotvos vertical shift
+	local eotvos_g = opts.coriolis and (-2 * EARTH_OMEGA * eff_speed * mcos(LAT_RAD) * msin(azim_rad)) or 0
+	local eff_g = gravity * mcos(incl_rad) + eotvos_g
+	local max_t = mmax(4, (range_m / eff_speed) * 4)
+	while t < max_t do
+		local drag = mmax(0, 1 - air_k * t)
+		local vx = eff_speed * drag
+		if vx <= 0.1 then break end
+		local nx = x + vx * dt
+		local ny = y - eff_g * t * dt
+		if nx >= range_m then
+			local frac = (range_m - x) / (nx - x)
+			t = t + frac * dt
+			y = y + (ny - y) * frac
+			break
+		end
+		x, y, t = nx, ny, t + dt
+	end
+
+	-- Wind lag formula: drift = crosswind * (t - range / v0)
+	local lag = mmax(0, t - range_m / eff_speed)
+	local wind_drift_m = (opts.wind ~= false) and (cross_right * lag) or 0
+
+	-- Horizontal Coriolis (right in Northern Hemisphere): omega * sin(lat) * v * t^2
+	local coriolis_m = opts.coriolis and (EARTH_OMEGA * msin(LAT_RAD) * eff_speed * t * t) or 0
+	-- Right-hand rifling spin drift approximation: ~0.015 m * (t ^ 1.8)
+	local spin_m = opts.spin and (0.015 * (t ^ 1.8)) or 0
+	local total_drift_m = coriolis_m + spin_m
+
+	local drop_m = -y
+	-- 1 MIL = 1 m at 1000 m => mil = (offset_m / range_m) * 1000
+	local elev_mil = (drop_m / range_m) * 1000
+	local wind_mil = (-wind_drift_m / range_m) * 1000  -- hold INTO wind
+	local drift_mil = (-total_drift_m / range_m) * 1000 -- hold LEFT to counter right drift
+
+	return {
+		range_m = range_m,
+		tof = t,
+		drop_m = drop_m,
+		wind_drift_m = wind_drift_m,
+		coriolis_m = coriolis_m,
+		spin_m = spin_m,
+		elev_mil = elev_mil,
+		wind_mil = wind_mil,
+		drift_mil = drift_mil,
+	}
+end
+
+-- Computes a 100..1000 m DOPE card table for the given rifle/ammo and environment.
+function compute_dope_table(speed, gravity, air_k, azim_deg, incl_deg)
+	local rows = {}
+	local cor = cfg("coriolis", true)
+	local atm = cfg("atmospherics", true)
+	local wind_on = cfg("wind", true)
+	local dr = atm and env.density_ratio or 1.0
+	local tv = atm and temp_velocity_mult(env.temp_c) or 1.0
+	local cross_r, head_w = wind_components(azim_deg or 0, env.wind_speed, env.wind_dir_deg)
+	-- Full-value wind column shows hold for current wind speed at 90 deg crosswind
+	for r = 100, 1000, 100 do
+		local pt = solve_ballistic_point(r, speed, gravity, air_k, {
+			density_ratio = dr,
+			temp_v_mult = tv,
+			azim_deg = azim_deg or 0,
+			incl_deg = incl_deg or 0,
+			cross_right = wind_on and cross_r or 0,
+			headwind = wind_on and head_w or 0,
+			coriolis = cor,
+			spin = cor,
+			wind = wind_on,
+		})
+		local pt_full = solve_ballistic_point(r, speed, gravity, air_k, {
+			density_ratio = dr,
+			temp_v_mult = tv,
+			cross_right = wind_on and env.wind_speed or 0,
+			wind = wind_on,
+		})
+		pt.full_wind_mil = mabs(pt_full.wind_mil)
+		rows[#rows + 1] = pt
+	end
+	return rows
+end
+
+-- Called by F05 bullet swap to apply atmospheric air density, powder temp velocity,
+-- wind deflection, Coriolis, and spin drift to the launched replacement bullet.
+-- Returns adjusted (dir, speed, air_k).
+function adjust_shot(dir, speed, air_k, zero_m, gravity, windage_mil)
+	if not zm_core.enabled(FID) then return dir, speed, air_k end
+	local atm = cfg("atmospherics", true)
+	local wind_on = cfg("wind", true)
+	local cor = cfg("coriolis", true)
+
+	local dr = atm and env.density_ratio or 1.0
+	local tv = atm and temp_velocity_mult(env.temp_c) or 1.0
+	local new_speed = speed * tv
+	local new_air_k = air_k * dr
+
+	-- Compute angular lateral & vertical deflection at the weapon's reference range
+	local ref_r = mmax(100, tonumber(zero_m) or 200)
+	local azim = dir_azimuth_deg(dir)
+	local incl = dir_inclination_deg(dir)
+	local cross_r, head_w = wind_components(azim, env.wind_speed, env.wind_dir_deg)
+	local pt = solve_ballistic_point(ref_r, new_speed, gravity or DEFAULT_GRAVITY, new_air_k, {
+		azim_deg = azim,
+		incl_deg = incl,
+		cross_right = wind_on and cross_r or 0,
+		headwind = wind_on and head_w or 0,
+		coriolis = cor,
+		spin = cor,
+		wind = wind_on,
+	})
+
+	-- Lateral yaw deflection (radians): positive = right, plus player's windage turret (mils)
+	local total_lat_m = (pt.wind_drift_m or 0) + (pt.coriolis_m or 0) + (pt.spin_m or 0)
+	local yaw_rad = (total_lat_m / ref_r) + ((tonumber(windage_mil) or 0) / 1000)
+
+	local dx, dy, dz = dir.x or 0, dir.y or 0, dir.z or 1
+	local cy, sy = mcos(yaw_rad), msin(yaw_rad)
+	-- Clockwise yaw around +Y (right = +X when facing +Z)
+	local rx = dx * cy + dz * sy
+	local rz = -dx * sy + dz * cy
+	local len = msqrt(rx * rx + dy * dy + rz * rz)
+	if len > 1e-6 then rx, dy, rz = rx / len, dy / len, rz / len end
+
+	return { x = rx, y = dy, z = rz }, new_speed, new_air_k
+end
+
+-- ----------------------------------------------------------------- devices & readouts
+function read_kestrel()
+	if not has_kestrel() then
+		hud_msg(gt("ui_st_zm_f11_need_kestrel"), 3)
+		return nil
+	end
+	local dev = type(device) == "function" and device() or nil
+	local azim = dev and dir_azimuth_deg(dev.cam_dir) or 0
+	local clk = wind_clock(azim, env.wind_dir_deg)
+	local cross_r = wind_components(azim, env.wind_speed, env.wind_dir_deg)
+	local pct = env.wind_speed > 0.05 and mfloor((mabs(cross_r) / env.wind_speed) * 100 + 0.5) or 0
+	local msg = sformat(gt("ui_st_zm_f11_kestrel_msg"), env.wind_speed, clk, pct, env.temp_c, env.pressure_hpa)
+	hud_msg(msg, 6)
+	-- Refresh DOPE cache when Kestrel is consulted
+	last_dope = nil
+	zm_core.emit("f11_kestrel_read", get_environment())
+	return msg
+end
+
+local function active_ballistics()
+	local a = db and db.actor
+	local w = a and a.active_item and a:active_item() or nil
+	local speed = 800
+	local air_k = DEFAULT_AIR_K
+	local grav = (level and type(level.gravity) == "function" and select(2, pcall(level.gravity))) or DEFAULT_GRAVITY
+	if w and type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
+		local sec = w.section and w:section()
+		if sec then
+			speed = ini_sys:r_float_ex(sec, "bullet_speed", 800) or 800
+		end
+		air_k = ini_sys:r_float_ex("bullet_manager", "air_resistance_k", DEFAULT_AIR_K) or DEFAULT_AIR_K
+	end
+	return speed, grav, air_k
+end
+
+function run_solver(dist_override)
+	if not has_solver() then
+		hud_msg(gt("ui_st_zm_f11_need_solver"), 3)
+		return nil
+	end
+	local dist_m = tonumber(dist_override) or (last_range_ping and last_range_ping.dist_m)
+	if not dist_m or dist_m <= 0 then
+		hud_msg(gt("ui_st_zm_f11_need_range"), 3)
+		return nil
+	end
+	local dev = type(device) == "function" and device() or nil
+	local azim = (last_range_ping and last_range_ping.azim_deg) or (dev and dir_azimuth_deg(dev.cam_dir)) or 0
+	local incl = (last_range_ping and last_range_ping.incl_deg) or (dev and dir_inclination_deg(dev.cam_dir)) or 0
+	local speed, grav, air_k = active_ballistics()
+	local atm = cfg("atmospherics", true)
+	local cor = cfg("coriolis", true)
+	local wind_on = cfg("wind", true)
+	local cross_r, head_w = wind_components(azim, env.wind_speed, env.wind_dir_deg)
+	local pt = solve_ballistic_point(dist_m, speed, grav, air_k, {
+		density_ratio = atm and env.density_ratio or 1.0,
+		temp_v_mult = atm and temp_velocity_mult(env.temp_c) or 1.0,
+		azim_deg = azim,
+		incl_deg = incl,
+		cross_right = wind_on and cross_r or 0,
+		headwind = wind_on and head_w or 0,
+		coriolis = cor,
+		spin = cor,
+		wind = wind_on,
+	})
+	local total_wind = pt.wind_mil + pt.drift_mil
+	local dir_lbl = total_wind >= 0 and "R" or "L"
+	local msg = sformat(gt("ui_st_zm_f11_solver_msg"),
+		mfloor(dist_m + 0.5), pt.elev_mil, mfloor(pt.elev_mil * 10 + 0.5),
+		mabs(total_wind), dir_lbl, pt.tof)
+	hud_msg(msg, 7)
+	zm_core.emit("f11_solution", pt)
+	return pt, msg
+end
+
+function get_dope_rows()
+	if last_dope and not has_kestrel() then return last_dope end
+	local dev = type(device) == "function" and device() or nil
+	local azim = dev and dir_azimuth_deg(dev.cam_dir) or 0
+	local incl = dev and dir_inclination_deg(dev.cam_dir) or 0
+	local speed, grav, air_k = active_ballistics()
+	last_dope = compute_dope_table(speed, grav, air_k, azim, incl)
+	return last_dope
+end
+
+-- ----------------------------------------------------------------- spotter splash corrections
+local function on_bullet_impact(bullet)
+	if not zm_core.enabled(FID) or not cfg("spotter_splash", true) or not bullet then return end
+	local actor_id = (type(AC_ID) == "number") and AC_ID or 0
+	if bullet.parent_id ~= actor_id or not bullet.position then return end
+	if not (zm_f06_rangefinding and type(zm_f06_rangefinding.find_spotter) == "function") then return end
+	local comp_id = zm_f06_rangefinding.find_spotter()
+	if not comp_id then return end
+	local dev = type(device) == "function" and device() or nil
+	if not (dev and dev.cam_pos and dev.cam_dir) then return end
+
+	-- Vector from shooter to impact
+	local vx = bullet.position.x - dev.cam_pos.x
+	local vy = bullet.position.y - dev.cam_pos.y
+	local vz = bullet.position.z - dev.cam_pos.z
+	local d = msqrt(vx * vx + vy * vy + vz * vz)
+	if d < 100 then return end -- only call long-range splashes
+
+	-- Project onto camera forward, up, right
+	local fx, fy, fz = dev.cam_dir.x, dev.cam_dir.y, dev.cam_dir.z
+	local fwd = vx * fx + vy * fy + vz * fz
+	if fwd <= 10 then return end
+	-- Camera right = cross(world_up, fwd) = (fz, 0, -fx) normalized
+	local rlen = msqrt(fx * fx + fz * fz)
+	if rlen <= 1e-6 then return end
+	local rx, rz = fz / rlen, -fx / rlen
+	local right_m = vx * rx + vz * rz
+	-- Approximate vertical error relative to aim line
+	local aim_y = fwd * fy
+	local up_m = vy - aim_y
+
+	local v_mil = (up_m / fwd) * 1000
+	local h_mil = (right_m / fwd) * 1000
+	if mabs(v_mil) < 0.3 and mabs(h_mil) < 0.3 then
+		hud_msg(gt("ui_st_zm_f11_splash_hit"), 4)
+		zm_core.emit("f11_splash", { by_id = comp_id, v_mil = v_mil, h_mil = h_mil, dist_m = fwd })
+		return
+	end
+	local v_lbl = v_mil >= 0 and gt("ui_st_zm_f11_high") or gt("ui_st_zm_f11_low")
+	local h_lbl = h_mil >= 0 and gt("ui_st_zm_f11_right") or gt("ui_st_zm_f11_left")
+	local msg = sformat(gt("ui_st_zm_f11_splash_msg"), mabs(v_mil), v_lbl, mabs(h_mil), h_lbl)
+	hud_msg(msg, 5)
+	zm_core.emit("f11_splash", { by_id = comp_id, v_mil = v_mil, h_mil = h_mil, dist_m = fwd })
+end
+
+-- ----------------------------------------------------------------- weapon resting / bipod
+function check_weapon_rest()
+	if not cfg("weapon_resting", true) then rested = false; return false end
+	local a = db and db.actor
+	if not a or zm_core.is_actor_downed() then rested = false; return false end
+	local zoomed = axr_main and axr_main.weapon_is_zoomed == true
+	if not zoomed then rested = false; return false end
+	if type(device) ~= "function" or type(ray_pick) ~= "function" then rested = false; return false end
+	local dev = device()
+	if not (dev and dev.cam_pos and dev.cam_dir) then rested = false; return false end
+	local flags = (type(rq_target) == "table" and rq_target.rqtBoth) or 3
+	local ok, dist = pcall(function()
+		local down = vector and vector():set(0, -1, 0) or { x = 0, y = -1, z = 0 }
+		local pick = ray_pick(dev.cam_pos, down, 0.9, flags, a)
+		return pick:get_distance()
+	end)
+	local was = rested
+	rested = ok and type(dist) == "number" and dist > 0.05 and dist <= 0.75
+	if rested ~= was then
+		zm_core.emit("f11_rested_changed", rested)
+		if rested then hud_msg(gt("ui_st_zm_f11_rested"), 2) end
+	end
+	return rested
+end
+
+-- ----------------------------------------------------------------- events & keys
+local function on_range_called(e)
+	if type(e) ~= "table" or not e.dist_m then return end
+	local dev = type(device) == "function" and device() or nil
+	last_range_ping = {
+		dist_m = e.dist_m,
+		slant_m = e.slant_m or e.dist_m,
+		incl_deg = e.incl_deg or (dev and dir_inclination_deg(dev.cam_dir)) or 0,
+		azim_deg = e.azim_deg or (dev and dir_azimuth_deg(dev.cam_dir)) or 0,
+		t = zm_core.now(),
+	}
+end
+
+local function ui_call(name, ...)
+	local ok, ui = pcall(function() return zm_f11_dope_ui end)
+	if ok and type(ui) == "table" and type(ui[name]) == "function" then
+		pcall(ui[name], ...)
+	end
+end
+
+local function on_key_press(dik)
+	if not zm_core.enabled(FID) then return end
+	if dik == tonumber(cfg("key_dope", DEFAULT_KEY_DOPE)) then
+		ui_call("toggle")
+	elseif dik == tonumber(cfg("key_kestrel", DEFAULT_KEY_KESTREL)) then
+		read_kestrel()
+	elseif dik == tonumber(cfg("key_solver", DEFAULT_KEY_SOLVER)) then
+		run_solver()
+	end
+end
+
+-- ----------------------------------------------------------------- feature contract
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f11",
+	defaults = {
+		key_dope = DEFAULT_KEY_DOPE,
+		key_kestrel = DEFAULT_KEY_KESTREL,
+		key_solver = DEFAULT_KEY_SOLVER,
+		wind = true,
+		wind_mult = 1.0,
+		atmospherics = true,
+		coriolis = true,
+		spotter_splash = true,
+		weapon_resting = true,
+	},
+
+	mcm_options = function()
+		return {
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f11_desc" },
+			{ id = "key_dope", type = "key_bind", val = 2, def = DEFAULT_KEY_DOPE },
+			{ id = "key_kestrel", type = "key_bind", val = 2, def = DEFAULT_KEY_KESTREL },
+			{ id = "key_solver", type = "key_bind", val = 2, def = DEFAULT_KEY_SOLVER },
+			{ id = "wind", type = "check", val = 1, def = true },
+			{ id = "wind_mult", type = "track", val = 2, min = 0, max = 3, step = 0.1, def = 1.0 },
+			{ id = "atmospherics", type = "check", val = 1, def = true },
+			{ id = "coriolis", type = "check", val = 1, def = true },
+			{ id = "spotter_splash", type = "check", val = 1, def = true },
+			{ id = "weapon_resting", type = "check", val = 1, def = true },
+		}
+	end,
+
+	on_enable = function()
+		update_environment()
+		zm_core.dbg(FID, "enabled")
+	end,
+
+	on_disable = function()
+		rested = false
+		ui_call("close")
+		zm_core.dbg(FID, "disabled")
+	end,
+
+	save = function(t)
+		t.v = 1
+		t.wind_dir_deg = env.wind_dir_deg
+	end,
+
+	load = function(t)
+		rested, last_dope, last_range_ping = false, nil, nil
+		if type(t) == "table" and tonumber(t.wind_dir_deg) then
+			env.wind_dir_deg = tonumber(t.wind_dir_deg) % 360
+		end
+	end,
+}
+
+function on_game_start()
+	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
+	zm_core.on("f06_range_called", on_range_called, FID)
+	zm_core.tick(FID, 5000, update_environment)
+	zm_core.tick(FID, 250, check_weapon_rest)
+end

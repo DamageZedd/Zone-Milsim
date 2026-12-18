@@ -1,0 +1,59 @@
+-- Offline tests for F13 Hearing Protection & Overpressure.
+local H = H
+local test, eq, ok = H.test, H.eq, H.ok
+
+local STUBS = { "DIK_keys", "actor_menu", "game", "hit" }
+
+local function done()
+	for _, k in ipairs(STUBS) do rawset(_G, k, nil) end
+	db.actor = nil
+	level.add_pp_effector = nil
+	level.set_pp_effector_factor = nil
+	level.remove_pp_effector = nil
+end
+
+local function setup(inv)
+	H.reset()
+	rawset(_G, "DIK_keys", { DIK_PERIOD = 52 })
+	rawset(_G, "hit", { explosion = 7 })
+	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
+	rawset(_G, "game", { translate_string = function(id) return id end })
+	inv = inv or {}
+	db.actor = { object = function(_, sec) return inv[sec] end }
+	level.ppe = {}
+	level.add_pp_effector = function(_, id) level.ppe[id] = true end
+	level.set_pp_effector_factor = function(id, f) level.ppe[id] = f end
+	level.remove_pp_effector = function(id) level.ppe[id] = nil end
+	H.load_script("zm_core").on_game_start()
+	H.load_script("zm_f13_hearing").on_game_start()
+	H.fire("actor_on_first_update")
+end
+
+test("f13 unsuppressed gunfire causes ringing; earplugs and ComTacs attenuate", function()
+	setup()
+	local loud = { IsSilencerAttached = function() return false end, GetHitPower = function() return 1.0 end }
+	local quiet = { IsSilencerAttached = function() return true end, GetHitPower = function() return 1.0 end }
+	H.fire("actor_on_weapon_fired", db.actor, quiet)
+	eq(zm_f13_hearing.get_trauma(), 0)
+	for _ = 1, 3 do H.fire("actor_on_weapon_fired", db.actor, loud) end
+	ok(zm_f13_hearing.get_trauma() >= 0.35, "trauma causes ringing")
+	ok(level.ppe[99313] ~= nil, "ringing PPE active")
+
+	setup({ zm_earplugs = true })
+	ok(zm_f13_hearing.toggle_earplugs(), "earplugs inserted")
+	eq(zm_f13_hearing.protection_mult(), 0.25)
+
+	setup({ zm_comtac = true })
+	eq(zm_f13_hearing.protection_mult(), 0.08)
+	done()
+end)
+
+test("f13 trauma recovers over time and clears PPE", function()
+	setup()
+	zm_f13_hearing.add_blast(0.5, false)
+	ok(level.ppe[99313] ~= nil, "ringing active")
+	for _ = 1, 20 do H.clock = H.clock + 500 ; H.fire("actor_on_update") end
+	ok(zm_f13_hearing.get_trauma() < 0.05, "recovered")
+	eq(level.ppe[99313], nil)
+	done()
+end)

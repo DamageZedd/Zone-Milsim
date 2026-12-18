@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm_f13">
+		<text>F13 Hearing &amp; Overpressure</text>
+	</string>
+	<string id="ui_mcm_zm_f13_desc">
+		<text>Unsuppressed gunfire (especially indoors) and explosions cause temporary ear ringing unless wearing earplugs or active ComTacs.</text>
+	</string>
+	<string id="ui_mcm_zm_f13_key_earplugs">
+		<text>Toggle earplugs key</text>
+	</string>
+	<string id="ui_mcm_zm_f13_trauma_mult">
+		<text>Blast trauma multiplier</text>
+	</string>
+	<string id="ui_mcm_zm_f13_recovery_rate">
+		<text>Hearing recovery per second</text>
+	</string>
+	<string id="ui_st_zm_f13_name">
+		<text>Hearing Protection</text>
+	</string>
+	<string id="ui_st_zm_f13_ringing">
+		<text>Ears ringing!</text>
+	</string>
+	<string id="ui_st_zm_f13_need_plugs">
+		<text>No earplugs in inventory.</text>
+	</string>
+	<string id="ui_st_zm_f13_plugs_in">
+		<text>Earplugs inserted</text>
+	</string>
+	<string id="ui_st_zm_f13_plugs_out">
+		<text>Earplugs removed</text>
+	</string>
+	<string id="st_zm_earplugs">
+		<text>Foam Earplugs</text>
+	</string>
+	<string id="st_zm_earplugs_descr">
+		<text>Simple passive foam earplugs. Toggle with the earplugs key to cut gunshot and blast overpressure by 75 percent.</text>
+	</string>
+	<string id="st_zm_comtac">
+		<text>Peltor ComTac Active Headset</text>
+	</string>
+	<string id="st_zm_comtac_descr">
+		<text>Active electronic hearing protection. Automatically clips gunshot and blast overpressure by 92 percent while carried.</text>
+	</string>
+</string_table>

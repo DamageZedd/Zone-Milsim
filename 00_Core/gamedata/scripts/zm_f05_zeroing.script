@@ -20,10 +20,13 @@ local DEFAULT_GRAVITY = 19.62
 local DEFAULT_AIR_K = 0.3
 local SIM_DT = 0.005
 local MAX_PITCH = 0.25 -- ~14.3 deg cap
-local DEFAULT_KEY_UP = (type(DIK_keys) == "table" and DIK_keys.DIK_PRIOR) or 201  -- PgUp
-local DEFAULT_KEY_DN = (type(DIK_keys) == "table" and DIK_keys.DIK_NEXT) or 209   -- PgDn
+local DEFAULT_KEY_UP   = (type(DIK_keys) == "table" and DIK_keys.DIK_PRIOR) or 201  -- PgUp
+local DEFAULT_KEY_DN   = (type(DIK_keys) == "table" and DIK_keys.DIK_NEXT) or 209   -- PgDn
+local DEFAULT_KEY_WL   = (type(DIK_keys) == "table" and DIK_keys.DIK_LBRACKET) or 26 -- [
+local DEFAULT_KEY_WR   = (type(DIK_keys) == "table" and DIK_keys.DIK_RBRACKET) or 27 -- ]
 
 local zeros = {}     -- weapon_id (number) -> range_m (number)
+local turrets = {}   -- weapon_id (number) -> { elev_mil = number, wind_mil = number }
 local swap = nil     -- { id = weapon_id, orig_dist = number }
 local swapping = false
 
@@ -207,7 +210,30 @@ function set_zero(weapon_id, range_m)
 	return v
 end
 
+function get_turret(weapon_id)
+	local id = tonumber(weapon_id)
+	local t = id and turrets[id] or nil
+	return (t and t.elev_mil) or 0, (t and t.wind_mil) or 0
+end
+
+function dial_turret(wpn, d_elev_mil, d_wind_mil)
+	if not is_zero_eligible(wpn) then return nil end
+	local id = safe(wpn, "id")
+	if not id then return nil end
+	local t = turrets[id] or { elev_mil = 0, wind_mil = 0 }
+	t.elev_mil = mmin(30, mmax(-5, mfloor((t.elev_mil + (d_elev_mil or 0)) * 10 + 0.5) / 10))
+	t.wind_mil = mmin(15, mmax(-15, mfloor((t.wind_mil + (d_wind_mil or 0)) * 10 + 0.5) / 10))
+	turrets[id] = t
+	local wdir = t.wind_mil >= 0 and "R" or "L"
+	hud_msg(sformat(gt("ui_st_zm_f05_turret_msg"), t.elev_mil, math.abs(t.wind_mil), wdir))
+	zm_core.emit("f05_turret_changed", id, t.elev_mil, t.wind_mil)
+	return t.elev_mil, t.wind_mil
+end
+
 function step_zero(wpn, dir)
+	if cfg("turret_mode", false) then
+		return dial_turret(wpn, dir >= 0 and 0.1 or -0.1, 0)
+	end
 	if not is_zero_eligible(wpn) then return nil end
 	local id = safe(wpn, "id")
 	if not id then return nil end
@@ -295,6 +321,10 @@ local function on_key_press(dik)
 		step_zero(wpn, 1)
 	elseif dik == tonumber(cfg("key_down", DEFAULT_KEY_DN)) then
 		step_zero(wpn, -1)
+	elseif dik == tonumber(cfg("key_wind_left", DEFAULT_KEY_WL)) then
+		dial_turret(wpn, 0, -0.1)
+	elseif dik == tonumber(cfg("key_wind_right", DEFAULT_KEY_WR)) then
+		dial_turret(wpn, 0, 0.1)
 	end
 end
 
@@ -320,8 +350,23 @@ local function on_bullet_init(bullet)
 
 	local zero_m = get_zero(swap.id)
 	local grav, air_k = get_gravity(), get_air_k()
-	local angle = solve_zero_pitch(zero_m, speed, grav, air_k)
+	local elev_mil, wind_mil = get_turret(swap.id)
+	local angle
+	if cfg("turret_mode", false) then
+		angle = elev_mil / 1000
+	else
+		angle = solve_zero_pitch(zero_m, speed, grav, air_k)
+	end
 	local new_dir = pitch_dir(dir, angle)
+	local out_speed, out_air_k = speed, air_k
+	if zm_core.enabled("f11") and type(zm_f11_ballistics) == "table" and type(zm_f11_ballistics.adjust_shot) == "function" then
+		local ok_b, d2, s2, k2 = pcall(zm_f11_ballistics.adjust_shot, new_dir, out_speed, out_air_k, zero_m, grav, wind_mil)
+		if ok_b and d2 then new_dir, out_speed, out_air_k = d2, s2 or out_speed, k2 or out_air_k end
+	elseif wind_mil ~= 0 then
+		local yaw = wind_mil / 1000
+		local cy, sy = mcos(yaw), msin(yaw)
+		new_dir = { x = new_dir.x * cy + new_dir.z * sy, y = new_dir.y, z = -new_dir.x * sy + new_dir.z * cy }
+	end
 	local power, impulse = get_bullet_power_impulse(wpn, bullet.section)
 	local hit_type = (type(hit) == "table" and hit.fire_wound) or 6
 
@@ -329,7 +374,7 @@ local function on_bullet_init(bullet)
 	local ok, err = pcall(level.add_bullet, {
 		pos = make_vec({ x = pos.x, y = pos.y, z = pos.z }),
 		dir = make_vec(new_dir),
-		speed = speed,
+		speed = out_speed,
 		power = power,
 		impulse = impulse,
 		sender = actor_id,
@@ -337,7 +382,7 @@ local function on_bullet_init(bullet)
 		hit_type = hit_type,
 		max_dist = swap.orig_dist,
 		ammo_sect = bullet.section,
-		air_resistance = air_k,
+		air_resistance = out_air_k,
 	})
 	swapping = false
 	if not ok then
@@ -380,10 +425,13 @@ zm_feature = {
 	defaults = {
 		key_up = DEFAULT_KEY_UP,
 		key_down = DEFAULT_KEY_DN,
+		key_wind_left = DEFAULT_KEY_WL,
+		key_wind_right = DEFAULT_KEY_WR,
 		min_m = 100,
 		max_m = 600,
 		step_m = 100,
 		iron_sights = false,
+		turret_mode = false,
 	},
 
 	mcm_options = function()
@@ -391,10 +439,13 @@ zm_feature = {
 			{ id = "desc", type = "desc", text = "ui_mcm_zm_f05_desc" },
 			{ id = "key_up", type = "key_bind", val = 2, def = DEFAULT_KEY_UP },
 			{ id = "key_down", type = "key_bind", val = 2, def = DEFAULT_KEY_DN },
+			{ id = "key_wind_left", type = "key_bind", val = 2, def = DEFAULT_KEY_WL },
+			{ id = "key_wind_right", type = "key_bind", val = 2, def = DEFAULT_KEY_WR },
 			{ id = "min_m", type = "track", val = 2, min = 50, max = 300, step = 25, def = 100 },
 			{ id = "max_m", type = "track", val = 2, min = 200, max = 1000, step = 50, def = 600 },
 			{ id = "step_m", type = "track", val = 2, min = 25, max = 200, step = 25, def = 100 },
 			{ id = "iron_sights", type = "check", val = 1, def = false },
+			{ id = "turret_mode", type = "check", val = 1, def = false },
 		}
 	end,
 
@@ -413,15 +464,26 @@ zm_feature = {
 		local z = {}
 		for id, r in pairs(zeros) do z[tostring(id)] = r end
 		t.zeros = z
+		local tu = {}
+		for id, v in pairs(turrets) do tu[tostring(id)] = { e = v.elev_mil, w = v.wind_mil } end
+		t.turrets = tu
 	end,
 
 	load = function(t)
 		restore_fire_distance(true)
-		zeros = {}
+		zeros, turrets = {}, {}
 		if type(t) == "table" and type(t.zeros) == "table" then
 			for k, v in pairs(t.zeros) do
 				local id, r = tonumber(k), tonumber(v)
 				if id and r then zeros[id] = r end
+			end
+		end
+		if type(t) == "table" and type(t.turrets) == "table" then
+			for k, v in pairs(t.turrets) do
+				local id = tonumber(k)
+				if id and type(v) == "table" then
+					turrets[id] = { elev_mil = tonumber(v.e) or 0, wind_mil = tonumber(v.w) or 0 }
+				end
 			end
 		end
 	end,

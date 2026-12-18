@@ -12,6 +12,12 @@
 	<string id="ui_mcm_zm_f05_key_down">
 		<text>Zero down</text>
 	</string>
+	<string id="ui_mcm_zm_f05_key_wind_left">
+		<text>Windage turret left (-0.1 mil)</text>
+	</string>
+	<string id="ui_mcm_zm_f05_key_wind_right">
+		<text>Windage turret right (+0.1 mil)</text>
+	</string>
 	<string id="ui_mcm_zm_f05_min_m">
 		<text>Minimum zero (m)</text>
 	</string>
@@ -24,10 +30,16 @@
 	<string id="ui_mcm_zm_f05_iron_sights">
 		<text>Allow zeroing on iron sights</text>
 	</string>
+	<string id="ui_mcm_zm_f05_turret_mode">
+		<text>Full Milsim 0.1-MIL turret clicks</text>
+	</string>
 	<string id="ui_st_zm_f05_name">
 		<text>Scope Zeroing</text>
 	</string>
 	<string id="ui_st_zm_f05_zero_msg">
 		<text>Zero: %d m</text>
+	</string>
+	<string id="ui_st_zm_f05_turret_msg">
+		<text>Turret: UP %.1f mil | WIND %.1f mil %s</text>
 	</string>
 </string_table>

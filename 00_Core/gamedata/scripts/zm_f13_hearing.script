@@ -1,0 +1,220 @@
+--[[
+	Zone Milsim - F13 Hearing Protection & Overpressure
+	ACE3-style hearing trauma:
+	- Unsuppressed gunfire (especially indoors, detected via upward ray_pick)
+	  and nearby explosions add temporary hearing trauma (0..1).
+	- Wearing passive earplugs (zm_earplugs, toggled via hotkey) cuts blast
+	  trauma by 75%; carrying active ComTac headset (zm_comtac) cuts it by 92%
+	  without muffling ambient sound.
+	- Trauma above 0.35 triggers ringing PPE and gradual recovery.
+--]]
+
+local FID = "f13"
+local type, tonumber, pcall, tostring = type, tonumber, pcall, tostring
+local mmin, mmax = math.min, math.max
+
+local PPE_ID = 99313
+local PPE_FILE = "deimos1.ppe"
+local DEFAULT_KEY_PLUGS = (type(DIK_keys) == "table" and DIK_keys.DIK_PERIOD) or 52
+
+local trauma = 0        -- 0..1
+local plugs_in = false
+local ringing_on = false
+local last_tick = nil
+
+local function cfg(key, def)
+	local v = zm_core.cfg(FID, key)
+	if v == nil then return def end
+	return v
+end
+
+local function gt(id)
+	if type(game) == "table" and type(game.translate_string) == "function" then
+		local ok, s = pcall(game.translate_string, id)
+		if ok and type(s) == "string" then return s end
+	end
+	return id
+end
+
+local function hud_msg(text, secs)
+	if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
+		pcall(actor_menu.set_msg, 1, text, secs or 3)
+	elseif db and db.actor and type(db.actor.give_game_news) == "function" then
+		pcall(db.actor.give_game_news, db.actor, gt("ui_st_zm_f13_name"), text, "ui_inGame2_PD_Lider", 0, (secs or 3) * 1000)
+	end
+end
+
+local function has_item(sec)
+	local a = db and db.actor
+	if not a then return false end
+	local ok, obj = pcall(function() return a:object(sec) end)
+	return ok and obj ~= nil
+end
+
+function has_comtac() return has_item("zm_comtac") end
+function has_earplugs() return has_item("zm_earplugs") end
+function earplugs_active() return plugs_in and has_earplugs() end
+function get_trauma() return trauma end
+
+function protection_mult()
+	if has_comtac() then return 0.08 end
+	if earplugs_active() then return 0.25 end
+	return 1.0
+end
+
+function is_indoors()
+	if type(device) ~= "function" or type(ray_pick) ~= "function" or not (db and db.actor) then return false end
+	local dev = device()
+	if not (dev and dev.cam_pos) then return false end
+	local flags = (type(rq_target) == "table" and rq_target.rqtStatic) or 1
+	local ok, dist = pcall(function()
+		local up = vector and vector():set(0, 1, 0) or { x = 0, y = 1, z = 0 }
+		local pick = ray_pick(dev.cam_pos, up, 8.0, flags, db.actor)
+		return pick:get_distance()
+	end)
+	return ok and type(dist) == "number" and dist > 0.2 and dist < 8.0
+end
+
+local function clear_ringing()
+	if not ringing_on then return end
+	ringing_on = false
+	if level and type(level.remove_pp_effector) == "function" then
+		pcall(level.remove_pp_effector, PPE_ID)
+	end
+end
+
+local function update_ringing()
+	if trauma < 0.35 then
+		clear_ringing()
+		return
+	end
+	local factor = mmin(0.8, (trauma - 0.35) / 0.65 * 0.8)
+	if level and type(level.add_pp_effector) == "function" then
+		if not ringing_on then
+			pcall(level.add_pp_effector, PPE_FILE, PPE_ID, true)
+			ringing_on = true
+		end
+		if type(level.set_pp_effector_factor) == "function" then
+			pcall(level.set_pp_effector_factor, PPE_ID, factor)
+		end
+	end
+end
+
+function add_blast(amount, indoors)
+	if not zm_core.enabled(FID) then return end
+	local mult = (tonumber(cfg("trauma_mult", 1.0)) or 1.0) * protection_mult()
+	if indoors then mult = mult * 1.6 end
+	local prev = trauma
+	trauma = mmin(1.0, trauma + (tonumber(amount) or 0) * mult)
+	if prev < 0.35 and trauma >= 0.35 then
+		hud_msg(gt("ui_st_zm_f13_ringing"), 3)
+		zm_core.emit("f13_ear_ringing", trauma)
+	end
+	update_ringing()
+end
+
+function toggle_earplugs()
+	if not has_earplugs() then
+		plugs_in = false
+		hud_msg(gt("ui_st_zm_f13_need_plugs"), 3)
+		return false
+	end
+	plugs_in = not plugs_in
+	hud_msg(gt(plugs_in and "ui_st_zm_f13_plugs_in" or "ui_st_zm_f13_plugs_out"), 2)
+	zm_core.emit("f13_earplugs_toggled", plugs_in)
+	return plugs_in
+end
+
+local function on_weapon_fired(obj, wpn)
+	if not zm_core.enabled(FID) then return end
+	local w = wpn or (db and db.actor and db.actor.active_item and db.actor:active_item())
+	if not w then return end
+	local ok_s, sil = pcall(function() return w:IsSilencerAttached() end)
+	if ok_s and sil == true then return end
+	local base = 0.14
+	local ok_p, pwr = pcall(function() return w:GetHitPower() end)
+	if ok_p and type(pwr) == "number" and pwr > 0 then
+		base = mmin(0.45, mmax(0.08, pwr * 0.22))
+	end
+	add_blast(base, is_indoors())
+end
+
+local function on_before_hit(shit)
+	if not zm_core.enabled(FID) or not shit then return end
+	if type(hit) == "table" and shit.type == hit.explosion then
+		add_blast(0.55, is_indoors())
+	end
+end
+
+local function recovery_tick(now)
+	local dt = last_tick and ((now - last_tick) / 1000) or 0.5
+	last_tick = now
+	if trauma > 0 then
+		local rate = tonumber(cfg("recovery_rate", 0.06)) or 0.06
+		trauma = mmax(0, trauma - rate * mmax(0, dt))
+		update_ringing()
+	end
+end
+
+local function on_key_press(dik)
+	if not zm_core.enabled(FID) then return end
+	if dik == tonumber(cfg("key_earplugs", DEFAULT_KEY_PLUGS)) then
+		toggle_earplugs()
+	end
+end
+
+local function on_net_destroy()
+	ringing_on = false
+	last_tick = nil
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f13",
+	defaults = {
+		key_earplugs = DEFAULT_KEY_PLUGS,
+		trauma_mult = 1.0,
+		recovery_rate = 0.06,
+	},
+
+	mcm_options = function()
+		return {
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f13_desc" },
+			{ id = "key_earplugs", type = "key_bind", val = 2, def = DEFAULT_KEY_PLUGS },
+			{ id = "trauma_mult", type = "track", val = 2, min = 0, max = 3, step = 0.1, def = 1.0 },
+			{ id = "recovery_rate", type = "track", val = 2, min = 0.01, max = 0.3, step = 0.01, def = 0.06 },
+		}
+	end,
+
+	on_enable = function()
+		last_tick = zm_core.now()
+		zm_core.dbg(FID, "enabled")
+	end,
+
+	on_disable = function()
+		trauma = 0
+		clear_ringing()
+		zm_core.dbg(FID, "disabled")
+	end,
+
+	save = function(t)
+		t.v = 1
+		t.plugs_in = plugs_in
+		t.trauma = trauma
+	end,
+
+	load = function(t)
+		clear_ringing()
+		last_tick = nil
+		plugs_in = type(t) == "table" and t.plugs_in == true
+		trauma = (type(t) == "table" and tonumber(t.trauma)) or 0
+	end,
+}
+
+function on_game_start()
+	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("actor_on_weapon_fired", on_weapon_fired)
+	RegisterScriptCallback("actor_on_before_hit", on_before_hit)
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
+	zm_core.tick(FID, 500, recovery_tick)
+end

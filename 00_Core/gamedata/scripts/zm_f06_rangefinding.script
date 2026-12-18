@@ -17,7 +17,7 @@ local mmin, mmax, mfloor = math.min, math.max, math.floor
 local sformat = string.format
 
 local DEFAULT_KEY = (type(DIK_keys) == "table" and DIK_keys.DIK_HOME) or 199
-local RANGEFINDER_SECTIONS = { zm_f06_rangefinder = true, wg_rangefinder = true }
+local RANGEFINDER_ORDER = { "zm_f06_lrf_pro", "zm_f06_rangefinder", "wg_rangefinder" }
 local MAN_HEIGHT_M = 1.8
 
 local RANK_ERROR = {
@@ -106,7 +106,7 @@ end
 function has_rangefinder()
 	local a = db and db.actor
 	if not a then return false end
-	for sec in pairs(RANGEFINDER_SECTIONS) do
+	for _, sec in ipairs(RANGEFINDER_ORDER) do
 		local ok, obj = pcall(function() return a:object(sec) end)
 		if ok and obj then return true, sec end
 	end
@@ -187,9 +187,27 @@ function request_range()
 		return nil
 	end
 
-	-- 1. Laser rangefinder (exact)
+	-- 1. Laser rangefinder (exact; Vector 21 also reports inclination, horizontal range & azimuth)
+	local has_lrf, lrf_sec = has_rangefinder()
 	if has_lrf then
 		local rounded = mfloor(true_d + 0.5)
+		if lrf_sec == "zm_f06_lrf_pro" then
+			local dev = type(device) == "function" and device() or nil
+			local incl_deg, azim_deg = 0, 0
+			if dev and dev.cam_dir then
+				local h = math.sqrt((dev.cam_dir.x or 0) ^ 2 + (dev.cam_dir.z or 0) ^ 2)
+				incl_deg = math.atan2(dev.cam_dir.y or 0, h) * 180 / math.pi
+				azim_deg = (math.atan2(dev.cam_dir.x or 0, dev.cam_dir.z or 1) * 180 / math.pi) % 360
+			end
+			local horiz = mfloor(true_d * math.cos(incl_deg * math.pi / 180) + 0.5)
+			local msg = sformat(gt("ui_st_zm_f06_lrf_pro"), rounded, incl_deg, horiz, mfloor(azim_deg + 0.5))
+			hud_msg(msg)
+			zm_core.emit("f06_range_called", {
+				dist_m = horiz, slant_m = rounded, incl_deg = incl_deg, azim_deg = azim_deg,
+				by_id = 0, source = "rangefinder_pro",
+			})
+			return "rangefinder_pro", horiz
+		end
 		emit_result(rounded, 0, "rangefinder", format_range("ui_st_zm_f06_lrf", rounded, true))
 		return "rangefinder", rounded
 	end

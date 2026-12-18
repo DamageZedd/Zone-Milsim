@@ -69,6 +69,24 @@
 	<string id="ui_mcm_zm_core_f10_enabled_desc">
 		<text>After a revive: temporary limp and aim shake until treated by a medic.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f11_enabled">
+		<text>F11 Precision Ballistics &amp; DOPE</text>
+	</string>
+	<string id="ui_mcm_zm_core_f11_enabled_desc">
+		<text>Wind, atmospherics, Coriolis and spin drift, Kestrel/Vector 21/ballistic solver devices, wrist DOPE card, spotter splash calls and weapon resting.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f12_enabled">
+		<text>F12 Mag Check &amp; Barrel Heat</text>
+	</string>
+	<string id="ui_mcm_zm_core_f12_enabled_desc">
+		<text>Tactical magazine weight check, low-ammo cue, and barrel overheating with scope mirage and MOA spread growth.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f13_enabled">
+		<text>F13 Hearing &amp; Overpressure</text>
+	</string>
+	<string id="ui_mcm_zm_core_f13_enabled_desc">
+		<text>Unsuppressed blasts cause temporary ringing unless wearing earplugs or active headsets (ComTacs).</text>
+	</string>
 	<string id="ui_mcm_zm_core_debug">
 		<text>Debug logging</text>
 	</string>

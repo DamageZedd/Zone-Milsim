@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm_f12">
+		<text>F12 Mag Check &amp; Barrel Heat</text>
+	</string>
+	<string id="ui_mcm_zm_f12_desc">
+		<text>Tactical magazine weight check, low-ammo cue, and barrel overheating with scope mirage.</text>
+	</string>
+	<string id="ui_mcm_zm_f12_key_mag">
+		<text>Check magazine key</text>
+	</string>
+	<string id="ui_mcm_zm_f12_low_ammo_cue">
+		<text>Low-ammo cue (&lt;= 3 rounds)</text>
+	</string>
+	<string id="ui_mcm_zm_f12_heat_enabled">
+		<text>Enable barrel heat &amp; scope mirage</text>
+	</string>
+	<string id="ui_mcm_zm_f12_heat_per_shot">
+		<text>Heat added per shot</text>
+	</string>
+	<string id="ui_mcm_zm_f12_cool_rate">
+		<text>Barrel cooling per second</text>
+	</string>
+	<string id="ui_mcm_zm_f12_mirage_thresh">
+		<text>Mirage heat threshold</text>
+	</string>
+	<string id="ui_st_zm_f12_name">
+		<text>Weapon Handling</text>
+	</string>
+	<string id="ui_st_zm_f12_mag_empty">
+		<text>Mag: Empty</text>
+	</string>
+	<string id="ui_st_zm_f12_mag_almost_empty">
+		<text>Mag: Nearly empty</text>
+	</string>
+	<string id="ui_st_zm_f12_mag_low">
+		<text>Mag: Less than half</text>
+	</string>
+	<string id="ui_st_zm_f12_mag_half">
+		<text>Mag: About half</text>
+	</string>
+	<string id="ui_st_zm_f12_mag_most">
+		<text>Mag: Mostly full</text>
+	</string>
+	<string id="ui_st_zm_f12_mag_full">
+		<text>Mag: Full</text>
+	</string>
+	<string id="ui_st_zm_f12_low_ammo">
+		<text>Magazine nearly dry</text>
+	</string>
+	<string id="ui_st_zm_f12_overheat">
+		<text>Barrel hot - scope mirage</text>
+	</string>
+</string_table>
