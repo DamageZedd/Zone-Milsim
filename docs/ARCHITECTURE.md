@@ -18,7 +18,7 @@ System (BHS) and Dynamic Suppression are optional soft integrations.
   configs/text/eng/ui_st_zm_fNN.xml                                         [feature]
 fomod/                          FOMOD installer                             [core]
 tests/harness.lua, run_tests.lua  offline Lua 5.1 harness                   [core]
-tests/fNN_*.lua                 feature tests                               [feature]
+tests/fNN_test.lua              feature tests (auto-run)                    [feature]
 docs/ARCHITECTURE.md, README.md                                             [core]
 docs/features/fNN.md                                                        [feature]
 ```
@@ -56,7 +56,7 @@ docs/features/fNN.md                                                        [fea
 - `textures/ui/zm/fNN/**` (own icon textures; **never edit the shared vanilla icon atlas**;
   verify the per-section custom icon key against Modded Exes before relying on it)
 - `sounds/zm/fNN/**`, `anims/zm_fNN*`
-- repo root: `docs/features/fNN.md`, `tests/fNN_*.lua`
+- repo root: `docs/features/fNN.md`, `tests/fNN_test.lua`
 
 Everything else is shared and changed only by the parent session. If a feature
 needs a core change, write a note in the shared notes folder instead of editing
@@ -99,9 +99,9 @@ Registry / config / logging
 |---|---|
 | `features()` | ordered array `{ id, module }` for f01..f10 |
 | `get_feature(id)` → table\|nil | the feature's `zm_feature`; logs once if missing |
-| `enabled(id)` → bool | `true` for `"core"`/nil; `true` until settings are first read |
+| `enabled(id)` → bool | `true` for `"core"`/nil; `true` until settings are first read (at `load_state`; new games: first update) |
 | `cfg(id, key)` → value | MCM `zm/<id>/<key>`, else defaults; nil for unknown keys |
-| `refresh_settings()` | re-reads MCM; runs at first update and `on_option_change` |
+| `refresh_settings()` | re-reads MCM; runs at `load_state`, first update and `on_option_change` |
 | `log(owner, fmt, ...)` | always prints `[ZM][owner] ...` |
 | `dbg(owner, fmt, ...)`, `is_debug()` | only when MCM `zm/core/debug` is on |
 | `now()` | `time_global()` ms |
@@ -209,7 +209,11 @@ luac -o NUL -l -l <file>                      # every function < 200 locals
 ```
 
 `tests/harness.lua` emulates the X-Ray loader (per-script environments, lazy
-module load) with engine stubs. Lua 5.1 lives in `C:\Program Files (x86)\Lua\5.1\`.
+module load) with engine stubs. `run_tests.lua` auto-runs `tests/fNN_test.lua`
+for each feature that has one, with the harness as global `H` (`H.test`, `H.eq`,
+`H.ok`, `H.load_script`, `H.fire`, `H.set_mcm`, `H.make_npc`, ...). **Never edit
+`harness.lua` or `run_tests.lua`**: define extra engine stubs inside your own
+test file, per test, and clean them up. Lua 5.1 lives in `C:\Program Files (x86)\Lua\5.1\`.
 
 ## Reference paths (this machine, read-only)
 

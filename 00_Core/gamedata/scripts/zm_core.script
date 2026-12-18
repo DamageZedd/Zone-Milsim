@@ -526,6 +526,9 @@ local function load_core(c)
 end
 
 function load_state(m_data)
+	-- Read MCM early so gated callbacks of disabled features stay off during
+	-- the load window (started is false here, so no toggles fire).
+	refresh_settings()
 	reset_state()
 	local blob = type(m_data) == "table" and m_data.zone_milsim or nil
 	if type(blob) ~= "table" then blob = nil end

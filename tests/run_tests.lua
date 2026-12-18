@@ -263,6 +263,12 @@ test("load with nil blob and future version gives empty state", function()
 	ok(not core.is_actor_downed())
 end)
 
+test("load_state reads MCM so disabled features are off before first update", function()
+	local core = boot({ ["zm/core/f08_enabled"] = false })
+	H.fire("load_state", {})
+	ok(not core.enabled("f08"), "f08 off during load window")
+end)
+
 test("first update prunes registry entries for missing NPCs", function()
 	local core = boot()
 	H.fire("load_state", { zone_milsim = { v = 1, core = {
@@ -327,6 +333,23 @@ test("every MCM text id exists in localization XML", function()
 	ok(xml:find("windows%-1251"), "encoding header")
 	ok(not xml:find("[\128-\255]"), "ASCII only")
 end)
+
+-- ------------------------------------------------------------ feature tests
+-- Each feature owns tests/fNN_test.lua (optional). Use the global H
+-- (H.test, H.eq, H.ok, H.load_script, H.fire, ...). Define extra engine stubs
+-- inside your own file and clean them up; never edit harness.lua or this file.
+rawset(_G, "H", H)
+local TEST_DIR = (arg[0]:match("^(.*)[/\\]") or ".") .. "/"
+for _, id in ipairs(IDS) do
+	local p = TEST_DIR .. id .. "_test.lua"
+	if H.file_exists(p) then
+		local ok, err = pcall(dofile, p)
+		if not ok then
+			H.results.fail = H.results.fail + 1
+			print("FAIL " .. id .. "_test.lua did not run: " .. tostring(err))
+		end
+	end
+end
 
 print(string.format("\n%d passed, %d failed", H.results.pass, H.results.fail))
 os.exit(H.results.fail == 0 and 0 or 1)
