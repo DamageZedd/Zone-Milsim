@@ -1,62 +1,386 @@
 --[[
-	Zone Milsim - F01 Downed State (stub)
-	Instead of dying you go down for a while, can crawl, and bleed out unless revived.
+	Zone Milsim - F01 Downed State
+	Lethal damage puts the player down instead of killing: weapon holstered,
+	forced crawl (low crouch; Dorns Prone Fix animates it when installed), and a
+	bleed-out timer. Damage taken while down shortens the timer. Revived by a
+	medic (F03), by zm_core.set_actor_downed(false) from any feature, or by using
+	a medkit when the MCM option allows. Companions can be downed too.
 
-	Owner: G1 casualty session. This feature owns ONLY its own files:
-	  scripts/zm_f01_*.script, scripts/modxml_zm_f01*.script,
-	  configs/**/mod_*_zm_f01*.ltx, configs/ui/ui_zm_f01*.xml,
-	  configs/text/eng/ui_st_zm_f01*.xml, textures/ui/zm/f01/**,
-	  sounds/zm/f01/**, anims/zm_f01*, docs/features/f01.md
-	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
-	Contract + core API: docs/ARCHITECTURE.md
+	Death entry point: actor_on_before_death (flags.ret_value = false cancels it).
+	GAMMA's damage balancer applies player damage itself in actor_on_before_hit,
+	so damage while down is measured as health lost, not from hit power.
+
+	Owner: G1 casualty session. Contract + core API: docs/ARCHITECTURE.md
+	Private events: f01_npc_bled_out(id)
 --]]
 
 local FID = "f01"
 
--- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+DOWNED_HP = 0.1        -- player health held while downed
+NPC_DOWNED_HP = 0.1    -- below vanilla wounded threshold (20-30 %), so xr_wounded kicks in
+NPC_LETHAL_HP = 0.02   -- predicted health at/below this = lethal
+NPC_REVIVED_HP = 0.3   -- downed companion above this = revived (medkit eaten)
+
+local PPE_ID = 99301
+local PPE_FILE = "alcohol.ppe"
+local TICK_MS = 100
+local NPC_TICK_MS = 500
+
+local type, pairs, tonumber, pcall, tostring = type, pairs, tonumber, pcall, tostring
+local mmax, mmin, mabs = math.max, math.min, math.abs
+
+-- ----------------------------------------------------------------- state
+local remaining = 0        -- ms of bleed-out left (player)
+local last_tick = nil      -- time_global of last player tick
+local allow_death = false  -- set right before we really kill the player
+local applied = false      -- crawl effects active
+local orig = nil           -- { crouch, accel } saved movement coefs
+local comp = {}            -- id -> remaining ms (downed companions)
+local comp_last = nil
+local loaded_remaining = nil
+
+local function cfg(k) return zm_core.cfg(FID, k) end
+local function num(k, d) return tonumber(cfg(k)) or d end
+
+-- ----------------------------------------------------------------- engine helpers (nil-safe)
+local function try(fn)
+	local ok, r = pcall(fn)
+	if ok then return r end
+	zm_core.dbg(FID, "engine call failed: %s", tostring(r))
+	return nil
+end
+
+-- Absolute health set: set_health_ex (Modded Exes), else the delta property.
+local function set_health(obj, v)
+	if not obj then return end
+	if pcall(function() obj:set_health_ex(v) end) then return end
+	pcall(function() obj.health = v - obj.health end)
+end
+
+local function get_health(obj)
+	local ok, h = pcall(function() return obj.health end)
+	return ok and tonumber(h) or nil
+end
+
+local function msg(id, secs)
+	pcall(function() actor_menu.set_msg(1, game.translate_string(id), secs or 4) end)
+end
+
+local function is_medkit(sec)
+	return type(sec) == "string" and sec:find("^medkit") ~= nil and sec ~= "medkit_script"
+end
+
+-- ----------------------------------------------------------------- crawl effects
+-- Low crouch = crouch + accel held. Dorns Prone Fix plays its prone motion when
+-- the camera reaches prone height; there is no API coupling to it.
+local function force_crawl_input()
+	if cfg("force_prone") ~= true then return end
+	if type(IsMoveState) ~= "function" or not (level and level.press_action) then return end
+	pcall(function()
+		if not IsMoveState("mcCrouch") then level.press_action(bind_to_dik(key_bindings.kCROUCH)) end
+		if not IsMoveState("mcAccel") then level.press_action(bind_to_dik(key_bindings.kACCEL)) end
+	end)
+end
+
+local function release_crawl_input()
+	if cfg("force_prone") ~= true or not (level and level.release_action) then return end
+	pcall(function()
+		level.release_action(bind_to_dik(key_bindings.kACCEL))
+		level.release_action(bind_to_dik(key_bindings.kCROUCH))
+	end)
+end
+
+local function holster()
+	local a = db.actor
+	if a and try(function() return a:active_item() end) then try(function() a:hide_weapon() end) end
+end
+
+local function apply_effects()
+	local a = db.actor
+	if not a then return end
+	if not applied then
+		orig = orig or {
+			crouch = try(function() return a:get_actor_crouch_coef() end),
+			accel = try(function() return a:get_actor_walk_accel() end),
+		}
+		local mult = num("crawl_speed", 0.35)
+		if orig.crouch then try(function() a:set_actor_crouch_coef(orig.crouch * mult) end) end
+		if orig.accel then try(function() a:set_actor_walk_accel(orig.accel * mult) end) end
+		try(function() a:hide_weapon() end)
+		try(function() level.add_pp_effector(PPE_FILE, PPE_ID, true) end)
+		applied = true
+	end
+	holster()
+	force_crawl_input()
+end
+
+local function clear_effects()
+	if not applied then return end
+	applied = false
+	local a = db.actor
+	if a then
+		try(function() a:restore_weapon() end)
+		if orig then
+			if orig.crouch then try(function() a:set_actor_crouch_coef(orig.crouch) end) end
+			if orig.accel then try(function() a:set_actor_walk_accel(orig.accel) end) end
+		end
+	end
+	orig = nil
+	try(function() level.remove_pp_effector(PPE_ID) end)
+	release_crawl_input()
+end
+
+-- ----------------------------------------------------------------- player downed flow
+local function drain(loss_hp)
+	if loss_hp and loss_hp > 0 then
+		remaining = remaining - loss_hp * num("hit_drain_s", 60) * 1000
+	end
+end
+
+local function go_down(who_id)
+	remaining = num("bleedout_s", 60) * 1000
+	last_tick = zm_core.now()
+	set_health(db.actor, DOWNED_HP)
+	apply_effects()
+	zm_core.set_actor_downed(true, { by = tonumber(who_id), cause = "lethal" })
+	msg("ui_st_zm_f01_downed", 5)
+	zm_core.log(FID, "player downed (bleed-out %d s)", remaining / 1000)
+end
+
+local function bleed_out()
+	zm_core.log(FID, "player bled out")
+	clear_effects()
+	zm_core.set_actor_downed(false, nil, true)
+	allow_death = true
+	local a = db.actor
+	if a then try(function() a:kill(a, true) end) end
+end
+
+function remaining_ms() return remaining end
+
+local function actor_on_before_death(who_id, flags)
+	if not zm_core.enabled(FID) or allow_death or type(flags) ~= "table" or not db.actor then return end
+	flags.ret_value = false
+	if zm_core.is_actor_downed() then
+		drain(DOWNED_HP - (get_health(db.actor) or 0))
+		set_health(db.actor, DOWNED_HP)
+		if remaining <= 0 then bleed_out() end
+	else
+		go_down(who_id)
+	end
+end
+
+local function player_tick(t)
+	local a = db.actor
+	if not zm_core.is_actor_downed() or not a then
+		last_tick = nil
+		return
+	end
+	if not applied then apply_effects() end
+	if last_tick then remaining = remaining - (t - last_tick) end
+	last_tick = t
+	local h = get_health(a)
+	if h then
+		if h < DOWNED_HP - 1e-6 then drain(DOWNED_HP - h) end
+		if mabs(h - DOWNED_HP) > 1e-6 then set_health(a, DOWNED_HP) end
+	end
+	if remaining <= 0 then
+		bleed_out()
+		return
+	end
+	holster()
+	force_crawl_input()
+end
+
+local function on_actor_revived()
+	last_tick = nil
+	remaining = 0
+	clear_effects()
+	local a = db.actor
+	if a then
+		local target = num("revive_hp", 0.3)
+		if (get_health(a) or 0) < target then set_health(a, target) end
+	end
+	msg("ui_st_zm_f01_revived", 4)
+	zm_core.log(FID, "player revived")
+end
+
+local function actor_on_item_before_use(obj, flags)
+	if not zm_core.enabled(FID) or not zm_core.is_actor_downed() or type(flags) ~= "table" then return end
+	local sec = obj and try(function() return obj:section() end)
+	if is_medkit(sec) and cfg("self_revive") ~= true then
+		flags.ret_value = false
+		msg("ui_st_zm_f01_need_medic", 3)
+	end
+end
+
+local function actor_on_item_use(obj, sec)
+	if not zm_core.enabled(FID) or not zm_core.is_actor_downed() then return end
+	sec = sec or (obj and try(function() return obj:section() end))
+	if is_medkit(sec) and cfg("self_revive") == true then
+		zm_core.set_actor_downed(false)
+	end
+end
+
+-- Blocked while downed: jump, sprint, lean, everything weapon.
+local BLOCK_NAMES = { "kJUMP", "kSPRINT_TOGGLE", "kWPN_1", "kWPN_2", "kWPN_3", "kWPN_4", "kWPN_5",
+	"kWPN_6", "kWPN_NEXT", "kWPN_PREV", "kWPN_FIRE", "kWPN_ZOOM", "kWPN_RELOAD", "kL_LOOKOUT", "kR_LOOKOUT" }
+
+local function blocked_bind(bind)
+	if type(key_bindings) ~= "table" or bind == nil then return false end
+	for i = 1, #BLOCK_NAMES do
+		local b = key_bindings[BLOCK_NAMES[i]]
+		if b ~= nil and b == bind then return true end
+	end
+	return false
+end
+
+local function on_before_key_press(dik, bind, dis, flags)
+	if not zm_core.enabled(FID) or not zm_core.is_actor_downed() then return end
+	if type(flags) == "table" and blocked_bind(bind) then flags.ret_value = false end
+end
+
+-- ----------------------------------------------------------------- companions
+function companion_remaining_ms(id) return comp[id] end
+
+local function down_npc(npc, who)
+	local id = npc:id()
+	comp[id] = num("companion_bleedout_s", 120) * 1000
+	local h = get_health(npc) or NPC_DOWNED_HP
+	set_health(npc, (h > 0) and mmin(h, NPC_DOWNED_HP) or NPC_DOWNED_HP)
+	local who_id = who and try(function() return who:id() end)
+	zm_core.mark_npc_downed(id, true, { by = who_id, cause = "lethal" })
+	zm_core.log(FID, "companion %s downed", tostring(id))
+end
+
+local function npc_on_before_hit(npc, shit, bone_id, flags)
+	if not zm_core.enabled(FID) or cfg("companions_downed") ~= true or not npc or not shit then return end
+	if not try(function() return npc:alive() end) or not zm_core.is_companion(npc) then return end
+	local power = tonumber(shit.power) or 0
+	if power <= 0 then return end
+	local id = npc:id()
+	if comp[id] then
+		comp[id] = comp[id] - power * num("hit_drain_s", 60) * 1000
+		shit.power = 0
+		if type(flags) == "table" then flags.ret_value = false end
+		return
+	end
+	if (get_health(npc) or 1) - power <= NPC_LETHAL_HP then
+		shit.power = 0
+		if type(flags) == "table" then flags.ret_value = false end
+		down_npc(npc, shit.draftsman)
+	end
+end
+
+local function npc_tick(t)
+	local dt = comp_last and (t - comp_last) or 0
+	comp_last = t
+	for id, ms in pairs(comp) do
+		local npc = level and level.object_by_id and level.object_by_id(id)
+		if npc then -- offline companions keep their timer frozen
+			local alive = try(function() return npc:alive() end)
+			local h = get_health(npc) or 0
+			if not alive then
+				comp[id] = nil
+				zm_core.mark_npc_downed(id, false)
+			elseif h > NPC_REVIVED_HP then
+				comp[id] = nil
+				zm_core.mark_npc_downed(id, false)
+				zm_core.log(FID, "companion %s revived", tostring(id))
+			else
+				ms = ms - dt
+				comp[id] = ms
+				if h < NPC_DOWNED_HP then set_health(npc, NPC_DOWNED_HP) end
+				if ms <= 0 then
+					comp[id] = nil
+					try(function() npc:kill(npc) end)
+					zm_core.emit("f01_npc_bled_out", id)
+					zm_core.mark_npc_downed(id, false)
+					zm_core.log(FID, "companion %s bled out", tostring(id))
+				end
+			end
+		end
+	end
+end
+
+-- ----------------------------------------------------------------- feature contract
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f01",
-
-	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
-	-- Read values with zm_core.cfg(FID, "key").
 	defaults = {},
 
-	-- MCM rows for this feature's subpage (zm/f01/<id>). zm_mcm sets
-	-- hint = "zm_f01_<id>", so captions are ui_mcm_zm_f01_<id> (+ "_desc").
 	mcm_options = function()
 		return {
-			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f01_stub_desc" },
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f01_desc" },
+			{ id = "bleedout_s", type = "track", val = 2, min = 15, max = 300, step = 5, def = 60 },
+			{ id = "hit_drain_s", type = "track", val = 2, min = 0, max = 300, step = 5, def = 60 },
+			{ id = "revive_hp", type = "track", val = 2, min = 0.1, max = 1, step = 0.05, def = 0.3 },
+			{ id = "self_revive", type = "check", val = 1, def = false },
+			{ id = "crawl_speed", type = "track", val = 2, min = 0.1, max = 1, step = 0.05, def = 0.35 },
+			{ id = "force_prone", type = "check", val = 1, def = true },
+			{ id = "line_comp", type = "line" },
+			{ id = "companions_downed", type = "check", val = 1, def = true },
+			{ id = "companion_bleedout_s", type = "track", val = 2, min = 15, max = 600, step = 5, def = 120 },
 		}
 	end,
 
-	-- Player toggled the feature on, or first update of a level with it on.
-	-- Apply effects here. Called again after every level change / load.
+	-- First update of each level/load: re-apply the downed state from the save.
 	on_enable = function()
-		zm_core.dbg(FID, "enabled")
+		comp_last = nil
+		allow_death = false
+		if zm_core.is_actor_downed() and db.actor then
+			if loaded_remaining then remaining = loaded_remaining end
+			if remaining <= 0 then remaining = num("bleedout_s", 60) * 1000 end
+			loaded_remaining = nil
+			last_tick = zm_core.now()
+			applied = false
+			apply_effects()
+			set_health(db.actor, DOWNED_HP)
+		end
 	end,
 
-	-- Player toggled the feature off: undo every effect immediately.
+	-- Player turned F01 off: stand up now (counts as a revive for other features).
 	on_disable = function()
-		zm_core.dbg(FID, "disabled")
+		comp = {}
+		clear_effects()
+		last_tick = nil
+		if zm_core.is_actor_downed() then zm_core.set_actor_downed(false) end
 	end,
 
-	-- Persist plain data only (numbers, strings, booleans, tables of those).
 	save = function(t)
-		t.stub_v = 1
+		if zm_core.is_actor_downed() then t.remaining_ms = mmax(0, remaining) end
+		local c = {}
+		for id, ms in pairs(comp) do c[id] = mmax(0, ms) end
+		t.comp = c
 	end,
 
-	-- t is {} on new games, old saves or saves made without this feature.
 	load = function(t)
+		allow_death, applied, orig, last_tick, remaining = false, false, nil, nil, 0
+		loaded_remaining = tonumber(t.remaining_ms)
+		comp = {}
+		if type(t.comp) == "table" then
+			for id, ms in pairs(t.comp) do
+				id, ms = tonumber(id), tonumber(ms)
+				if id and ms then comp[id] = ms end
+			end
+		end
 	end,
 }
 
+-- Level change / quit: drop transient handles (on_enable re-applies).
+local function actor_on_net_destroy()
+	if applied then loaded_remaining = remaining end
+	applied, orig, last_tick, comp_last = false, nil, nil, nil
+end
+
 function on_game_start()
-	-- Register raw engine callbacks HERE (never later: axr_main drops unused
-	-- intercepts at on_game_load). Gate every handler:
-	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
-	--   RegisterScriptCallback("some_callback", handler)
-	-- Core events / ticks are registered once here too and gated automatically:
-	--   zm_core.on("actor_downed", fn, FID)
-	--   zm_core.tick(FID, 250, fn)
+	RegisterScriptCallback("actor_on_before_death", actor_on_before_death)
+	RegisterScriptCallback("actor_on_item_before_use", actor_on_item_before_use)
+	RegisterScriptCallback("actor_on_item_use", actor_on_item_use)
+	RegisterScriptCallback("on_before_key_press", on_before_key_press)
+	RegisterScriptCallback("npc_on_before_hit", npc_on_before_hit)
+	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
+	zm_core.on("actor_revived", on_actor_revived, FID)
+	zm_core.tick(FID, TICK_MS, player_tick)
+	zm_core.tick(FID, NPC_TICK_MS, npc_tick)
 end
