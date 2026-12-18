@@ -3,10 +3,46 @@
 	<string id="ui_mcm_menu_zm_f06">
 		<text>F06 Rangefinding</text>
 	</string>
-	<string id="ui_mcm_zm_f06_stub_desc">
-		<text>Mil-dot ranging, a purchasable handheld rangefinder, and a spotter companion that calls range. (Not implemented yet.)</text>
+	<string id="ui_mcm_zm_f06_desc">
+		<text>Press Range to measure distance: laser rangefinder (exact) &gt; spotter companion (1-2 s callout, rank accuracy) &gt; own estimate (improves with practice).</text>
+	</string>
+	<string id="ui_mcm_zm_f06_key">
+		<text>Range key</text>
+	</string>
+	<string id="ui_mcm_zm_f06_lrf_max_m">
+		<text>Rangefinder max distance (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f06_spotter_range_m">
+		<text>Spotter companion range (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f06_show_mildot">
+		<text>Show mil-dot reference</text>
 	</string>
 	<string id="ui_st_zm_f06_name">
 		<text>Rangefinding</text>
+	</string>
+	<string id="ui_st_zm_f06_no_target">
+		<text>Range: no target</text>
+	</string>
+	<string id="ui_st_zm_f06_lrf">
+		<text>LRF: %d m</text>
+	</string>
+	<string id="ui_st_zm_f06_spotter_wait">
+		<text>Spotter ranging...</text>
+	</string>
+	<string id="ui_st_zm_f06_spotter">
+		<text>Spotter: ~%d m</text>
+	</string>
+	<string id="ui_st_zm_f06_estimate">
+		<text>Estimate: ~%d m</text>
+	</string>
+	<string id="ui_st_zm_f06_mildot">
+		<text>(1.8 m man ~ %.1f mil)</text>
+	</string>
+	<string id="st_zm_f06_rangefinder">
+		<text>Laser Rangefinder</text>
+	</string>
+	<string id="st_zm_f06_rangefinder_descr">
+		<text>Compact handheld laser rangefinder. Keep it in your pack and press the Range key for an exact distance reading up to 1000 m.</text>
 	</string>
 </string_table>

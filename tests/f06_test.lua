@@ -1,0 +1,162 @@
+-- Offline tests for F06 Rangefinding (loaded by tests/run_tests.lua).
+local H = H
+local test, eq, ok = H.test, H.eq, H.ok
+
+local STUBS = { "DIK_keys", "rq_target", "actor_menu", "game", "device", "ray_pick", "ranks" }
+
+local function done()
+	for _, k in ipairs(STUBS) do rawset(_G, k, nil) end
+	db.actor = nil
+end
+
+local function setup(opts)
+	opts = opts or {}
+	H.reset()
+	H.set_mcm(opts.mcm)
+	rawset(_G, "DIK_keys", { DIK_HOME = 199 })
+	rawset(_G, "rq_target", { rqtBoth = 3 })
+	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
+	local strings = {
+		ui_st_zm_f06_name = "Rangefinding",
+		ui_st_zm_f06_no_target = "Range: no target",
+		ui_st_zm_f06_lrf = "LRF: %d m",
+		ui_st_zm_f06_spotter_wait = "Spotter ranging...",
+		ui_st_zm_f06_spotter = "Spotter: ~%d m",
+		ui_st_zm_f06_estimate = "Estimate: ~%d m",
+		ui_st_zm_f06_mildot = "(1.8 m man ~ %.1f mil)",
+	}
+	rawset(_G, "game", { translate_string = function(id) return strings[id] or id end })
+	local inv = opts.inv or {}
+	db.actor = {
+		position = function() return { x = 0, y = 0, z = 0 } end,
+		object = function(_, sec) return inv[sec] end,
+	}
+	rawset(_G, "device", function()
+		return { cam_pos = { x = 0, y = 1.6, z = 0 }, cam_dir = { x = 0, y = 0, z = 1 } }
+	end)
+	rawset(_G, "ray_pick", function(_, _, max_m)
+		local d = opts.ray_dist
+		return { get_distance = function() return d or (max_m + 1) end }
+	end)
+	rawset(_G, "ranks", { get_obj_rank_name = function(o) return o._rank or "trainee" end })
+	if opts.companions then
+		H.add_companion_squad(1, opts.companions)
+	end
+	if opts.objs then
+		for id, o in pairs(opts.objs) do H.objects[id] = o end
+	end
+
+	H.load_script("zm_core").on_game_start()
+	H.load_script("zm_f06_rangefinding").on_game_start()
+	H.fire("actor_on_first_update")
+end
+
+local function advance(ms)
+	H.clock = H.clock + ms
+	H.fire("actor_on_update")
+end
+
+local function make_comp(id, dist_x, rank)
+	return {
+		_rank = rank or "novice",
+		id = function() return id end,
+		alive = function() return true end,
+		position = function() return { x = dist_x, y = 0, z = 0 } end,
+	}
+end
+
+test("f06 pure helpers: mildot, self error decay, rank error", function()
+	setup()
+	ok(math.abs(zm_f06_rangefinding.mildot_for(350) - 5.1428) < 0.05, "350m ~ 5.1 mil")
+	eq(zm_f06_rangefinding.self_error(0), 0.25)
+	ok(zm_f06_rangefinding.self_error(20) < 0.25, "practice lowers error")
+	eq(zm_f06_rangefinding.self_error(100), 0.05)
+	eq(zm_f06_rangefinding.rank_error("novice"), 0.15)
+	eq(zm_f06_rangefinding.rank_error("master"), 0.03)
+	done()
+end)
+
+test("f06 rangefinder item (zm_f06_rangefinder and wg_rangefinder) returns exact range", function()
+	for _, sec in ipairs({ "zm_f06_rangefinder", "wg_rangefinder" }) do
+		setup({ inv = { [sec] = true }, ray_dist = 350.4 })
+		local got
+		zm_core.on("f06_range_called", function(e) got = e end, "core")
+		local src, d = zm_f06_rangefinding.request_range()
+		eq(src, "rangefinder")
+		eq(d, 350)
+		eq(got.source, "rangefinder")
+		eq(got.dist_m, 350)
+		eq(got.by_id, 0)
+		ok(actor_menu.msgs[#actor_menu.msgs]:find("LRF: 350 m", 1, true), "LRF message shown")
+		ok(actor_menu.msgs[#actor_menu.msgs]:find("5.1 mil", 1, true), "mil-dot shown")
+	end
+	done()
+end)
+
+test("f06 spotter companion calls range after 1-2 s with rank-based error", function()
+	local comp = make_comp(77, 15, "master")
+	setup({ ray_dist = 400, companions = { 77 }, objs = { [77] = comp } })
+	zm_f06_rangefinding.set_rng(function() return 1.0 end)
+
+	local got
+	zm_core.on("f06_range_called", function(e) got = e end, "core")
+	H.fire("on_key_press", 199)
+	eq(got, nil)
+	eq(actor_menu.msgs[#actor_menu.msgs], "Spotter ranging...")
+
+	advance(1500)
+	eq(got, nil)
+	advance(600)
+	ok(got ~= nil, "spotter called after delay")
+	eq(got.source, "spotter")
+	eq(got.by_id, 77)
+	eq(got.dist_m, 412)
+	done()
+end)
+
+test("f06 self estimate improves with practice and persists on save/load", function()
+	setup({ ray_dist = 200 })
+	zm_f06_rangefinding.set_rng(function() return 1.0 end)
+
+	local got
+	zm_core.on("f06_range_called", function(e) got = e end, "core")
+	local src, d = zm_f06_rangefinding.request_range()
+	eq(src, "estimate")
+	eq(d, 250)
+	eq(got.source, "estimate")
+	eq(zm_f06_rangefinding.get_practice(), 1)
+
+	local m = {}
+	zm_core.save_state(m)
+	zm_core.load_state(m)
+	eq(zm_f06_rangefinding.get_practice(), 1)
+	done()
+end)
+
+test("f06 sky / no target shows message and emits nothing", function()
+	setup({ ray_dist = nil })
+	local got
+	zm_core.on("f06_range_called", function(e) got = e end, "core")
+	local src = zm_f06_rangefinding.request_range()
+	eq(src, nil)
+	eq(got, nil)
+	eq(actor_menu.msgs[#actor_menu.msgs], "Range: no target")
+	done()
+end)
+
+test("f06 MCM rows and item strings exist in localization XML", function()
+	setup()
+	local xml = io.open(H.TEXT_DIR .. "ui_st_zm_f06.xml", "r"):read("*a")
+	local has = function(id) return xml:find('id="' .. id .. '"', 1, true) ~= nil end
+	ok(has("ui_mcm_menu_zm_f06"), "menu string exists")
+	ok(has("st_zm_f06_rangefinder"), "item name exists")
+	ok(has("st_zm_f06_rangefinder_descr"), "item descr exists")
+	for _, row in ipairs(zm_f06_rangefinding.zm_feature.mcm_options()) do
+		if row.type == "desc" then
+			ok(has(row.text), "desc string " .. tostring(row.text))
+		elseif row.id then
+			ok(has("ui_mcm_zm_f06_" .. row.id), "row string " .. row.id)
+		end
+	end
+	done()
+end)

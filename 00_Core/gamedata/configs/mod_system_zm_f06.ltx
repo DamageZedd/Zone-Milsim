@@ -1,0 +1,21 @@
+; Zone Milsim F06 - handheld laser rangefinder. Plain inventory item (no slot);
+; reuses the vanilla binocular model and icon cell.
+[zm_f06_rangefinder]:identity_immunities
+GroupControlSection      = spawn_group
+discovery_dependency     =
+$spawn                   = "devices\zm_f06_rangefinder"
+$prefetch                = 16
+class                    = II_ATTCH
+kind                     = i_tool
+cform                    = skeleton
+visual                   = dynamics\devices\dev_binoculars\dev_binoculars.ogf
+inv_name                 = st_zm_f06_rangefinder
+inv_name_short           = st_zm_f06_rangefinder
+description              = st_zm_f06_rangefinder_descr
+inv_weight               = 0.35
+inv_grid_width           = 2
+inv_grid_height          = 1
+inv_grid_x               = 14
+inv_grid_y               = 9
+cost                     = 6000
+auto_attach              = false
