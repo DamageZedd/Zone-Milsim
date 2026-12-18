@@ -1,14 +1,32 @@
 --[[
 	Zone Milsim - F11 Ballistic Calculator Handheld 3D Screen UI (zm_f11_calc_ui)
-	Rendered directly onto the handheld D_CUSTOM device via custom_ui_func.
+	Western Goods + Living Devices standard:
+	  - Rendered directly onto the handheld D_CUSTOM device via custom_ui_func
+	  - Cycles between Live Firing Solution and Quick DOPE Matrix with click SFX
+	  - Dynamic script_light() screen glow onto the player's hands (Living Devices)
 --]]
 
 local GUI = nil
-local UPDATE_MS = 250
+local UPDATE_MS = 220
 
 function get_ui()
 	if not GUI then GUI = ZmF11CalcUI() end
 	return GUI
+end
+
+local function make_screen_light()
+	if type(script_light) ~= "function" then return nil end
+	local ok, l = pcall(script_light)
+	if not (ok and l) then return nil end
+	l.type = 1
+	l.range = 0.16
+	l.lanim = ""
+	l.lanim_brightness = 0.0
+	l.hud_mode = true
+	l.shadow = false
+	l.volumetric = false
+	l.enabled = false
+	return l
 end
 
 class "ZmF11CalcUI" (CUIScriptWnd)
@@ -24,11 +42,46 @@ function ZmF11CalcUI:__init() super()
 	self.line1  = xml:InitTextWnd("calc:line1", self)
 	self.line2  = xml:InitTextWnd("calc:line2", self)
 	self.line3  = xml:InitTextWnd("calc:line3", self)
+	self.page   = 1
 	self.next_t = 0
+	self.light  = make_screen_light()
+	self.sfx    = (type(sound_object) == "function") and select(2, pcall(sound_object, "device\\pda\\pda_btn_click")) or nil
 end
 
 function ZmF11CalcUI:__finalize()
+	self:KillLight()
 	GUI = nil
+end
+
+function ZmF11CalcUI:KillLight()
+	if self.light then
+		pcall(function() self.light.enabled = false ; self.light:update() end)
+	end
+end
+
+function ZmF11CalcUI:CyclePage()
+	self.page = (self.page % 2) + 1
+	if self.sfx then pcall(function() self.sfx:play(db.actor, 0, sound_object.s2d) end) end
+	self.next_t = 0
+end
+
+function ZmF11CalcUI:UpdateLight(active)
+	if not self.light then return end
+	if not active then
+		if self.light.enabled then
+			pcall(function() self.light.enabled = false ; self.light:update() end)
+		end
+		return
+	end
+	pcall(function()
+		local dev = device()
+		local pos = dev.cam_pos:add(dev.cam_dir:mul(0.28))
+		self.light.color = fcolor():set(0.32, 0.72, 0.42, 1.0)
+		self.light.range = 0.16
+		self.light:set_position(pos)
+		self.light.enabled = true
+		self.light:update()
+	end)
 end
 
 function ZmF11CalcUI:Update()
@@ -36,7 +89,20 @@ function ZmF11CalcUI:Update()
 	local tg = time_global()
 	if tg < self.next_t then return end
 	self.next_t = tg + UPDATE_MS
+	local holding = zm_f11_ballistics and zm_core and zm_core.enabled("f11") and zm_f11_ballistics.is_holding_solver()
+	self:UpdateLight(holding)
 	if not (zm_f11_ballistics and zm_core and zm_core.enabled("f11")) then return end
+
+	if self.page == 2 then
+		local rows = zm_f11_ballistics.get_dope_rows()
+		if rows and #rows >= 8 then
+			self.line1:SetText(string.format("2:%0.1f 4:%0.1f", rows[2].elev_mil, rows[4].elev_mil))
+			self.line2:SetText(string.format("6:%0.1f 8:%0.1f", rows[6].elev_mil, rows[8].elev_mil))
+			self.line3:SetText("DOPE (MIL)")
+			return
+		end
+	end
+
 	local pt = zm_f11_ballistics.get_last_solution()
 	if not pt then
 		self.line1:SetText("SOLVER READY")
@@ -47,6 +113,18 @@ function ZmF11CalcUI:Update()
 	local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
 	local wdir = tw >= 0 and "R" or "L"
 	self.line1:SetText(string.format("RNG %dm", math.floor((pt.range_m or 0) + 0.5)))
-	self.line2:SetText(string.format("UP %.1fM", pt.elev_mil or 0))
-	self.line3:SetText(string.format("W %.1f%s %.1fs", math.abs(tw), wdir, pt.tof or 0))
+	self.line2:SetText(string.format("UP %.1fM (%dc)", pt.elev_mil or 0, math.floor((pt.elev_mil or 0) * 10 + 0.5)))
+	self.line3:SetText(string.format("W %.1f%s %.2fs", math.abs(tw), wdir, pt.tof or 0))
+end
+
+function cycle_page()
+	if GUI then GUI:CyclePage() end
+end
+
+local function on_net_destroy()
+	if GUI then GUI:KillLight() ; GUI = nil end
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
 end

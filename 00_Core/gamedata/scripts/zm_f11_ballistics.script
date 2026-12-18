@@ -550,8 +550,14 @@ local function on_key_press(dik)
 	if dik == tonumber(cfg("key_dope", DEFAULT_KEY_DOPE)) then
 		ui_call("toggle")
 	elseif dik == tonumber(cfg("key_kestrel", DEFAULT_KEY_KESTREL)) then
+		if is_holding_kestrel() and type(zm_f11_kestrel_ui) == "table" and type(zm_f11_kestrel_ui.cycle_page) == "function" then
+			pcall(zm_f11_kestrel_ui.cycle_page)
+		end
 		read_kestrel()
 	elseif dik == tonumber(cfg("key_solver", DEFAULT_KEY_SOLVER)) then
+		if is_holding_solver() and type(zm_f11_calc_ui) == "table" and type(zm_f11_calc_ui.cycle_page) == "function" then
+			pcall(zm_f11_calc_ui.cycle_page)
+		end
 		run_solver()
 	end
 end

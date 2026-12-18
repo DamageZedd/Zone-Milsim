@@ -1,15 +1,41 @@
 --[[
 	Zone Milsim - F11 Kestrel 5700 Handheld 3D Screen UI (zm_f11_kestrel_ui)
-	Rendered directly onto the handheld D_CUSTOM device via custom_ui_func
-	(same pattern as Western Goods' GPS/Rangefinder and ui_dosimeter).
+	Western Goods + Living Devices standard:
+	  - Rendered directly onto the handheld D_CUSTOM device via custom_ui_func
+	  - Multi-page cycling (Wind / Atmospherics / Ballistics) with click SFX
+	  - Dynamic script_light() screen glow casting realistic LCD light onto the
+	    player's hands in the dark (Living Devices style), auto-dimmed for NVG
 --]]
 
 local GUI = nil
-local UPDATE_MS = 250
+local UPDATE_MS = 220
 
 function get_ui()
 	if not GUI then GUI = ZmF11KestrelUI() end
 	return GUI
+end
+
+local function nvg_active()
+	if type(item_device) == "table" and type(item_device.is_nv_active) == "function" then
+		local ok, v = pcall(item_device.is_nv_active)
+		if ok then return v == true end
+	end
+	return false
+end
+
+local function make_screen_light()
+	if type(script_light) ~= "function" then return nil end
+	local ok, l = pcall(script_light)
+	if not (ok and l) then return nil end
+	l.type = 1
+	l.range = 0.16
+	l.lanim = ""
+	l.lanim_brightness = 0.0
+	l.hud_mode = true
+	l.shadow = false
+	l.volumetric = false
+	l.enabled = false
+	return l
 end
 
 class "ZmF11KestrelUI" (CUIScriptWnd)
@@ -25,11 +51,47 @@ function ZmF11KestrelUI:__init() super()
 	self.line1  = xml:InitTextWnd("kestrel:line1", self)
 	self.line2  = xml:InitTextWnd("kestrel:line2", self)
 	self.line3  = xml:InitTextWnd("kestrel:line3", self)
+	self.page   = 1
 	self.next_t = 0
+	self.light  = make_screen_light()
+	self.sfx    = (type(sound_object) == "function") and select(2, pcall(sound_object, "device\\pda\\pda_btn_click")) or nil
 end
 
 function ZmF11KestrelUI:__finalize()
+	self:KillLight()
 	GUI = nil
+end
+
+function ZmF11KestrelUI:KillLight()
+	if self.light then
+		pcall(function() self.light.enabled = false ; self.light:update() end)
+	end
+end
+
+function ZmF11KestrelUI:CyclePage()
+	self.page = (self.page % 3) + 1
+	if self.sfx then pcall(function() self.sfx:play(db.actor, 0, sound_object.s2d) end) end
+	self.next_t = 0
+end
+
+function ZmF11KestrelUI:UpdateLight(active)
+	if not self.light then return end
+	if not active then
+		if self.light.enabled then
+			pcall(function() self.light.enabled = false ; self.light:update() end)
+		end
+		return
+	end
+	pcall(function()
+		local dev = device()
+		local pos = dev.cam_pos:add(dev.cam_dir:mul(0.28))
+		local nv = nvg_active()
+		self.light.color = nv and fcolor():set(0.18, 0.55, 0.22, 1.0) or fcolor():set(0.55, 0.72, 0.52, 1.0)
+		self.light.range = nv and 0.11 or 0.16
+		self.light:set_position(pos)
+		self.light.enabled = true
+		self.light:update()
+	end)
 end
 
 function ZmF11KestrelUI:Update()
@@ -37,12 +99,46 @@ function ZmF11KestrelUI:Update()
 	local tg = time_global()
 	if tg < self.next_t then return end
 	self.next_t = tg + UPDATE_MS
+	local holding = zm_f11_ballistics and zm_core and zm_core.enabled("f11") and zm_f11_ballistics.is_holding_kestrel()
+	self:UpdateLight(holding)
 	if not (zm_f11_ballistics and zm_core and zm_core.enabled("f11")) then return end
+
 	local e = zm_f11_ballistics.get_environment()
 	local dev = type(device) == "function" and device() or nil
 	local azim = dev and zm_f11_ballistics.dir_azimuth_deg(dev.cam_dir) or 0
 	local clk = zm_f11_ballistics.wind_clock(azim, e.wind_dir_deg)
-	self.line1:SetText(string.format("W %.1fm/s %dH", e.wind_speed, clk))
-	self.line2:SetText(string.format("T %.0fC %.0fhPa", e.temp_c, e.pressure_hpa))
-	self.line3:SetText(string.format("DA %.2fx", e.density_ratio))
+	local cross = zm_f11_ballistics.wind_components(azim, e.wind_speed, e.wind_dir_deg)
+
+	if self.page == 1 then
+		self.line1:SetText(string.format("WIND %.1fm/s", e.wind_speed))
+		self.line2:SetText(string.format("DIR %dH X%.1f", clk, math.abs(cross)))
+		self.line3:SetText(string.format("AZ %03d DEG", math.floor(azim + 0.5)))
+	elseif self.page == 2 then
+		self.line1:SetText(string.format("TEMP %.1f C", e.temp_c))
+		self.line2:SetText(string.format("PRES %.0fhPa", e.pressure_hpa))
+		self.line3:SetText(string.format("DA %.2fx RH%d%%", e.density_ratio, math.floor(e.humidity * 100)))
+	else
+		local pt = zm_f11_ballistics.get_last_solution()
+		if pt then
+			self.line1:SetText(string.format("TGT %dm", math.floor((pt.range_m or 0) + 0.5)))
+			self.line2:SetText(string.format("UP %.1fM", pt.elev_mil or 0))
+			self.line3:SetText(string.format("W %.1fM %.2fs", math.abs((pt.wind_mil or 0) + (pt.drift_mil or 0)), pt.tof or 0))
+		else
+			self.line1:SetText("AB 5700 ELITE")
+			self.line2:SetText("NO TARGET")
+			self.line3:SetText("COR 51.4 N")
+		end
+	end
+end
+
+function cycle_page()
+	if GUI then GUI:CyclePage() end
+end
+
+local function on_net_destroy()
+	if GUI then GUI:KillLight() ; GUI = nil end
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
 end
