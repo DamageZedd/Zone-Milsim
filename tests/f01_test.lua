@@ -368,3 +368,72 @@ T("integration: down -> medic revives -> injured, not instantly cured", function
 	ok(speeds.zm_f10_run, "limp applied")
 	ok(not H.log_has("error"), "no errors: " .. table.concat(H.log_lines, " | "))
 end)
+
+T("BHS limb HP preserved when downed (head/torso clamped >= 1), reset allowed on bleed-out", function()
+	local saved = {}
+	set_global("utils_obj", { save_var = function(_, k, v) saved[k] = v end })
+	local bhs = {
+		maxhp = { head = 11, torso = 11, leftarm = 5, rightarm = 5, leftleg = 5, rightleg = 5 },
+		health = { head = 0, torso = 2, leftarm = 3, rightarm = 5, leftleg = 0, rightleg = 4 },
+		timedhp = { head = 0, torso = 1, leftarm = 0, rightarm = 0, leftleg = 0, rightleg = 1 },
+		hud_calls = 0,
+	}
+	function bhs.HUDUpdate() bhs.hud_calls = bhs.hud_calls + 1 end
+	set_global("zzz_player_injuries", bhs)
+
+	local core = boot({ ["zm/f01/bleedout_s"] = 10 })
+	-- Snapshot taken on tick / before_hit while alive
+	H.fire("actor_on_before_hit")
+	-- Simulate going down + BHS's own actor_on_before_death resetting all limbs to maxhp
+	eq(death(), false)
+	ok(core.is_actor_downed(), "downed")
+	for l, m in pairs(bhs.maxhp) do bhs.health[l] = m ; bhs.timedhp[l] = 0 end
+
+	run_ticks(200, 100)
+	eq(bhs.health.head, 1, "head clamped to 1 to avoid BHS 0-HP kill loop")
+	eq(bhs.health.torso, 2, "torso preserved")
+	eq(bhs.health.leftarm, 3, "leftarm preserved")
+	eq(bhs.health.leftleg, 0, "broken leg stays 0")
+	eq(bhs.timedhp.torso, 1, "timedhp preserved")
+	eq(saved["health.leftleg"], 0, "persisted to pstor")
+	ok(bhs.hud_calls >= 1, "HUD updated")
+
+	-- Bleed out: real death lets BHS reset limbs without restoring
+	run_ticks(11000, 500)
+	ok(not core.is_actor_downed(), "bled out")
+	for l, m in pairs(bhs.maxhp) do bhs.health[l] = m end
+	run_ticks(200, 100)
+	eq(bhs.health.leftleg, 5, "real death reset stays intact")
+end)
+
+T("force_prone blocks player kCROUCH while downed and clears toggle crouch on revive", function()
+	local crouched, accel = false, false
+	local core = boot()
+	set_global("key_bindings", { kCROUCH = 10, kACCEL = 11, kJUMP = 12 })
+	set_global("bind_to_dik", function(b) return b + 100 end)
+	set_global("IsMoveState", function(s) return (s == "mcCrouch" and crouched) or (s == "mcAccel" and accel) end)
+	set_global("get_console_cmd", function(_, name) return name == "g_crouch_toggle" end)
+	level.press_action = function(dik)
+		if dik == 110 then crouched = not crouched end
+		if dik == 111 then accel = true end
+	end
+	level.release_action = function(dik)
+		if dik == 111 then accel = false end
+	end
+
+	eq(death(), false)
+	ok(crouched and accel, "forced into low crouch")
+	local flags = { ret_value = true }
+	H.fire("on_before_key_press", 110, 10, nil, flags)
+	eq(flags.ret_value, false, "player crouch press blocked while downed")
+
+	core.set_actor_downed(false)
+	ok(not crouched and not accel, "toggle crouch cleanly released on revive")
+end)
+
+T("F02 lethal wound bypasses downed state", function()
+	local core = boot()
+	core.emit("f02_wound", 0, { lethal = true, zone = "brain", limb = "head" })
+	eq(death(), true, "lethal wound lets death through")
+	ok(not core.is_actor_downed(), "player not downed")
+end)

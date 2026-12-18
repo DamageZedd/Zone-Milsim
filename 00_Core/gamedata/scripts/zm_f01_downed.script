@@ -39,6 +39,9 @@ local comp = {}            -- id -> remaining ms (downed companions)
 local comp_last = nil
 local loaded_remaining = nil
 local lethal_until = -1    -- F02 lethal wound bypass window (time_global ms)
+local bhs_snap = nil       -- { health = {}, timedhp = {} } pre-downed BHS limb snapshot
+local bhs_restore_pending = false
+local simulating_crawl = false
 
 local function cfg(k) return zm_core.cfg(FID, k) end
 local function num(k, d) return tonumber(cfg(k)) or d end
@@ -71,24 +74,88 @@ local function is_medkit(sec)
 	return type(sec) == "string" and sec:find("^medkit") ~= nil and sec ~= "medkit_script"
 end
 
+-- ----------------------------------------------------------------- BHS preservation
+-- BHS resets all player limbs to maxhp inside its own actor_on_before_death
+-- handler (which still runs even when F01 cancels death). Snapshot limbs while
+-- alive and restore them on the next tick after going down; clamp head/torso
+-- to >= 1 so BHS's `if health.head == 0 then db.actor.health = -1` check does
+-- not spam-kill the downed player every update.
+local function bhs()
+	local ok, b = pcall(function() return zzz_player_injuries end)
+	if ok and type(b) == "table" and type(b.health) == "table" and type(b.maxhp) == "table"
+		and type(b.timedhp) == "table" then
+		return b
+	end
+	return nil
+end
+
+local function snapshot_bhs()
+	local b = bhs()
+	if not b then return end
+	local h, th = {}, {}
+	for _, l in ipairs(zm_core.LIMBS) do
+		h[l] = tonumber(b.health[l])
+		th[l] = tonumber(b.timedhp[l]) or 0
+	end
+	bhs_snap = { health = h, timedhp = th }
+end
+
+local function restore_bhs()
+	if not (bhs_restore_pending and bhs_snap) then return end
+	bhs_restore_pending = false
+	local b = bhs()
+	if not b then return end
+	for _, l in ipairs(zm_core.LIMBS) do
+		local v = bhs_snap.health[l]
+		if v ~= nil then
+			if (l == "head" or l == "torso") and v < 1 then v = 1 end
+			b.health[l] = v
+			bhs_snap.health[l] = v
+			local tv = bhs_snap.timedhp[l] or 0
+			b.timedhp[l] = tv
+			if type(utils_obj) == "table" and type(utils_obj.save_var) == "function" and db.actor then
+				pcall(utils_obj.save_var, db.actor, "health." .. l, v)
+				pcall(utils_obj.save_var, db.actor, "timedhp." .. l, tv)
+			end
+		end
+	end
+	if type(b.HUDUpdate) == "function" then pcall(b.HUDUpdate) end
+end
+
+local function actor_on_before_hit()
+	if zm_core.enabled(FID) and not zm_core.is_actor_downed() then
+		snapshot_bhs()
+	end
+end
+
 -- ----------------------------------------------------------------- crawl effects
 -- Low crouch = crouch + accel held. Dorns Prone Fix plays its prone motion when
 -- the camera reaches prone height; there is no API coupling to it.
 local function force_crawl_input()
 	if cfg("force_prone") ~= true then return end
 	if type(IsMoveState) ~= "function" or not (level and level.press_action) then return end
+	simulating_crawl = true
 	pcall(function()
 		if not IsMoveState("mcCrouch") then level.press_action(bind_to_dik(key_bindings.kCROUCH)) end
 		if not IsMoveState("mcAccel") then level.press_action(bind_to_dik(key_bindings.kACCEL)) end
 	end)
+	simulating_crawl = false
 end
 
 local function release_crawl_input()
 	if cfg("force_prone") ~= true or not (level and level.release_action) then return end
+	simulating_crawl = true
 	pcall(function()
 		level.release_action(bind_to_dik(key_bindings.kACCEL))
 		level.release_action(bind_to_dik(key_bindings.kCROUCH))
+		local toggle = type(get_console_cmd) == "function" and get_console_cmd(1, "g_crouch_toggle")
+		if toggle and type(IsMoveState) == "function" and IsMoveState("mcCrouch") and level.press_action then
+			local dik = bind_to_dik(key_bindings.kCROUCH)
+			level.press_action(dik)
+			level.release_action(dik)
+		end
 	end)
+	simulating_crawl = false
 end
 
 local function apply_effects()
@@ -144,6 +211,8 @@ end
 
 local function bleed_out()
 	zm_core.log(FID, "player bled out")
+	bhs_restore_pending = false
+	bhs_snap = nil
 	clear_effects()
 	zm_core.set_actor_downed(false, nil, true)
 	allow_death = true
@@ -184,6 +253,7 @@ local function actor_on_before_death(who_id, flags)
 	end
 	if not zm_core.is_actor_downed() and death_game_mode() then return end
 	flags.ret_value = false
+	bhs_restore_pending = true
 	if zm_core.is_actor_downed() then
 		drain(DOWNED_HP - (get_health(db.actor) or 0))
 		set_health(db.actor, DOWNED_HP)
@@ -197,8 +267,10 @@ local function player_tick(t)
 	local a = db.actor
 	if not zm_core.is_actor_downed() or not a then
 		last_tick = nil
+		if a then snapshot_bhs() end
 		return
 	end
+	if bhs_restore_pending then restore_bhs() end
 	if not applied then apply_effects() end
 	if last_tick then remaining = remaining - (t - last_tick) end
 	last_tick = t
@@ -260,8 +332,11 @@ local function blocked_bind(bind)
 end
 
 local function on_before_key_press(dik, bind, dis, flags)
-	if not zm_core.enabled(FID) or not zm_core.is_actor_downed() then return end
-	if type(flags) == "table" and blocked_bind(bind) then flags.ret_value = false end
+	if simulating_crawl or not zm_core.enabled(FID) or not zm_core.is_actor_downed() then return end
+	if type(flags) ~= "table" then return end
+	if blocked_bind(bind) or (cfg("force_prone") == true and type(key_bindings) == "table" and bind == key_bindings.kCROUCH) then
+		flags.ret_value = false
+	end
 end
 
 -- ----------------------------------------------------------------- companions
@@ -355,6 +430,8 @@ zm_feature = {
 	on_enable = function()
 		comp_last = nil
 		allow_death = false
+		lethal_until = -1
+		bhs_restore_pending = false
 		if zm_core.is_actor_downed() and db.actor then
 			if loaded_remaining then remaining = loaded_remaining end
 			if remaining <= 0 then remaining = num("bleedout_s", 60) * 1000 end
@@ -383,6 +460,7 @@ zm_feature = {
 
 	load = function(t)
 		allow_death, applied, orig, last_tick, remaining = false, false, nil, nil, 0
+		lethal_until, bhs_snap, bhs_restore_pending = -1, nil, false
 		loaded_remaining = tonumber(t.remaining_ms)
 		comp = {}
 		if type(t.comp) == "table" then
@@ -408,6 +486,7 @@ local function on_f02_wound(id, wound)
 end
 
 function on_game_start()
+	RegisterScriptCallback("actor_on_before_hit", actor_on_before_hit)
 	RegisterScriptCallback("actor_on_before_death", actor_on_before_death)
 	RegisterScriptCallback("actor_on_item_before_use", actor_on_item_before_use)
 	RegisterScriptCallback("actor_on_item_use", actor_on_item_use)
