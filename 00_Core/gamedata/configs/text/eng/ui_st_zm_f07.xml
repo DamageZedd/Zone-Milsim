@@ -3,10 +3,106 @@
 	<string id="ui_mcm_menu_zm_f07">
 		<text>F07 Contact Callouts</text>
 	</string>
-	<string id="ui_mcm_zm_f07_stub_desc">
-		<text>Companions call out contacts with direction and distance; a radio item extends range. (Not implemented yet.)</text>
+	<string id="ui_mcm_zm_f07_desc">
+		<text>Companions call out contacts with direction and distance. Carry the field radio to hear companions that are out of voice range.</text>
+	</string>
+	<string id="ui_mcm_zm_f07_use_clock">
+		<text>Clock directions</text>
+	</string>
+	<string id="ui_mcm_zm_f07_use_clock_desc">
+		<text>Use clock positions relative to where you look (2 o'clock) instead of compass directions (northeast).</text>
+	</string>
+	<string id="ui_mcm_zm_f07_need_sight">
+		<text>Only seen contacts</text>
+	</string>
+	<string id="ui_mcm_zm_f07_need_sight_desc">
+		<text>A companion only calls out an enemy they can currently see.</text>
+	</string>
+	<string id="ui_mcm_zm_f07_voice">
+		<text>Voice shout</text>
+	</string>
+	<string id="ui_mcm_zm_f07_voice_desc">
+		<text>The calling companion plays a vanilla combat shout.</text>
+	</string>
+	<string id="ui_mcm_zm_f07_center_text">
+		<text>Centre-screen text</text>
+	</string>
+	<string id="ui_mcm_zm_f07_center_text_desc">
+		<text>Show callouts as centre-screen text instead of PDA messages.</text>
+	</string>
+	<string id="ui_mcm_zm_f07_voice_m">
+		<text>Voice range (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f07_voice_m_desc">
+		<text>Companions farther than this only report when you carry the field radio.</text>
+	</string>
+	<string id="ui_mcm_zm_f07_radio_m">
+		<text>Radio range (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f07_radio_m_desc">
+		<text>Maximum companion distance for radio callouts.</text>
+	</string>
+	<string id="ui_mcm_zm_f07_max_dist_m">
+		<text>Max contact distance (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f07_max_dist_m_desc">
+		<text>Contacts farther from you than this are not called out.</text>
+	</string>
+	<string id="ui_mcm_zm_f07_contact_cd_s">
+		<text>Repeat delay per contact (s)</text>
+	</string>
+	<string id="ui_mcm_zm_f07_contact_cd_s_desc">
+		<text>The same enemy is called out again only after this delay.</text>
+	</string>
+	<string id="ui_mcm_zm_f07_global_cd_s">
+		<text>Minimum gap between callouts (s)</text>
+	</string>
+	<string id="ui_mcm_zm_f07_global_cd_s_desc">
+		<text>Limits how often any callout can appear.</text>
 	</string>
 	<string id="ui_st_zm_f07_name">
 		<text>Contact Callouts</text>
+	</string>
+	<string id="ui_st_zm_f07_callout">
+		<text>Contact, %s, %s meters!</text>
+	</string>
+	<string id="ui_st_zm_f07_close">
+		<text>Contact, %s, close!</text>
+	</string>
+	<string id="ui_st_zm_f07_clock">
+		<text>%s o'clock</text>
+	</string>
+	<string id="ui_st_zm_f07_radio">
+		<text>[Radio] </text>
+	</string>
+	<string id="ui_st_zm_f07_dir_n">
+		<text>north</text>
+	</string>
+	<string id="ui_st_zm_f07_dir_ne">
+		<text>northeast</text>
+	</string>
+	<string id="ui_st_zm_f07_dir_e">
+		<text>east</text>
+	</string>
+	<string id="ui_st_zm_f07_dir_se">
+		<text>southeast</text>
+	</string>
+	<string id="ui_st_zm_f07_dir_s">
+		<text>south</text>
+	</string>
+	<string id="ui_st_zm_f07_dir_sw">
+		<text>southwest</text>
+	</string>
+	<string id="ui_st_zm_f07_dir_w">
+		<text>west</text>
+	</string>
+	<string id="ui_st_zm_f07_dir_nw">
+		<text>northwest</text>
+	</string>
+	<string id="st_zm_f07_radio">
+		<text>Field Radio</text>
+	</string>
+	<string id="st_zm_f07_radio_descr">
+		<text>A short-range squad radio. While it is in your inventory, companions out of earshot report contacts over the radio.</text>
 	</string>
 </string_table>
