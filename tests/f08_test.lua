@@ -221,3 +221,49 @@ run("f08 saved cover ids are cleared after load", function()
 	f2.update(500)
 	eq(load_var(n2, "fight_from_point"), nil, "cleaned after load")
 end)
+
+run("f08 reused bullet id suppresses again after re-init", function()
+	local _, f = boot()
+	H.clock = 1000
+	fly(1, 77, v(-50, 1.8, 0.5), v(50, 1.8, 0.5))
+	local p1 = f.power()
+	H.clock = 5000
+	fly(1, 77, v(-50, 1.8, 0.5), v(50, 1.8, 0.5)) -- same pooled id, new bullet
+	ok(f.power() > p1, "second bullet counted")
+end)
+
+run("f08 updates are throttled but segments stay continuous", function()
+	local _, f = boot()
+	H.clock = 1000
+	H.fire("bullet_on_init", { bullet_id = 3, parent_id = 77, position = v(-50, 1.8, 0.5) })
+	H.fire("bullet_on_update", { bullet_id = 3, parent_id = 77, position = v(-20, 1.8, 0.5) })
+	H.clock = 1010 -- within 25 ms: skipped, prev stays at -20
+	H.fire("bullet_on_update", { bullet_id = 3, parent_id = 77, position = v(-5, 1.8, 0.5) })
+	eq(f.power(), 0, "throttled")
+	H.clock = 1030
+	H.fire("bullet_on_update", { bullet_id = 3, parent_id = 77, position = v(20, 1.8, 0.5) })
+	ok(f.power() > 0, "segment -20..20 passes the head")
+end)
+
+run("f08 level change forgets blur so it is re-added next level", function()
+	local _, f = boot()
+	H.clock = 1000
+	f.add_power(0.8) ; f.update(1000)
+	ok(next(S.pp) ~= nil)
+	S.pp = {} -- engine dropped the PPE on level change
+	H.fire("actor_on_net_destroy")
+	eq(f.power(), 0)
+	H.clock = 2000
+	f.add_power(0.8) ; f.update(2000)
+	ok(next(S.pp) ~= nil, "blur re-added")
+end)
+
+run("f08 first update prunes cover records of despawned NPCs", function()
+	local core, f = boot()
+	H.fire("load_state", { zone_milsim = { v = 1, f08 = { npcs = { [40] = 1040, [41] = 1041 } } } })
+	H.make_npc(40)
+	H.fire("actor_on_first_update")
+	local m = {} ; H.fire("save_state", m)
+	eq(m.zone_milsim.f08.npcs[40], 1040, "existing kept")
+	eq(m.zone_milsim.f08.npcs[41], nil, "despawned pruned")
+end)

@@ -61,8 +61,7 @@ local last_event = -1e9
 local last_update = nil
 local last_emit = -1e9
 local last_flinch = -1e9
-local bullet_prev = {} -- [bullet_id] = plain pos
-local bullet_done = {} -- [bullet_id] = true once it suppressed the player
+local bullet_prev = {} -- [bullet_id] = bullet record (see on_bullet)
 local recoil = nil -- { id, cam, zoom, mult }
 local blur_on = false
 
@@ -208,72 +207,93 @@ local function release_all_online()
 	for id, c in pairs(covered) do release(id, c) end
 end
 
-local function check_npcs(bullet, prev, pos, now)
-	if not cfg("npc_cover") or #npcs == 0 then return end
+local function check_npcs(shooter, px, py, pz, pos, now)
+	if #npcs == 0 or not cfg("npc_cover") then return end
 	local r = cfg("npc_m") or 3
-	local shooter = bullet.parent_id
+	local sx, sy, sz = pos.x - px, pos.y - py, pos.z - pz
+	local reach = r + sqrt(sx * sx + sy * sy + sz * sz)
+	local reach2 = reach * reach
+	local a = nil
 	for i = 1, #npcs do
 		local n = npcs[i]
-		if n.id ~= shooter and seg_dist(n.pos, prev or pos, pos) <= r then
-			suppress_npc(n.id, now)
+		if n.id ~= shooter then
+			local q = n.pos
+			local dx, dy, dz = q.x - pos.x, q.y - pos.y, q.z - pos.z
+			if dx * dx + dy * dy + dz * dz <= reach2 then -- cheap prefilter
+				a = a or { x = px, y = py, z = pz }
+				if seg_dist(q, a, pos) <= r then suppress_npc(n.id, now) end
+			end
 		end
 	end
 end
 
 -- ------------------------------------------------------------- bullets
+-- bullets[id] = { x, y, z (last processed pos), t (last processed ms), ign, done }
+local BULLET_MS = 25
+
 local function ignored_shooter(parent)
 	if parent == nil then return false end
 	if parent == zm_core.ACTOR_ID then return true end
 	return not cfg("friendly_suppress") and zm_core.is_companion(parent)
 end
 
-local function on_bullet(bullet, kind)
-	if not zm_core.enabled(FID) or type(bullet) ~= "table" then return end
-	local id, pos = bullet.bullet_id, copy(bullet.position)
-	if not (id and pos) then return end
-	local prev = bullet_prev[id]
-	bullet_prev[id] = pos
-	if kind == "init" then return end
-	local now = zm_core.now()
+local function new_bullet(bullet, pos)
+	local rec = { x = pos.x, y = pos.y, z = pos.z, t = nil,
+		ign = ignored_shooter(bullet.parent_id), done = false }
+	bullet_prev[bullet.bullet_id] = rec
+	return rec
+end
 
-	check_npcs(bullet, prev, pos, now) -- NPCs react to everyone's fire, the player's too
-
-	if ignored_shooter(bullet.parent_id) or bullet_done[id] then return end
+local function player_check(bullet, rec, kind, has_prev, px, py, pz, pos)
+	if rec.ign or rec.done then return end
 	local actor = db.actor
 	local head = actor and head_pos(actor)
 	if not head then return end
+	local a = has_prev and { x = px, y = py, z = pz } or nil
+	local r, d, base, scale
 	if kind == "update" then
-		if not prev then return end
-		local r = cfg("flyby_m") or 2
-		local d = seg_dist(head, prev, pos)
-		if d <= r then
-			local k = 1 - d / r
-			bullet_done[id] = true
-			add_power(0.15 + 0.35 * k)
-			flinch(k)
-		end
+		if not a then return end
+		r = cfg("flyby_m") or 2
+		d = seg_dist(head, a, pos)
+		base, scale = 0.15, 0.35
 	else -- impact
 		if bullet.target_id == zm_core.ACTOR_ID then return end -- direct hit: hit callback
-		local r = cfg("impact_m") or 3
-		local d = zm_core.dist(head, pos)
-		if prev then d = min(d, seg_dist(head, prev, pos)) end
-		if d <= r then
-			local k = 1 - d / r
-			bullet_done[id] = true
-			add_power(0.1 + 0.25 * k)
-			flinch(k)
-		end
+		r = cfg("impact_m") or 3
+		d = zm_core.dist(head, pos)
+		if a then d = min(d, seg_dist(head, a, pos)) end
+		base, scale = 0.1, 0.25
 	end
+	if d <= r then
+		local k = 1 - d / r
+		rec.done = true
+		add_power(base + scale * k)
+		flinch(k)
+	end
+end
+
+local function on_bullet(bullet, kind)
+	if type(bullet) ~= "table" or not zm_core.enabled(FID) then return end
+	local id, p = bullet.bullet_id, bullet.position
+	if not (id and p) then return end
+	if kind == "init" then new_bullet(bullet, p) return end -- ids are pooled: fresh record
+	local rec = bullet_prev[id]
+	local now = zm_core.now()
+	local has_prev = rec ~= nil
+	if not rec then rec = new_bullet(bullet, p) end
+	if kind == "update" and rec.t and now - rec.t < BULLET_MS then return end -- throttle
+	local px, py, pz = rec.x, rec.y, rec.z
+	local pos = { x = p.x, y = p.y, z = p.z }
+	rec.x, rec.y, rec.z, rec.t = pos.x, pos.y, pos.z, now
+
+	check_npcs(bullet.parent_id, px, py, pz, pos, now) -- NPCs react to everyone's fire
+	player_check(bullet, rec, kind, has_prev, px, py, pz, pos)
 end
 
 local function bullet_on_init(b) on_bullet(b, "init") end
 local function bullet_on_update(b) on_bullet(b, "update") end
 local function bullet_on_impact(b) on_bullet(b, "impact") end
 local function bullet_on_remove(b)
-	if type(b) == "table" and b.bullet_id then
-		bullet_prev[b.bullet_id] = nil
-		bullet_done[b.bullet_id] = nil
-	end
+	if type(b) == "table" and b.bullet_id then bullet_prev[b.bullet_id] = nil end
 end
 
 local function actor_on_hit_callback(obj, amount, dir, who, bone)
@@ -304,7 +324,29 @@ local function reset_player()
 	restore_recoil()
 	set_blur(0)
 	power_v, last_event, last_update = 0, -1e9, nil
-	bullet_prev, bullet_done = {}, {}
+	bullet_prev = {}
+end
+
+-- Level change / quit: the engine drops PPEs and reloads weapon values from config,
+-- so forget (do not restore) recoil and blur; bullet ids restart.
+local function actor_on_net_destroy()
+	if not zm_core.enabled(FID) then return end
+	recoil, blur_on, bullet_prev, npcs = nil, false, {}, {}
+	power_v, last_update = 0, nil
+end
+
+-- Drop cover records of NPCs that no longer exist (keeps the 64 slots free).
+local function actor_on_first_update()
+	if not zm_core.enabled(FID) then return end
+	local sim = type(alife) == "function" and alife()
+	if not sim then return end
+	for id in pairs(covered) do
+		local ok, o = pcall(sim.object, sim, id)
+		if ok and o == nil then
+			covered[id] = nil
+			cover_n = max(0, cover_n - 1)
+		end
+	end
 end
 
 -- ------------------------------------------------------------- contract
@@ -374,6 +416,8 @@ function on_game_start()
 	RegisterScriptCallback("bullet_on_impact", bullet_on_impact)
 	RegisterScriptCallback("bullet_on_remove", bullet_on_remove)
 	RegisterScriptCallback("actor_on_hit_callback", actor_on_hit_callback)
+	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
+	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
 	zm_core.tick(FID, UPDATE_MS, update)
 	zm_core.tick(FID, NPC_SCAN_MS, refresh_npcs)
 end
