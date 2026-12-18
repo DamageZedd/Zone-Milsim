@@ -1,62 +1,268 @@
 --[[
-	Zone Milsim - F10 Lasting Injuries (stub)
-	After a revive: temporary limp and aim shake until treated by a medic.
+	Zone Milsim - F10 Lasting Injuries
+	After a revive (player or companion) the patient keeps a lasting injury for
+	duration_min real-time minutes, or until treated:
+	  player:     slower run/sprint (GAMMA speed module, if present), a limp camera
+	              step while moving, aim shake while a weapon is in hand
+	  companions: wider firing cone (Modded Exes set_aim_params); no NPC limp API exists
+	Cured by: a medkit used by the player (on themselves), F03 medic treatment
+	(f03_medic_treated), F02 surgery (limb_treated kind "surgery"), or time.
+	Persisted in the save as remaining milliseconds.
 
-	Owner: G1 casualty session. This feature owns ONLY its own files:
-	  scripts/zm_f10_*.script, scripts/modxml_zm_f10*.script,
-	  configs/**/mod_*_zm_f10*.ltx, configs/ui/ui_zm_f10*.xml,
-	  configs/text/eng/ui_st_zm_f10*.xml, textures/ui/zm/f10/**,
-	  sounds/zm/f10/**, anims/zm_f10*, docs/features/f10.md
-	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
-	Contract + core API: docs/ARCHITECTURE.md
+	Owner: G1 casualty session. Contract + core API: docs/ARCHITECTURE.md
+	Private events emitted: f10_injured(id), f10_healed(id)
+	Consumed: actor_revived, npc_revived, limb_treated, f03_medic_treated
 --]]
 
 local FID = "f10"
+local ACTOR = 0
+local TICK_MS = 1000
 
--- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+AIM_CAM_ID = 99351
+LIMP_CAM_ID = 99352
+local AIM_ANM = "camera_effects\\earthquake_1.anm"
+local LIMP_ANM = "camera_effects\\switch\\med1.anm"
+local SPEED_RUN, SPEED_SPRINT = "zm_f10_run", "zm_f10_sprint"
+local CURE_KINDS = { surgery = true, medkit = true }
+local MOVE_STATES = { "mcFwd", "mcBack", "mcLStrafe", "mcRStrafe" }
+
+local type, pairs, tonumber, pcall, tostring = type, pairs, tonumber, pcall, tostring
+
+-- ----------------------------------------------------------------- state
+local injured = {}         -- id -> remaining ms
+local last_t = nil
+local speed_on = false
+local aim_on = false
+local npc_applied = {}     -- id -> true (aim params set)
+local injured_at = {}      -- id -> time_global of the last injure (session only)
+local CURE_GRACE_MS = 2000 -- the medkit that self-revived (F01) must not also cure
+
+local function cfg(k) return zm_core.cfg(FID, k) end
+local function num(k, d) return tonumber(cfg(k)) or d end
+
+local function try(fn)
+	local ok, r = pcall(fn)
+	if ok then return r end
+	return nil
+end
+
+local function msg(id, secs)
+	pcall(function() actor_menu.set_msg(1, game.translate_string(id), secs or 4) end)
+end
+
+-- GAMMA's speed.script (BHS and others ship it); absent in plain Anomaly.
+local function speed_mod()
+	local s = try(function() return speed end)
+	return type(s) == "table" and type(s.add_speed) == "function" and s or nil
+end
+
+function is_injured(id) return injured[tonumber(id) or -1] ~= nil end
+
+local function is_cure_item(sec)
+	if type(sec) ~= "string" then return false end
+	if sec:find("^medkit") and sec ~= "medkit_script" then return true end
+	return sec:find("surg") ~= nil
+end
+
+-- ----------------------------------------------------------------- player effects
+local function clear_player()
+	if speed_on then
+		local s = speed_mod()
+		if s then pcall(s.remove_speed, SPEED_RUN) ; pcall(s.remove_speed, SPEED_SPRINT) end
+		speed_on = false
+	end
+	if aim_on then
+		try(function() level.remove_cam_effector(AIM_CAM_ID) end)
+		aim_on = false
+	end
+	try(function() level.remove_cam_effector(LIMP_CAM_ID) end)
+end
+
+local function weapon_in_hand()
+	local slot = db.actor and try(function() return db.actor:active_slot() end)
+	return slot == 1 or slot == 2 or slot == 3
+end
+
+local function moving()
+	if type(IsMoveState) ~= "function" then return false end
+	for i = 1, #MOVE_STATES do
+		if try(function() return IsMoveState(MOVE_STATES[i]) end) then return true end
+	end
+	return false
+end
+
+local function apply_player()
+	if cfg("limp") == true then
+		local s = speed_mod()
+		if s and not speed_on then
+			pcall(s.add_speed, SPEED_RUN, num("run_mult", 0.7), false, true)
+			pcall(s.add_speed, SPEED_SPRINT, num("sprint_mult", 0.6), true, true)
+			speed_on = true
+		end
+		local p = num("limp_power", 0.6)
+		if p > 0 and moving() then
+			try(function() level.add_cam_effector(LIMP_ANM, LIMP_CAM_ID, false, "", 0, false, p) end)
+		end
+	end
+	local power = num("aim_shake", 0.5)
+	local want_aim = power > 0 and weapon_in_hand()
+	if want_aim and not aim_on then
+		try(function() level.add_cam_effector(AIM_ANM, AIM_CAM_ID, true, "", 0, true, power) end)
+		aim_on = true
+	elseif not want_aim and aim_on then
+		try(function() level.remove_cam_effector(AIM_CAM_ID) end)
+		aim_on = false
+	end
+end
+
+-- ----------------------------------------------------------------- companion effects
+local function base_min_angle()
+	return tonumber(try(function() return get_console_cmd(2, "ai_aim_min_angle") end))
+end
+
+local function apply_npc(id)
+	local npc = level and level.object_by_id and level.object_by_id(id)
+	if not npc then npc_applied[id] = nil return end -- offline: re-apply when back
+	local base = base_min_angle()
+	if not base then return end
+	if pcall(function() npc:set_aim_params(-1, base * num("npc_aim_mult", 2), -1, -1) end) then
+		npc_applied[id] = true
+	end
+end
+
+local function clear_npc(id)
+	npc_applied[id] = nil
+	local npc = level and level.object_by_id and level.object_by_id(id)
+	if npc then pcall(function() npc:set_aim_params(-1, -1, -1, -1) end) end
+end
+
+-- ----------------------------------------------------------------- injure / heal
+local function injure(id)
+	local first = injured[id] == nil
+	injured[id] = num("duration_min", 20) * 60000
+	injured_at[id] = zm_core.now()
+	if first then
+		zm_core.log(FID, "%s injured", tostring(id))
+		if id == ACTOR then msg("ui_st_zm_f10_injured", 5) end
+		zm_core.emit("f10_injured", id)
+	end
+end
+
+local function heal(id, why)
+	if id == nil or injured[id] == nil then return end
+	injured[id] = nil
+	if id == ACTOR then
+		clear_player()
+		msg("ui_st_zm_f10_healed", 4)
+	else
+		clear_npc(id)
+	end
+	zm_core.log(FID, "%s healed (%s)", tostring(id), tostring(why))
+	zm_core.emit("f10_healed", id)
+end
+
+local function tick(t)
+	local dt = last_t and (t - last_t) or 0
+	last_t = t
+	for id, ms in pairs(injured) do
+		ms = ms - dt
+		if ms <= 0 then
+			heal(id, "time")
+		else
+			injured[id] = ms
+			if id == ACTOR then
+				if db.actor and not zm_core.is_actor_downed() then apply_player() end
+			elseif cfg("companions") == true and not npc_applied[id] then
+				apply_npc(id)
+			end
+		end
+	end
+end
+
+-- ----------------------------------------------------------------- listeners
+local function on_actor_revived() injure(ACTOR) end
+
+local function on_npc_revived(id)
+	if cfg("companions") ~= true or not zm_core.is_companion(id) then return end
+	local npc = level and level.object_by_id and level.object_by_id(id)
+	if not npc or not try(function() return npc:alive() end) then return end
+	injure(id)
+end
+
+local function on_medic_treated(pid) heal(tonumber(pid), "medic") end
+
+local function on_limb_treated(id, limb, kind)
+	if CURE_KINDS[kind] then heal(tonumber(id), kind) end
+end
+
+local function actor_on_item_use(obj, sec)
+	if not zm_core.enabled(FID) or injured[ACTOR] == nil then return end
+	sec = sec or (obj and try(function() return obj:section() end))
+	if injured_at[ACTOR] and zm_core.now() - injured_at[ACTOR] < CURE_GRACE_MS then return end
+	if is_cure_item(sec) then heal(ACTOR, sec) end
+end
+
+-- ----------------------------------------------------------------- feature contract
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f10",
-
-	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
-	-- Read values with zm_core.cfg(FID, "key").
 	defaults = {},
 
-	-- MCM rows for this feature's subpage (zm/f10/<id>). zm_mcm sets
-	-- hint = "zm_f10_<id>", so captions are ui_mcm_zm_f10_<id> (+ "_desc").
 	mcm_options = function()
 		return {
-			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f10_stub_desc" },
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f10_desc" },
+			{ id = "duration_min", type = "track", val = 2, min = 1, max = 120, step = 1, def = 20 },
+			{ id = "limp", type = "check", val = 1, def = true },
+			{ id = "run_mult", type = "track", val = 2, min = 0.3, max = 1, step = 0.05, def = 0.7 },
+			{ id = "sprint_mult", type = "track", val = 2, min = 0.3, max = 1, step = 0.05, def = 0.6 },
+			{ id = "limp_power", type = "track", val = 2, min = 0, max = 2, step = 0.1, def = 0.6 },
+			{ id = "aim_shake", type = "track", val = 2, min = 0, max = 2, step = 0.1, def = 0.5 },
+			{ id = "companions", type = "check", val = 1, def = true },
+			{ id = "npc_aim_mult", type = "track", val = 2, min = 1, max = 5, step = 0.5, def = 2 },
 		}
 	end,
 
-	-- Player toggled the feature on, or first update of a level with it on.
-	-- Apply effects here. Called again after every level change / load.
 	on_enable = function()
-		zm_core.dbg(FID, "enabled")
+		last_t = nil
+		speed_on, aim_on = false, false
+		npc_applied = {}
 	end,
 
-	-- Player toggled the feature off: undo every effect immediately.
 	on_disable = function()
-		zm_core.dbg(FID, "disabled")
+		clear_player()
+		for id in pairs(injured) do if id ~= ACTOR then clear_npc(id) end end
+		injured = {}
 	end,
 
-	-- Persist plain data only (numbers, strings, booleans, tables of those).
 	save = function(t)
-		t.stub_v = 1
+		local out = {}
+		for id, ms in pairs(injured) do out[id] = ms end
+		t.injured = out
 	end,
 
-	-- t is {} on new games, old saves or saves made without this feature.
 	load = function(t)
+		injured, npc_applied, last_t, speed_on, aim_on = {}, {}, nil, false, false
+		injured_at = {}
+		if type(t.injured) == "table" then
+			for id, ms in pairs(t.injured) do
+				id, ms = tonumber(id), tonumber(ms)
+				if id and ms and ms > 0 then injured[id] = ms end
+			end
+		end
 	end,
 }
 
+local function actor_on_net_destroy()
+	speed_on, aim_on, last_t = false, false, nil
+	npc_applied = {}
+end
+
 function on_game_start()
-	-- Register raw engine callbacks HERE (never later: axr_main drops unused
-	-- intercepts at on_game_load). Gate every handler:
-	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
-	--   RegisterScriptCallback("some_callback", handler)
-	-- Core events / ticks are registered once here too and gated automatically:
-	--   zm_core.on("actor_downed", fn, FID)
-	--   zm_core.tick(FID, 250, fn)
+	RegisterScriptCallback("actor_on_item_use", actor_on_item_use)
+	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
+	zm_core.on("actor_revived", on_actor_revived, FID)
+	zm_core.on("npc_revived", on_npc_revived, FID)
+	zm_core.on("f03_medic_treated", on_medic_treated, FID)
+	zm_core.on("limb_treated", on_limb_treated, FID)
+	zm_core.tick(FID, TICK_MS, tick)
 end

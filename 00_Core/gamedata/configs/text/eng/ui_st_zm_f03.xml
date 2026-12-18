@@ -3,10 +3,52 @@
 	<string id="ui_mcm_menu_zm_f03">
 		<text>F03 AI Medics</text>
 	</string>
-	<string id="ui_mcm_zm_f03_stub_desc">
-		<text>Friendly NPCs notice a downed player or companion mid-fight, move to them and treat them. (Not implemented yet.)</text>
+	<string id="ui_mcm_zm_f03_desc">
+		<text>When you are downed, a companion (or a nearby friendly NPC) comes to you and revives you with a medkit from their own inventory. Downed companions are revived by friendly NPCs the vanilla way. Companions also treat lasting injuries when they stand next to you out of combat.</text>
+	</string>
+	<string id="ui_mcm_zm_f03_friendlies_help">
+		<text>Friendly NPCs revive you too</text>
+	</string>
+	<string id="ui_mcm_zm_f03_friendlies_help_desc">
+		<text>If no companion is in range, any NPC friendly to you may come and revive you. Off: only companions.</text>
+	</string>
+	<string id="ui_mcm_zm_f03_range_m">
+		<text>Medic search range (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f03_range_m_desc">
+		<text>How far away a medic may be to come for you.</text>
+	</string>
+	<string id="ui_mcm_zm_f03_revive_s">
+		<text>Revive time (s)</text>
+	</string>
+	<string id="ui_mcm_zm_f03_revive_s_desc">
+		<text>Seconds the medic must stay next to you to get you back up.</text>
+	</string>
+	<string id="ui_mcm_zm_f03_need_medkit">
+		<text>Medic needs a medkit</text>
+	</string>
+	<string id="ui_mcm_zm_f03_need_medkit_desc">
+		<text>The medic uses up a medkit from their own inventory. Without one they cannot revive you.</text>
+	</string>
+	<string id="ui_mcm_zm_f03_treat_injuries">
+		<text>Companions treat injuries</text>
+	</string>
+	<string id="ui_mcm_zm_f03_treat_injuries_desc">
+		<text>A companion standing next to an injured player or companion, out of combat, treats their lasting injuries (F10).</text>
+	</string>
+	<string id="ui_mcm_zm_f03_treat_s">
+		<text>Treatment time (s)</text>
+	</string>
+	<string id="ui_mcm_zm_f03_treat_s_desc">
+		<text>Seconds a companion needs next to the patient to treat lasting injuries.</text>
 	</string>
 	<string id="ui_st_zm_f03_name">
 		<text>AI Medics</text>
+	</string>
+	<string id="ui_st_zm_f03_no_medkit">
+		<text>Your medic has no medkit!</text>
+	</string>
+	<string id="ui_st_zm_f03_treated">
+		<text>A companion patched up your injuries.</text>
 	</string>
 </string_table>

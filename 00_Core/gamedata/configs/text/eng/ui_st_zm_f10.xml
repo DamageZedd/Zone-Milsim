@@ -3,10 +3,64 @@
 	<string id="ui_mcm_menu_zm_f10">
 		<text>F10 Lasting Injuries</text>
 	</string>
-	<string id="ui_mcm_zm_f10_stub_desc">
-		<text>After a revive: temporary limp and aim shake until treated by a medic. (Not implemented yet.)</text>
+	<string id="ui_mcm_zm_f10_desc">
+		<text>After being revived you (and revived companions) carry a lasting injury: a limp and shaky aim until a companion treats you, you use a medkit, or it wears off.</text>
+	</string>
+	<string id="ui_mcm_zm_f10_duration_min">
+		<text>Injury duration (min)</text>
+	</string>
+	<string id="ui_mcm_zm_f10_duration_min_desc">
+		<text>Real-time minutes before an untreated injury wears off on its own.</text>
+	</string>
+	<string id="ui_mcm_zm_f10_limp">
+		<text>Limp</text>
+	</string>
+	<string id="ui_mcm_zm_f10_limp_desc">
+		<text>Slower running and sprinting plus a limping camera step while moving. Speed needs the GAMMA speed module (shipped with Body Health System).</text>
+	</string>
+	<string id="ui_mcm_zm_f10_run_mult">
+		<text>Run speed multiplier</text>
+	</string>
+	<string id="ui_mcm_zm_f10_run_mult_desc">
+		<text>Run speed while injured.</text>
+	</string>
+	<string id="ui_mcm_zm_f10_sprint_mult">
+		<text>Sprint speed multiplier</text>
+	</string>
+	<string id="ui_mcm_zm_f10_sprint_mult_desc">
+		<text>Sprint speed while injured.</text>
+	</string>
+	<string id="ui_mcm_zm_f10_limp_power">
+		<text>Limp camera strength</text>
+	</string>
+	<string id="ui_mcm_zm_f10_limp_power_desc">
+		<text>Strength of the limping camera step. 0 = off.</text>
+	</string>
+	<string id="ui_mcm_zm_f10_aim_shake">
+		<text>Aim shake strength</text>
+	</string>
+	<string id="ui_mcm_zm_f10_aim_shake_desc">
+		<text>Camera shake while a weapon is in your hands. 0 = off.</text>
+	</string>
+	<string id="ui_mcm_zm_f10_companions">
+		<text>Companions get injured too</text>
+	</string>
+	<string id="ui_mcm_zm_f10_companions_desc">
+		<text>Revived companions shoot less accurately until treated or healed.</text>
+	</string>
+	<string id="ui_mcm_zm_f10_npc_aim_mult">
+		<text>Companion aim penalty</text>
+	</string>
+	<string id="ui_mcm_zm_f10_npc_aim_mult_desc">
+		<text>How much wider an injured companion's firing cone is (2 = twice as wide).</text>
 	</string>
 	<string id="ui_st_zm_f10_name">
 		<text>Lasting Injuries</text>
+	</string>
+	<string id="ui_st_zm_f10_injured">
+		<text>You are badly hurt. Get treated by a companion or use a medkit.</text>
+	</string>
+	<string id="ui_st_zm_f10_healed">
+		<text>Your injury is treated.</text>
 	</string>
 </string_table>

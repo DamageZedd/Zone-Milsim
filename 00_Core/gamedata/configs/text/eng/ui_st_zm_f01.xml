@@ -3,10 +3,67 @@
 	<string id="ui_mcm_menu_zm_f01">
 		<text>F01 Downed State</text>
 	</string>
-	<string id="ui_mcm_zm_f01_stub_desc">
-		<text>Instead of dying you go down for a while, can crawl, and bleed out unless revived. (Not implemented yet.)</text>
+	<string id="ui_mcm_zm_f01_desc">
+		<text>Lethal damage puts you down instead of killing you. You crawl with your weapon holstered and bleed out unless a medic revives you. Damage taken while down shortens the bleed-out.</text>
+	</string>
+	<string id="ui_mcm_zm_f01_bleedout_s">
+		<text>Bleed-out time (s)</text>
+	</string>
+	<string id="ui_mcm_zm_f01_bleedout_s_desc">
+		<text>Seconds you survive while downed if nobody helps you.</text>
+	</string>
+	<string id="ui_mcm_zm_f01_hit_drain_s">
+		<text>Damage drain (s per full health)</text>
+	</string>
+	<string id="ui_mcm_zm_f01_hit_drain_s_desc">
+		<text>Damage taken while downed removes bleed-out time: this many seconds per 100% health of damage. 0 = hits while downed are ignored.</text>
+	</string>
+	<string id="ui_mcm_zm_f01_revive_hp">
+		<text>Health after revive</text>
+	</string>
+	<string id="ui_mcm_zm_f01_revive_hp_desc">
+		<text>Health you get back when revived (0.3 = 30%).</text>
+	</string>
+	<string id="ui_mcm_zm_f01_self_revive">
+		<text>Self-revive with a medkit</text>
+	</string>
+	<string id="ui_mcm_zm_f01_self_revive_desc">
+		<text>Allow using a medkit on yourself while downed to get back up. Off: medkits are blocked while downed and only a medic can revive you.</text>
+	</string>
+	<string id="ui_mcm_zm_f01_crawl_speed">
+		<text>Crawl speed</text>
+	</string>
+	<string id="ui_mcm_zm_f01_crawl_speed_desc">
+		<text>Movement speed multiplier while downed.</text>
+	</string>
+	<string id="ui_mcm_zm_f01_force_prone">
+		<text>Force low crouch</text>
+	</string>
+	<string id="ui_mcm_zm_f01_force_prone_desc">
+		<text>Hold crouch and walk for you while downed so you crawl low (Dorns Prone Fix animates it as prone when installed). Turn off if it fights your crouch settings.</text>
+	</string>
+	<string id="ui_mcm_zm_f01_companions_downed">
+		<text>Companions go down too</text>
+	</string>
+	<string id="ui_mcm_zm_f01_companions_downed_desc">
+		<text>Companions are downed instead of killed. Friendly NPCs or medics can revive them with a medkit before they bleed out.</text>
+	</string>
+	<string id="ui_mcm_zm_f01_companion_bleedout_s">
+		<text>Companion bleed-out time (s)</text>
+	</string>
+	<string id="ui_mcm_zm_f01_companion_bleedout_s_desc">
+		<text>Seconds a downed companion survives without help.</text>
 	</string>
 	<string id="ui_st_zm_f01_name">
 		<text>Downed State</text>
+	</string>
+	<string id="ui_st_zm_f01_downed">
+		<text>You are down! Crawl to cover and wait for a medic.</text>
+	</string>
+	<string id="ui_st_zm_f01_revived">
+		<text>You are back on your feet.</text>
+	</string>
+	<string id="ui_st_zm_f01_need_medic">
+		<text>You cannot treat yourself while downed. You need a medic.</text>
 	</string>
 </string_table>
