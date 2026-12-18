@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Zone Milsim F02 triage screen. Templates only: zm_f02_ui places every element
+     in 1024x768 space and squeezes x/width by utils_xml.screen_ratio() on wide screens. -->
+<w>
+	<background x="0" y="0" width="600" height="420" stretch="1">
+		<texture>ui_inGame2_pda_buttons_background</texture>
+	</background>
+
+	<title x="0" y="0" width="420" height="24">
+		<text font="letterica18" r="238" g="196" b="112" align="l" vert_align="c"/>
+	</title>
+
+	<limb_btn x="0" y="0" width="60" height="60" stretch="1">
+		<texture>ui_button_ordinary</texture>
+		<text font="letterica16" align="c" vert_align="c" r="200" g="200" b="200"/>
+	</limb_btn>
+
+	<kind_btn x="0" y="0" width="160" height="32" stretch="1">
+		<texture>ui_button_ordinary</texture>
+		<text font="letterica16" align="c" vert_align="c" r="220" g="220" b="220"/>
+	</kind_btn>
+
+	<close_btn x="0" y="0" width="100" height="28" stretch="1">
+		<texture>ui_button_ordinary</texture>
+		<text font="letterica16" align="c" vert_align="c">ui_st_zm_f02_close</text>
+	</close_btn>
+
+	<detail x="0" y="0" width="330" height="150">
+		<text font="letterica16" r="210" g="210" b="210" align="l" vert_align="t" complex_mode="1"/>
+	</detail>
+
+	<line x="0" y="0" width="330" height="20">
+		<text font="letterica16" r="200" g="200" b="200" align="l" vert_align="c"/>
+	</line>
+</w>
