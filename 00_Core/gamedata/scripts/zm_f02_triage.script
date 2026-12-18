@@ -1,62 +1,514 @@
 --[[
-	Zone Milsim - F02 Limb Triage (stub)
-	Inspect yourself or a companion limb by limb: bandage, splint and stop bleeding per limb.
+	Zone Milsim - F02 Limb Triage
+	Realistic wounds (zm_f02_wounds) + limb-by-limb treatment of yourself or a
+	companion with GAMMA/vanilla medical items, timed and interruptible.
+	UI: zm_f02_ui. Design: docs/superpowers/specs/2026-12-18-f02-triage-design.md
+	Feature doc: docs/features/f02.md
 
-	Owner: G2 triage session. This feature owns ONLY its own files:
-	  scripts/zm_f02_*.script, scripts/modxml_zm_f02*.script,
-	  configs/**/mod_*_zm_f02*.ltx, configs/ui/ui_zm_f02*.xml,
-	  configs/text/eng/ui_st_zm_f02*.xml, textures/ui/zm/f02/**,
-	  sounds/zm/f02/**, anims/zm_f02*, docs/features/f02.md
-	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
-	Contract + core API: docs/ARCHITECTURE.md
+	Owner: G2 triage session. Owns only zm_f02_* files (see docs/ARCHITECTURE.md).
 --]]
 
 local FID = "f02"
+local pairs, ipairs, type, tonumber, pcall, tostring = pairs, ipairs, type, tonumber, pcall, tostring
+local mmin, mmax, sfind = math.min, math.max, string.find
 
--- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+local ACTOR = 0
+local MOVE_CANCEL_M = 0.75
+local NPC_FLOOR = 0.05
+local NPC_MEDKIT_HP, NPC_SURGERY_HP = 0.3, 0.2
+
+local ALL = { head = true, torso = true, leftarm = true, rightarm = true, leftleg = true, rightleg = true }
+local EXTREMITY = { leftarm = true, rightarm = true, leftleg = true, rightleg = true }
+
+KINDS = { "bandage", "tourniquet", "splint", "medkit", "surgery" }
+TREATMENTS = {
+	bandage    = { time = 4,   limbs = ALL,       exact = { "bandage" }, pattern = "bandage" },
+	tourniquet = { time = 2.5, limbs = EXTREMITY, exact = { "jgut" }, pattern = "tourniquet" },
+	splint     = { time = 8,   limbs = EXTREMITY, exact = { "zm_f02_splint" }, pattern = "splint" },
+	medkit     = { time = 6,   limbs = ALL,       exact = { "medkit", "medkit_army", "medkit_scientic" } },
+	surgery    = { time = 20,  limbs = ALL,       pattern = "surg" },
+}
+
+-- BHS fallbacks when its medkits table is missing (values of GAMMA's copy).
+local BHS_BANDAGE = { head = 2, torso = 3, leftarm = 3, rightarm = 3, leftleg = 3, rightleg = 3 }
+local BHS_MEDKIT = { head = 5, torso = 5, leftarm = 2, rightarm = 2, leftleg = 2, rightleg = 2 }
+
+local W = nil -- zm_f02_wounds (resolved lazily)
+local function wounds()
+	W = W or zm_f02_wounds
+	return W
+end
+
+function set_rng(fn) wounds().set_rng(fn) end
+
+local function cfg(key, def)
+	local v = zm_core.cfg(FID, key)
+	if v == nil then return def end
+	return v
+end
+
+local function ui_call(name, ...)
+	local ok, ui = pcall(function() return zm_f02_ui end)
+	if ok and type(ui) == "table" and type(ui[name]) == "function" then
+		local ok2, res = pcall(ui[name], ...)
+		if not ok2 then zm_core.log(FID, "ui.%s error: %s", name, tostring(res)) end
+		return res
+	end
+end
+
+local function copy_pos(p)
+	return p and { x = p.x, y = p.y, z = p.z } or nil
+end
+
+local function obj_of(id)
+	if id == ACTOR then return db.actor end
+	return level and level.object_by_id and level.object_by_id(id) or nil
+end
+
+local function is_alive(obj)
+	if not obj then return false end
+	local ok, a = pcall(function() return obj:alive() end)
+	return ok and a == true
+end
+
+local function dist_to(obj)
+	local a = db.actor
+	if not (a and obj) then return nil end
+	local ok, d = pcall(function() return zm_core.dist(a:position(), obj:position()) end)
+	return ok and d or nil
+end
+
+-- ----------------------------------------------------------------- BHS adapter
+-- Returns the BHS module when its limb tables are reachable (any BHS copy).
+function bhs()
+	local ok, b = pcall(function() return zzz_player_injuries end)
+	if ok and type(b) == "table" and type(b.health) == "table" and type(b.maxhp) == "table"
+		and type(b.timedhp) == "table" then
+		return b
+	end
+	return nil
+end
+
+-- BHS persists limb HP in actor pstor vars; mirror its keys so saves keep the heal.
+local function bhs_persist(b, limb)
+	if type(utils_obj) ~= "table" or not db.actor then return end
+	pcall(utils_obj.save_var, db.actor, "health." .. limb, b.health[limb])
+	pcall(utils_obj.save_var, db.actor, "timedhp." .. limb, b.timedhp[limb])
+end
+
+-- Adds up to `amount` HP to one BHS limb; temporary (blue) unless `permanent`.
+function bhs_heal(limb, amount, permanent)
+	local b = bhs()
+	amount = tonumber(amount) or 0
+	if not b or amount <= 0 then return 0 end
+	local h, m = tonumber(b.health[limb]) or 0, tonumber(b.maxhp[limb]) or 0
+	local add = mmin(amount, m - h)
+	if add <= 0 then return 0 end
+	b.health[limb] = h + add
+	if not permanent then b.timedhp[limb] = (tonumber(b.timedhp[limb]) or 0) + add end
+	bhs_persist(b, limb)
+	return add
+end
+
+local function bhs_amount(section, limb, fallback)
+	local b = bhs()
+	local t = b and type(b.medkits) == "table" and b.medkits[section]
+	local v = type(t) == "table" and tonumber(t[limb])
+	return v or fallback[limb] or 0
+end
+
+-- ----------------------------------------------------------------- items
+local function section_matches(kind, sec)
+	local t = TREATMENTS[kind]
+	if not t or type(sec) ~= "string" then return false end
+	if t.exact then
+		for _, s in ipairs(t.exact) do if s == sec then return true end end
+	end
+	if t.pattern and sfind(sec, t.pattern, 1, true) and not sfind(sec, "script", 1, true)
+		and not sfind(sec, "_ai", 1, true) then
+		return true
+	end
+	return false
+end
+
+local function inventory()
+	local list = {}
+	local a = db.actor
+	if not a then return list end
+	pcall(function()
+		a:iterate_inventory(function(_, obj) list[#list + 1] = obj end, a)
+	end)
+	return list
+end
+
+-- First item for `kind`: exact sections in listed order, then pattern matches.
+function find_item(kind)
+	local t = TREATMENTS[kind]
+	if not t then return nil end
+	local inv = inventory()
+	if t.exact then
+		for _, want in ipairs(t.exact) do
+			for _, obj in ipairs(inv) do
+				if obj:section() == want then return obj, want end
+			end
+		end
+	end
+	for _, obj in ipairs(inv) do
+		local sec = obj:section()
+		if section_matches(kind, sec) then return obj, sec end
+	end
+	return nil
+end
+
+function count_items(kind)
+	local n = 0
+	for _, obj in ipairs(inventory()) do
+		if section_matches(kind, obj:section()) then n = n + 1 end
+	end
+	return n
+end
+
+function can_treat(kind, limb)
+	local t = TREATMENTS[kind]
+	return t ~= nil and t.limbs[limb] == true
+end
+
+-- ----------------------------------------------------------------- treatment effects
+local function rec_of(id, limb)
+	local recs = zm_core.get_limbs(id)
+	if not (recs and recs[limb]) then zm_core.set_limb(id, limb, "bleed", 0) end
+	return zm_core.get_limbs(id)[limb]
+end
+
+local function npc_heal(id, amount)
+	if id == ACTOR then return end
+	local obj = obj_of(id)
+	if obj and is_alive(obj) then pcall(function() obj:change_health(amount) end) end
+end
+
+-- Applies `kind` to one limb (no timing, no item use) and emits limb_treated.
+function apply_treatment(id, limb, kind, section)
+	if not can_treat(kind, limb) then return false end
+	local rec = rec_of(id, limb)
+	local bleed = tonumber(rec.bleed) or 0
+
+	if kind == "bandage" then
+		if rec.internal then
+			-- packing the entry wound does nothing for internal bleeding
+		elseif rec.arterial then
+			rec.bleed = bleed * 0.6
+		else
+			rec.bleed = 0
+		end
+		rec.bandaged = true
+		if id == ACTOR then bhs_heal(limb, bhs_amount("bandage", limb, BHS_BANDAGE), false) end
+	elseif kind == "tourniquet" then
+		rec.bleed, rec.arterial, rec.tourniquet = 0, false, true
+	elseif kind == "splint" then
+		rec.fracture, rec.splinted = false, true
+		local b = id == ACTOR and bhs()
+		if b and (tonumber(b.health[limb]) or 0) <= 0 then bhs_heal(limb, 1, true) end
+	elseif kind == "medkit" then
+		if rec.internal then rec.bleed = bleed * 0.4
+		elseif not rec.arterial then rec.bleed = 0 end
+		rec.dmg = 0
+		if id == ACTOR then
+			bhs_heal(limb, 2 * bhs_amount(section or "medkit", limb, BHS_MEDKIT), false)
+		else
+			npc_heal(id, NPC_MEDKIT_HP)
+		end
+	elseif kind == "surgery" then
+		rec.bleed, rec.internal, rec.arterial, rec.tourniquet = 0, false, false, false
+		rec.fracture, rec.dmg = false, 0
+		npc_heal(id, NPC_SURGERY_HP)
+	end
+	if (tonumber(rec.bleed) or 0) < 0.05 then rec.bleed = 0 end
+	zm_core.emit("limb_treated", id, limb, kind, { item = section, by = ACTOR })
+	return true
+end
+
+-- ----------------------------------------------------------------- timed action
+local cur = nil          -- running treatment { id, limb, kind, t0, t_end, pos0 }
+local hit_flag = false
+local last_status = nil  -- "working" | "done_<kind>" | "cancel_<reason>"
+
+function action() return cur end
+function status() return last_status end
+
+function cancel(reason)
+	if not cur then return end
+	cur = nil
+	last_status = "cancel_" .. tostring(reason or "unknown")
+	zm_core.dbg(FID, "treatment cancelled: %s", tostring(reason))
+	ui_call("refresh")
+end
+
+local function target_ok(id)
+	if id == ACTOR then return is_alive(db.actor) end
+	local obj = obj_of(id)
+	if not is_alive(obj) then return false end
+	local d = dist_to(obj)
+	return d ~= nil and d <= (tonumber(cfg("range_m", 3)) or 3) + 0.5
+end
+
+-- Starts a timed treatment. Returns true, or false + reason.
+function start(id, limb, kind)
+	if not TREATMENTS[kind] then return false, "bad_kind" end
+	if not can_treat(kind, limb) then return false, "bad_limb" end
+	if not target_ok(id) then return false, "no_target" end
+	if not find_item(kind) then return false, "no_item" end
+	if cur then cancel("replaced") end
+	local now = zm_core.now()
+	local mult = tonumber(cfg("time_mult", 1)) or 1
+	cur = { id = id, limb = limb, kind = kind, t0 = now,
+		t_end = now + TREATMENTS[kind].time * mult * 1000,
+		pos0 = copy_pos(db.actor:position()) }
+	hit_flag = false
+	last_status = "working"
+	return true
+end
+
+-- 0..1 progress of the running treatment.
+function progress(now)
+	if not cur then return 0 end
+	now = now or zm_core.now()
+	local span = cur.t_end - cur.t0
+	if span <= 0 then return 1 end
+	return mmin(1, mmax(0, (now - cur.t0) / span))
+end
+
+local function update_action(now)
+	if not cur then return end
+	if hit_flag then hit_flag = false ; return cancel("hit") end
+	local a = db.actor
+	local moved = a and zm_core.dist(cur.pos0, a:position()) or 0
+	if moved and moved > MOVE_CANCEL_M then return cancel("moved") end
+	if not target_ok(cur.id) then return cancel("target") end
+	if now < cur.t_end then return end
+	local job = cur
+	local obj, sec = find_item(job.kind)
+	if not obj then return cancel("no_item") end
+	cur = nil
+	pcall(utils_item.discharge, obj)
+	apply_treatment(job.id, job.limb, job.kind, sec)
+	last_status = "done_" .. job.kind
+	ui_call("refresh")
+end
+
+-- ----------------------------------------------------------------- wounds: player
+-- GAMMA ADB applies player damage inside actor_on_before_hit (shit.power = 0), so
+-- hits are cached here and the health actually lost is measured next update.
+local pending = {}
+
+local KIND_OF_HIT = nil
+local function hit_kind(t)
+	if not KIND_OF_HIT and type(hit) == "table" then
+		KIND_OF_HIT = { [hit.fire_wound] = "bullet", [hit.wound] = "cut",
+			[hit.explosion] = "blast", [hit.strike] = "blunt" }
+	end
+	return KIND_OF_HIT and KIND_OF_HIT[t] or nil
+end
+
+local function kill(obj)
+	pcall(function() obj:kill(obj) end)
+end
+
+local function on_before_hit(shit, bone_id, flags)
+	if not zm_core.enabled(FID) then return end
+	local a = db.actor
+	if not (a and shit) then return end
+	if flags and flags.ret_value == false then return end
+	local kind = hit_kind(shit.type)
+	if cur then hit_flag = true end
+	if not kind then return end
+	local w = wounds()
+	local zone = w.zone_from_bone(a, bone_id)
+	local pen = false
+	if kind == "bullet" then
+		pen = w.actor_penetrated(w.ammo_of_hit(shit), bone_id, zone)
+	end
+	pending[#pending + 1] = { bone = bone_id, kind = kind, pen = pen,
+		power = tonumber(shit.power) or 0, h0 = tonumber(a.health) or 1 }
+end
+
+local function resolve_pending()
+	if #pending == 0 then return end
+	local list = pending
+	pending = {}
+	local a = db.actor
+	if not is_alive(a) then return end
+	local hp = tonumber(a.health) or 0
+	local w = wounds()
+	local lethal = false
+	for _, p in ipairs(list) do
+		local dmg = mmax(0, p.h0 - hp) / #list
+		if dmg <= 0 then dmg = mmin(1, p.power) * 0.3 end
+		local zone, limb = w.zone_from_bone(a, p.bone)
+		local wd = w.classify(zone, limb, { penetrated = p.pen, dmg = dmg, kind = p.kind })
+		w.apply(ACTOR, wd)
+		zm_core.emit("f02_wound", ACTOR, wd)
+		lethal = lethal or wd.lethal
+	end
+	if lethal and cfg("lethal_wounds", true) then
+		zm_core.log(FID, "lethal wound (player)")
+		kill(a)
+	end
+end
+
+-- ----------------------------------------------------------------- wounds: companions
+-- Core records companion hits (post-armor damage) and emits limb_damaged.
+local function on_limb_damaged(id, limb, amount, bone_id)
+	if id == ACTOR then return end
+	local obj = obj_of(id)
+	local w = wounds()
+	local zone, zlimb = w.zone_from_bone(obj, bone_id)
+	local pen = (tonumber(amount) or 0) >= (tonumber(cfg("npc_pen_dmg", 0.1)) or 0.1)
+	local wd = w.classify(zone, zlimb or limb, { penetrated = pen, dmg = amount, kind = "bullet" })
+	w.apply(id, wd)
+	zm_core.emit("f02_wound", id, wd)
+	if wd.lethal and cfg("lethal_wounds", true) and obj and is_alive(obj) then
+		zm_core.log(FID, "lethal wound (companion %s)", tostring(id))
+		kill(obj)
+	end
+end
+
+-- ----------------------------------------------------------------- bleeding
+local function bleed_player(mult)
+	local a = db.actor
+	local recs = zm_core.get_limbs(ACTOR)
+	if not (recs and is_alive(a)) then return end
+	local w = wounds()
+	for _, rec in pairs(recs) do w.clot(rec, 1) end
+	local total = w.total_bleed(recs)
+	if total > 0 then pcall(function() a:change_health(-total * w.UNIT * mult) end) end
+end
+
+local function bleed_npc(id, mult)
+	local recs = zm_core.get_limbs(id)
+	local obj = obj_of(id)
+	if not (recs and is_alive(obj)) then return end
+	local w = wounds()
+	for _, rec in pairs(recs) do w.clot(rec, 1) end
+	local total = w.total_bleed(recs)
+	if total <= 0 or not cfg("npc_bleed", true) then return end
+	local h = tonumber(obj.health) or 1
+	local target = mmax(NPC_FLOOR, h - total * w.UNIT * mult)
+	if target < h then pcall(function() obj:change_health(target - h) end) end
+	if target <= NPC_FLOOR + 1e-6 and not zm_core.is_npc_downed(id) then
+		zm_core.mark_npc_downed(id, true, { cause = "bleeding", by = FID })
+	end
+end
+
+local function bleed_tick()
+	local mult = tonumber(cfg("bleed_mult", 1)) or 1
+	bleed_player(mult)
+	for _, id in ipairs(zm_core.get_companions()) do bleed_npc(id, mult) end
+end
+
+local function fast_tick(now)
+	resolve_pending()
+	update_action(now)
+end
+
+-- ----------------------------------------------------------------- view / target
+-- Plain view of one limb for the UI. state = ok | serious | critical
+function limb_view(id, limb)
+	local recs = zm_core.get_limbs(id)
+	local rec = recs and recs[limb] or {}
+	local v = {
+		bleed = tonumber(rec.bleed) or 0, arterial = rec.arterial == true,
+		internal = rec.internal == true, fracture = rec.fracture == true,
+		splinted = rec.splinted == true, tourniquet = rec.tourniquet == true,
+		bandaged = rec.bandaged == true,
+	}
+	local b = id == ACTOR and bhs()
+	if b then
+		v.hp, v.maxhp = tonumber(b.health[limb]) or 0, tonumber(b.maxhp[limb]) or 1
+	else
+		v.maxhp = 100
+		v.hp = math.floor(mmax(0, 1 - (tonumber(rec.dmg) or 0)) * 100 + 0.5)
+	end
+	local pct = v.maxhp > 0 and v.hp / v.maxhp or 0
+	v.pct = pct
+	if (v.arterial and v.bleed > 0) or (v.internal and v.bleed > 0) or v.bleed >= 8 or pct <= 0 then
+		v.state = "critical"
+	elseif v.bleed > 0 or (v.fracture and not v.splinted) or pct < 0.5 then
+		v.state = "serious"
+	else
+		v.state = "ok"
+	end
+	return v
+end
+
+-- Companion under the crosshair within range, else the player.
+function pick_target()
+	local ok, obj = pcall(function() return level.get_target_obj and level.get_target_obj() end)
+	if not (ok and obj) then return ACTOR end
+	local ok2, oid = pcall(function() return obj:id() end)
+	if not ok2 or oid == ACTOR then return ACTOR end
+	if not (zm_core.is_companion(obj) and is_alive(obj)) then return ACTOR end
+	local d = dist_to(obj)
+	if not d or d > (tonumber(cfg("range_m", 3)) or 3) then return ACTOR end
+	return oid
+end
+
+local function on_key_press(dik)
+	if not zm_core.enabled(FID) then return end
+	if dik ~= tonumber(cfg("key", -1)) then return end
+	if ui_call("is_open") then return end
+	ui_call("open", pick_target())
+end
+
+-- ----------------------------------------------------------------- feature contract
+local DEFAULT_KEY = (type(DIK_keys) == "table" and DIK_keys.DIK_H) or 35
+
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f02",
+	defaults = { key = DEFAULT_KEY },
 
-	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
-	-- Read values with zm_core.cfg(FID, "key").
-	defaults = {},
-
-	-- MCM rows for this feature's subpage (zm/f02/<id>). zm_mcm sets
-	-- hint = "zm_f02_<id>", so captions are ui_mcm_zm_f02_<id> (+ "_desc").
 	mcm_options = function()
 		return {
-			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f02_stub_desc" },
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f02_desc" },
+			{ id = "key", type = "key_bind", val = 2, def = DEFAULT_KEY },
+			{ id = "range_m", type = "track", val = 2, min = 1.5, max = 5, step = 0.5, def = 3 },
+			{ id = "time_mult", type = "track", val = 2, min = 0.25, max = 3, step = 0.25, def = 1 },
+			{ id = "line_wounds", type = "line" },
+			{ id = "bleed_mult", type = "track", val = 2, min = 0, max = 3, step = 0.1, def = 1 },
+			{ id = "npc_bleed", type = "check", val = 1, def = true },
+			{ id = "npc_pen_dmg", type = "track", val = 2, min = 0.02, max = 0.5, step = 0.02, def = 0.1 },
+			{ id = "line_lethal", type = "line" },
+			{ id = "lethal_wounds", type = "check", val = 1, def = true },
+			{ id = "lethal_head", type = "track", val = 2, min = 0, max = 1, step = 0.05, def = 0.9 },
+			{ id = "lethal_neck", type = "track", val = 2, min = 0, max = 1, step = 0.05, def = 0.25 },
+			{ id = "lethal_chest", type = "track", val = 2, min = 0, max = 1, step = 0.05, def = 0.1 },
 		}
 	end,
 
-	-- Player toggled the feature on, or first update of a level with it on.
-	-- Apply effects here. Called again after every level change / load.
 	on_enable = function()
+		pending, hit_flag = {}, false
 		zm_core.dbg(FID, "enabled")
 	end,
 
-	-- Player toggled the feature off: undo every effect immediately.
 	on_disable = function()
+		cur, pending, hit_flag = nil, {}, false
+		ui_call("close")
 		zm_core.dbg(FID, "disabled")
 	end,
 
-	-- Persist plain data only (numbers, strings, booleans, tables of those).
 	save = function(t)
-		t.stub_v = 1
+		t.v = 1
 	end,
 
-	-- t is {} on new games, old saves or saves made without this feature.
 	load = function(t)
+		cur, pending, hit_flag, last_status = nil, {}, false, nil
 	end,
 }
 
 function on_game_start()
-	-- Register raw engine callbacks HERE (never later: axr_main drops unused
-	-- intercepts at on_game_load). Gate every handler:
-	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
-	--   RegisterScriptCallback("some_callback", handler)
-	-- Core events / ticks are registered once here too and gated automatically:
-	--   zm_core.on("actor_downed", fn, FID)
-	--   zm_core.tick(FID, 250, fn)
+	RegisterScriptCallback("actor_on_before_hit", on_before_hit)
+	RegisterScriptCallback("on_key_press", on_key_press)
+	zm_core.on("limb_damaged", on_limb_damaged, FID)
+	zm_core.tick(FID, 0, fast_tick)
+	zm_core.tick(FID, 1000, bleed_tick)
 end
