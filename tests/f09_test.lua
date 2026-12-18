@@ -35,6 +35,7 @@ local function boot(mcm)
 	f.on_game_start()
 	core.refresh_settings()
 	-- vanilla axr_companions.remove_from_actor_squad (harness proxy has no such field)
+	S.default_remove = f._remove_companion
 	f._remove_companion = function(npc) H.companion_remove(npc) end
 	local a = H.make_npc(0, { pos = v(0, 0, 0) })
 	a._items = {}
@@ -226,4 +227,39 @@ run("f09 dead companion loses its light", function()
 	c._alive = false
 	f.update_strobes(1100)
 	eq(f.light_count(), 0)
+end)
+
+run("f09 strobe flashes once per period with irregular ticks", function()
+	local core, f = boot()
+	make_npc(11, { items = { zm_f09_ir_strobe = true } })
+	H.add_companion_squad(1, { 11 })
+	S.nv = true
+	local flashes, was = 0, false
+	local t = 1000
+	while t < 11000 do
+		H.clock = t
+		f.update_strobes(t)
+		local l = S.lights[1]
+		if l.enabled and not was then flashes = flashes + 1 end
+		was = l.enabled
+		t = t + 108 + (t % 7) -- 108..114 ms steps
+	end
+	ok(flashes >= 9 and flashes <= 10, "flashes over 10 s: " .. flashes)
+end)
+
+run("f09 strike-out removes the companion's whole squad via vanilla helper", function()
+	local _, f = boot()
+	f._remove_companion = S.default_remove
+	local called, rm = {}, function() end
+	local old = rawget(_G, "axr_companions")
+	rawset(_G, "utils_obj", { execute_script_on_squad = function(npc, fn) table.insert(called, { npc:id(), fn }) end })
+	rawset(_G, "axr_companions", setmetatable({ remove_from_actor_squad = rm }, getmetatable(old)))
+	local c = make_npc(11)
+	H.add_companion_squad(1, { 11 })
+	local okk, err = pcall(function()
+		for i = 1, 3 do H.clock = i * 10000 ; shoot(c) end
+	end)
+	rawset(_G, "utils_obj", nil) ; rawset(_G, "axr_companions", old)
+	ok(okk, tostring(err))
+	eq(#called, 1, "squad helper called") ; eq(called[1][1], 11) ; eq(called[1][2], rm)
 end)

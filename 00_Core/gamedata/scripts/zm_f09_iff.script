@@ -64,8 +64,12 @@ local last_hit = {}   -- [id] = ms of last counted incident (transient)
 function strikes(id) return strikes_t[id] or 0 end
 
 -- overridable for tests; vanilla companion dismissal
+-- Like the vanilla "leave" dialog: the whole squad leaves together.
 _remove_companion = function(npc)
-	if type(axr_companions) == "table" and type(axr_companions.remove_from_actor_squad) == "function" then
+	if type(axr_companions) ~= "table" or type(axr_companions.remove_from_actor_squad) ~= "function" then return end
+	if type(utils_obj) == "table" and type(utils_obj.execute_script_on_squad) == "function" then
+		utils_obj.execute_script_on_squad(npc, axr_companions.remove_from_actor_squad)
+	else
 		axr_companions.remove_from_actor_squad(npc)
 	end
 end
@@ -165,15 +169,18 @@ local function prune_missing()
 end
 
 -- ------------------------------------------------------------- strobe lights
-local lights = {} -- [companion id] = script_light
+-- lights[companion id] = { l = script_light, next_ms, off_ms }. Flashes are edge
+-- driven (on when next_ms is reached, off on the first tick after off_ms) so an
+-- irregular tick never skips a flash.
+local lights = {}
 local light_n = 0
 
 function light_count() return light_n end
 
 local function kill_light(id)
-	local l = lights[id]
-	if not l then return end
-	pcall(function() l.enabled = false ; l:update() end)
+	local rec = lights[id]
+	if not rec then return end
+	pcall(function() rec.l.enabled = false ; rec.l:update() end)
 	lights[id] = nil
 	light_n = light_n - 1
 end
@@ -210,6 +217,18 @@ local function head(npc)
 	return { x = p.x, y = y, z = p.z }
 end
 
+local function drive(rec, now, period)
+	local on = rec.l.enabled
+	if now >= rec.next_ms then
+		on = true
+		rec.off_ms = now + FLASH_MS
+		rec.next_ms = now + period
+	elseif on and now >= rec.off_ms then
+		on = false
+	end
+	return on
+end
+
 function update_strobes(now)
 	now = now or zm_core.now()
 	if not cfg("strobes") or not nv_active() then
@@ -217,24 +236,28 @@ function update_strobes(now)
 		return
 	end
 	local period = math.max(200, cfg("blink_ms") or 1000)
-	local on = (now % period) < FLASH_MS
 	local want = {}
 	for _, id in ipairs(zm_core.get_companions()) do
 		local npc = level.object_by_id(id)
 		if npc and safe(npc, "alive") and safe(npc, "object", STROBE) then
 			local pos = head(npc)
 			if pos then
-				local l = lights[id]
-				if not l and light_n < MAX_LIGHTS then
-					l = new_light()
-					if l then lights[id] = l ; light_n = light_n + 1 end
+				local rec = lights[id]
+				if not rec and light_n < MAX_LIGHTS then
+					local l = new_light()
+					if l then
+						rec = { l = l, next_ms = now, off_ms = 0 }
+						lights[id] = rec
+						light_n = light_n + 1
+					end
 				end
-				if l then
+				if rec then
 					want[id] = true
+					local on = drive(rec, now, period)
 					pcall(function()
-						l:set_position(pos)
-						l.enabled = on
-						l:update()
+						rec.l:set_position(pos)
+						rec.l.enabled = on
+						rec.l:update()
 					end)
 				end
 			end
