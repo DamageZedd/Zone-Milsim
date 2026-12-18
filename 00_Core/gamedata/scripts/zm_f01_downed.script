@@ -90,11 +90,6 @@ local function release_crawl_input()
 	end)
 end
 
-local function holster()
-	local a = db.actor
-	if a and try(function() return a:active_item() end) then try(function() a:hide_weapon() end) end
-end
-
 local function apply_effects()
 	local a = db.actor
 	if not a then return end
@@ -110,7 +105,6 @@ local function apply_effects()
 		try(function() level.add_pp_effector(PPE_FILE, PPE_ID, true) end)
 		applied = true
 	end
-	holster()
 	force_crawl_input()
 end
 
@@ -158,8 +152,27 @@ end
 
 function remaining_ms() return remaining end
 
+-- Azazel / Ironman / Soulslike run irreversible death handlers (body swap,
+-- death count, respawn) whatever we set in ret_value: let death through there.
+local mode_logged = false
+local function death_game_mode()
+	local st = try(function() return alife_storage_manager.get_state() end)
+	local mode = nil
+	if type(st) == "table" then
+		if st.enable_azazel_mode then mode = "azazel"
+		elseif type(st.ironman) == "table" and st.ironman.uuid then mode = "ironman" end
+	end
+	if not mode and try(function() return soulslike.IsSoulslikeMode() end) then mode = "soulslike" end
+	if mode and not mode_logged then
+		mode_logged = true
+		zm_core.log(FID, "%s mode active: player downing disabled", mode)
+	end
+	return mode ~= nil
+end
+
 local function actor_on_before_death(who_id, flags)
 	if not zm_core.enabled(FID) or allow_death or type(flags) ~= "table" or not db.actor then return end
+	if not zm_core.is_actor_downed() and death_game_mode() then return end
 	flags.ret_value = false
 	if zm_core.is_actor_downed() then
 		drain(DOWNED_HP - (get_health(db.actor) or 0))
@@ -188,7 +201,6 @@ local function player_tick(t)
 		bleed_out()
 		return
 	end
-	holster()
 	force_crawl_input()
 end
 
@@ -222,9 +234,11 @@ local function actor_on_item_use(obj, sec)
 	end
 end
 
--- Blocked while downed: jump, sprint, lean, everything weapon.
-local BLOCK_NAMES = { "kJUMP", "kSPRINT_TOGGLE", "kWPN_1", "kWPN_2", "kWPN_3", "kWPN_4", "kWPN_5",
-	"kWPN_6", "kWPN_NEXT", "kWPN_PREV", "kWPN_FIRE", "kWPN_ZOOM", "kWPN_RELOAD", "kL_LOOKOUT", "kR_LOOKOUT" }
+-- Blocked while downed: jump, lean, everything weapon.
+-- (Anomaly has no sprint bind; the forced crouch prevents sprinting.)
+local BLOCK_NAMES = { "kJUMP", "kWPN_1", "kWPN_2", "kWPN_3", "kWPN_4", "kWPN_5", "kWPN_6",
+	"kWPN_NEXT", "kWPN_FIRE", "kWPN_ZOOM", "kWPN_RELOAD", "kWPN_FUNC", "kWPN_FIREMODE_PREV",
+	"kWPN_FIREMODE_NEXT", "kL_LOOKOUT", "kR_LOOKOUT" }
 
 local function blocked_bind(bind)
 	if type(key_bindings) ~= "table" or bind == nil then return false end
@@ -291,6 +305,9 @@ local function npc_tick(t)
 				ms = ms - dt
 				comp[id] = ms
 				if h < NPC_DOWNED_HP then set_health(npc, NPC_DOWNED_HP) end
+				-- keep vanilla xr_wounded autoheal (90 s, free full health) from firing;
+				-- help from a friendly NPC (unlock_medkit) still revives
+				pcall(save_var, npc, "begin_wounded", t)
 				if ms <= 0 then
 					comp[id] = nil
 					try(function() npc:kill(npc) end)

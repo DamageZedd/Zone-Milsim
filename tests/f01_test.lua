@@ -51,7 +51,7 @@ local function env()
 	lvl.press_action = function() end
 	lvl.release_action = function() end
 	set_global("level", lvl)
-	set_global("key_bindings", { kCROUCH = 5, kACCEL = 6, kJUMP = 4, kWPN_1 = 22, kWPN_NEXT = 29, kSPRINT_TOGGLE = 33 })
+	set_global("key_bindings", { kCROUCH = 5, kACCEL = 6, kJUMP = 4, kWPN_1 = 22, kWPN_NEXT = 29 })
 	set_global("bind_to_dik", function(b) return b end)
 	set_global("dik_to_bind", function(d) return d end)
 	set_global("IsMoveState", function() return false end)
@@ -185,7 +185,7 @@ T("self-revive with medkit only when MCM allows", function()
 	ok(not core.is_actor_downed(), "self revived")
 end)
 
-T("blocks jump, sprint and weapon keys while downed", function()
+T("blocks jump and weapon keys while downed", function()
 	boot()
 	local function press(bind)
 		local flags = { ret_value = true }
@@ -196,7 +196,6 @@ T("blocks jump, sprint and weapon keys while downed", function()
 	death()
 	eq(press(4), false, "jump blocked")
 	eq(press(22), false, "weapon slot blocked")
-	eq(press(33), false, "sprint blocked")
 end)
 
 T("save/load keeps remaining bleed-out time", function()
@@ -309,4 +308,63 @@ T("companion timers survive save/load", function()
 	local m = {} ; H.fire("save_state", m)
 	local ms = m.zone_milsim.f01.comp[21]
 	ok(ms and ms < 51000 and ms > 49000, "saved " .. tostring(ms))
+end)
+
+T("azazel/ironman/soulslike modes let the player die", function()
+	set_global("alife_storage_manager", { get_state = function() return { enable_azazel_mode = true } end })
+	local core = boot()
+	eq(death(), true, "death allowed in azazel")
+	ok(not core.is_actor_downed())
+	ok(H.log_has("azazel mode active"))
+end)
+
+T("downed companion is kept from vanilla 90 s autoheal", function()
+	local vars = {}
+	set_global("save_var", function(o, k, v) vars[o:id() .. k] = v end)
+	local core = boot()
+	H.add_companion_squad(100, { 21 })
+	local c = make_comp(21) ; c.health = 0.1
+	npc_hit(c, 1)
+	run_ticks(1000, 500)
+	eq(vars["21begin_wounded"], H.clock, "begin_wounded refreshed")
+end)
+
+-- ------------------------------------------------------------ integration F01 + F03 + F10
+T("integration: down -> medic revives -> injured, not instantly cured", function()
+	set_global("game_object", { friend = 0, neutral = 1, enemy = 2 })
+	local released = {}
+	set_global("alife_release_id", function(id) released[#released + 1] = id end)
+	local speeds = {}
+	set_global("speed", { add_speed = function(k, v) speeds[k] = v end, remove_speed = function(k) speeds[k] = nil end })
+	local vanilla = { evaluator_wounded_exist = { find_valid_target = function() return "orig" end },
+		help_wounded = function() end }
+	set_global("xr_help_wounded", vanilla)
+	env()
+	H.set_mcm({ ["zm/f03/revive_s"] = 3 })
+	local core = H.load_script("zm_core") ; core.on_game_start()
+	for _, m in ipairs({ "zm_f01_downed", "zm_f03_medics", "zm_f10_injuries" }) do H.load_script(m).on_game_start() end
+	db.actor = make_actor()
+	function db.actor:level_vertex_id() return 7 end
+	function db.actor:active_slot() return 2 end
+	H.fire("actor_on_first_update")
+	H.add_companion_squad(100, { 21 })
+	local medic = make_comp(21)
+	medic._pos = { x = 1, y = 0, z = 0 }
+	function medic:position() return self._pos end
+	function medic:relation() return 0 end
+	function medic:best_enemy() return nil end
+	function medic:object(sec) if sec == "medkit" then return { id = function() return 777 end } end end
+	medic.object = medic.object
+
+	eq(death(), false)
+	ok(core.is_actor_downed(), "downed")
+	eq(vanilla.evaluator_wounded_exist.find_valid_target({ object = medic, a = {} }), true, "medic claims")
+	run_ticks(3500, 250)
+	ok(not core.is_actor_downed(), "revived by medic")
+	ok(not db.actor._weapon_hidden, "weapon back")
+	ok(zm_f10_injuries.is_injured(0), "injured after revive")
+	run_ticks(10000, 250)
+	ok(zm_f10_injuries.is_injured(0), "reviving medic does not cure within the grace period")
+	ok(speeds.zm_f10_run, "limp applied")
+	ok(not H.log_has("error"), "no errors: " .. table.concat(H.log_lines, " | "))
 end)

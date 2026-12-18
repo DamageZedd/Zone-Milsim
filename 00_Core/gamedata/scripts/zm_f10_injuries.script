@@ -34,6 +34,8 @@ local last_t = nil
 local speed_on = false
 local aim_on = false
 local npc_applied = {}     -- id -> true (aim params set)
+local injured_at = {}      -- id -> time_global of the last injure (session only)
+local CURE_GRACE_MS = 2000 -- the medkit that self-revived (F01) must not also cure
 
 local function cfg(k) return zm_core.cfg(FID, k) end
 local function num(k, d) return tonumber(cfg(k)) or d end
@@ -138,6 +140,7 @@ end
 local function injure(id)
 	local first = injured[id] == nil
 	injured[id] = num("duration_min", 20) * 60000
+	injured_at[id] = zm_core.now()
 	if first then
 		zm_core.log(FID, "%s injured", tostring(id))
 		if id == ACTOR then msg("ui_st_zm_f10_injured", 5) end
@@ -195,6 +198,7 @@ end
 local function actor_on_item_use(obj, sec)
 	if not zm_core.enabled(FID) or injured[ACTOR] == nil then return end
 	sec = sec or (obj and try(function() return obj:section() end))
+	if injured_at[ACTOR] and zm_core.now() - injured_at[ACTOR] < CURE_GRACE_MS then return end
 	if is_cure_item(sec) then heal(ACTOR, sec) end
 end
 
@@ -238,6 +242,7 @@ zm_feature = {
 
 	load = function(t)
 		injured, npc_applied, last_t, speed_on, aim_on = {}, {}, nil, false, false
+		injured_at = {}
 		if type(t.injured) == "table" then
 			for id, ms in pairs(t.injured) do
 				id, ms = tonumber(id), tonumber(ms)

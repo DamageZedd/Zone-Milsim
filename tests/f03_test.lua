@@ -187,12 +187,15 @@ T("companion medic treats an injured patient out of combat", function()
 	local treated
 	core.on("f03_medic_treated", function(pid, mid) treated = pid .. ":" .. mid end, "core")
 	core.emit("f10_injured", 0)
+	run(29000)
+	eq(treated, nil, "30 s grace after the injury")
 	medic._enemy = { id = function() return 99 end }
 	run(4000)
 	eq(treated, nil, "not while fighting")
 	medic._enemy = nil
 	run(3500)
 	eq(treated, "0:21")
+	eq(released[1], 2100, "treatment used a medkit")
 	treated = nil
 	core.emit("f10_healed", 0)
 	run(4000)
@@ -208,4 +211,15 @@ T("disable releases claim and leaves vanilla alone", function()
 	H.fire("on_option_change")
 	eq(f03.medic_id(), nil)
 	eq(v.evaluator_wounded_exist.find_valid_target(evaluator(npc(21, 5))), "orig")
+end)
+
+T("medic without medkit does not treat when required", function()
+	local core, f03 = boot({ ["zm/f03/treat_s"] = 2 })
+	H.add_companion_squad(100, { 21 })
+	npc(21, 1, { items = {} })
+	local treated
+	core.on("f03_medic_treated", function(pid) treated = pid end, "core")
+	core.emit("f10_injured", 0)
+	run(40000)
+	eq(treated, nil)
 end)

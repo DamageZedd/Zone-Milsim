@@ -28,6 +28,7 @@ local NEAR_M = 2.5          -- revive distance
 local TREAT_NEAR_M = 3
 local CLAIM_TIMEOUT_MS = 60000
 local BLACKLIST_MS = 30000
+local TREAT_GRACE_MS = 30000 -- no treatment right after the injury (e.g. by the reviving medic)
 local MEDKITS = { "medkit", "medkit_army", "medkit_scientic", "medkit_elite",
 	"medkit_exo", "medkit_army_exo", "medkit_scientic_exo", "medkit_elite_exo", "medkit_script" }
 
@@ -40,6 +41,7 @@ local near_ms = 0          -- time the medic has spent next to the player
 local blacklist = {}       -- id -> until time_global
 local last_t = nil
 local patients = {}        -- id -> treat progress ms (F10 injured)
+local patient_since = {}   -- id -> time_global when first seen injured (session)
 
 local function cfg(k) return zm_core.cfg(FID, k) end
 local function num(k, d) return tonumber(cfg(k)) or d end
@@ -215,11 +217,19 @@ local function treat_tick(dt)
 	for pid, prog in pairs(patients) do
 		local patient = obj_by_id(pid)
 		local downed = (pid == ACTOR and zm_core.is_actor_downed()) or (pid ~= ACTOR and zm_core.is_npc_downed(pid))
-		local found = patient and not downed and find_treater(pid, patient) or nil
+		local since = patient_since[pid]
+		if not since then since = zm_core.now() ; patient_since[pid] = since end
+		local ready = zm_core.now() - since >= TREAT_GRACE_MS
+		local found = ready and patient and not downed and find_treater(pid, patient) or nil
 		if found then
 			prog = prog + dt
 			if prog >= num("treat_s", 8) * 1000 then
+				if cfg("need_medkit") == true and not take_medkit(obj_by_id(found)) then
+					patients[pid] = 0
+					return
+				end
 				patients[pid] = nil
+				patient_since[pid] = nil
 				zm_core.log(FID, "%s treated %s", tostring(found), tostring(pid))
 				if pid == ACTOR then msg("ui_st_zm_f03_treated", 4) end
 				zm_core.emit("f03_medic_treated", pid, found)
@@ -264,7 +274,7 @@ zm_feature = {
 
 	on_disable = function()
 		release("disabled")
-		patients = {}
+		patients, patient_since = {}, {}
 	end,
 
 	save = function(t)
@@ -274,7 +284,7 @@ zm_feature = {
 	end,
 
 	load = function(t)
-		patients, blacklist = {}, {}
+		patients, blacklist, patient_since = {}, {}, {}
 		medic, near_ms, last_t = nil, 0, nil
 		if type(t.patients) == "table" then
 			for _, id in ipairs(t.patients) do
@@ -285,8 +295,14 @@ zm_feature = {
 	end,
 }
 
-local function on_injured(id) id = tonumber(id) if id then patients[id] = patients[id] or 0 end end
-local function on_healed(id) id = tonumber(id) if id then patients[id] = nil end end
+local function on_injured(id)
+	id = tonumber(id)
+	if id then patients[id] = patients[id] or 0 ; patient_since[id] = zm_core.now() end
+end
+local function on_healed(id)
+	id = tonumber(id)
+	if id then patients[id], patient_since[id] = nil, nil end
+end
 
 function on_game_start()
 	wrap_vanilla()
