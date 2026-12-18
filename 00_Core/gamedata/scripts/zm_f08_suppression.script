@@ -1,62 +1,379 @@
 --[[
-	Zone Milsim - F08 Suppression (stub)
-	Near misses cause sway and aim penalty on the player; NPCs under fire seek cover.
-
-	Owner: G4 comms session. This feature owns ONLY its own files:
-	  scripts/zm_f08_*.script, scripts/modxml_zm_f08*.script,
-	  configs/**/mod_*_zm_f08*.ltx, configs/ui/ui_zm_f08*.xml,
-	  configs/text/eng/ui_st_zm_f08*.xml, textures/ui/zm/f08/**,
-	  sounds/zm/f08/**, anims/zm_f08*, docs/features/f08.md
-	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
-	Contract + core API: docs/ARCHITECTURE.md
+	Zone Milsim - F08 Suppression
+	Player: near misses / nearby impacts / hits build suppression (0..1) that drives a
+	camera flinch, a cam-recoil multiplier and (without Dynamic Suppression) a blur.
+	NPCs: non-companions under fire get vanilla's fight-from-cover behaviour by setting
+	their "fight_from_point" pstor var for a while.
+	Design: docs/features/f08.md
 --]]
 
 local FID = "f08"
+local UPDATE_MS = 100
+local NPC_SCAN_MS = 1000
+local HOLD_MS = 1000
+local EMIT_MS = 500
+local FLINCH_MS = 300
+local NPC_SCAN_RADIUS = 150
+local MAX_NPCS = 48
+local MAX_COVER = 64
+local CAM_ID = 88081
+local PP_ID = 88082
+local BLUR_PPE = "blur.ppe"
+local FLINCH = { "hit_front", "hit_back", "hit_left", "hit_right" }
 
--- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+local sqrt, min, max, random, abs = math.sqrt, math.min, math.max, math.random, math.abs
+
+local function cfg(key) return zm_core.cfg(FID, key) end
+
+local function safe(obj, method, ...)
+	if obj and type(obj[method]) == "function" then
+		local ok, r = pcall(obj[method], obj, ...)
+		if ok then return r end
+	end
+	return nil
+end
+
+local function copy(p) return p and { x = p.x, y = p.y, z = p.z } or nil end
+
+-- ------------------------------------------------------------- geometry
+function seg_dist(p, a, b)
+	local abx, aby, abz = b.x - a.x, b.y - a.y, b.z - a.z
+	local apx, apy, apz = p.x - a.x, p.y - a.y, p.z - a.z
+	local len2 = abx * abx + aby * aby + abz * abz
+	local t = 0
+	if len2 > 1e-9 then
+		t = max(0, min(1, (apx * abx + apy * aby + apz * abz) / len2))
+	end
+	local dx, dy, dz = apx - abx * t, apy - aby * t, apz - abz * t
+	return sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+local function head_pos(actor)
+	local p = safe(actor, "bone_position", "bip01_head")
+	if p then return copy(p) end
+	p = safe(actor, "position")
+	return p and { x = p.x, y = p.y + 1.6, z = p.z } or nil
+end
+
+-- ------------------------------------------------------------- player state
+local power_v = 0
+local last_event = -1e9
+local last_update = nil
+local last_emit = -1e9
+local last_flinch = -1e9
+local bullet_prev = {} -- [bullet_id] = plain pos
+local bullet_done = {} -- [bullet_id] = true once it suppressed the player
+local recoil = nil -- { id, cam, zoom, mult }
+local blur_on = false
+
+function power() return power_v end
+
+function add_power(x)
+	local now = zm_core.now()
+	local before = power_v
+	power_v = min(1, power_v + x)
+	last_event = now
+	if power_v > before and now - last_emit >= EMIT_MS then
+		last_emit = now
+		zm_core.emit("suppressed", power_v)
+	end
+end
+
+local function flinch(intensity)
+	local now = zm_core.now()
+	if now - last_flinch < FLINCH_MS then return end
+	last_flinch = now
+	local strength = min(1, intensity * (cfg("shake") or 0.6))
+	if strength <= 0 or not (level and level.add_cam_effector) then return end
+	local anm = "camera_effects\\" .. FLINCH[random(#FLINCH)] .. ".anm"
+	pcall(level.add_cam_effector, anm, CAM_ID, false, "", 0, false, strength)
+end
+
+-- ------------------------------------------------------------- recoil
+local function as_weapon(obj)
+	return safe(obj, "cast_Weapon")
+end
+
+local function restore_recoil()
+	if not recoil then return end
+	local obj = level and level.object_by_id and level.object_by_id(recoil.id)
+	local w = as_weapon(obj)
+	if w then
+		safe(w, "SetCamDispersion", recoil.cam)
+		safe(w, "SetZoomCamDispersion", recoil.zoom)
+	end
+	recoil = nil
+end
+
+local function apply_recoil(actor)
+	local item = safe(actor, "active_item")
+	local id = item and safe(item, "id")
+	if recoil and recoil.id ~= id then restore_recoil() end
+	if power_v <= 0 or not id then restore_recoil() return end
+	local w = as_weapon(item)
+	if not w then return end
+	if not recoil then
+		local cam, zoom = safe(w, "GetCamDispersion"), safe(w, "GetZoomCamDispersion")
+		if type(cam) ~= "number" or type(zoom) ~= "number" then return end
+		recoil = { id = id, cam = cam, zoom = zoom, mult = 1 }
+	end
+	local mult = 1 + power_v * ((cfg("recoil_mult") or 1.4) - 1)
+	if abs(mult - recoil.mult) > 0.01 then
+		recoil.mult = mult
+		safe(w, "SetCamDispersion", recoil.cam * mult)
+		safe(w, "SetZoomCamDispersion", recoil.zoom * mult)
+	end
+end
+
+-- ------------------------------------------------------------- blur
+local function other_blur_present()
+	return _G.nms_main ~= nil
+end
+
+local function set_blur(p)
+	if not (level and level.add_pp_effector) then return end
+	if p > 0.05 and cfg("blur") and not other_blur_present() then
+		if not blur_on then
+			blur_on = pcall(level.add_pp_effector, BLUR_PPE, PP_ID, true)
+		end
+		if blur_on and level.set_pp_effector_factor then
+			pcall(level.set_pp_effector_factor, PP_ID, p)
+		end
+	elseif blur_on then
+		pcall(level.remove_pp_effector, PP_ID)
+		blur_on = false
+	end
+end
+
+-- ------------------------------------------------------------- NPC cover
+local npcs = {}    -- cached { id, pos } near the player
+local covered = {} -- [id] = { vid, until_ms }  (until_ms = 0: clean when online)
+local cover_n = 0
+
+function refresh_npcs(now)
+	npcs = {}
+	local actor = db.actor
+	local apos = actor and safe(actor, "position")
+	local list = db.OnlineStalkers
+	if not (apos and type(list) == "table") then return end
+	for _, id in ipairs(list) do
+		if #npcs >= MAX_NPCS then break end
+		if id ~= zm_core.ACTOR_ID and not zm_core.is_companion(id) then
+			local obj = level.object_by_id(id)
+			if obj and safe(obj, "alive") then
+				local p = safe(obj, "position")
+				if p and zm_core.dist(p, apos) <= NPC_SCAN_RADIUS then
+					npcs[#npcs + 1] = { id = id, pos = { x = p.x, y = p.y + 1, z = p.z } }
+				end
+			end
+		end
+	end
+end
+
+local function suppress_npc(id, now)
+	local dur = (cfg("npc_cover_s") or 15) * 1000
+	local c = covered[id]
+	if c then c.until_ms = now + dur return end
+	if cover_n >= MAX_COVER or type(load_var) ~= "function" then return end
+	local obj = level.object_by_id(id)
+	if not obj or zm_core.is_companion(id) then return end
+	if load_var(obj, "fight_from_point") ~= nil then return end -- someone else's
+	local vid = safe(obj, "level_vertex_id")
+	if not vid then return end
+	save_var(obj, "fight_from_point", vid)
+	covered[id] = { vid = vid, until_ms = now + dur }
+	cover_n = cover_n + 1
+	zm_core.dbg(FID, "npc %s seeks cover", tostring(id))
+end
+
+-- Clears our var if the NPC is online; false = offline, try again later.
+local function release(id, c)
+	local obj = level.object_by_id(id)
+	if not obj then return false end
+	if type(load_var) == "function" and load_var(obj, "fight_from_point") == c.vid then
+		save_var(obj, "fight_from_point", nil)
+	end
+	covered[id] = nil
+	cover_n = max(0, cover_n - 1)
+	return true
+end
+
+local function update_cover(now)
+	for id, c in pairs(covered) do
+		if now >= c.until_ms then release(id, c) end
+	end
+end
+
+local function release_all_online()
+	for id, c in pairs(covered) do release(id, c) end
+end
+
+local function check_npcs(bullet, prev, pos, now)
+	if not cfg("npc_cover") or #npcs == 0 then return end
+	local r = cfg("npc_m") or 3
+	local shooter = bullet.parent_id
+	for i = 1, #npcs do
+		local n = npcs[i]
+		if n.id ~= shooter and seg_dist(n.pos, prev or pos, pos) <= r then
+			suppress_npc(n.id, now)
+		end
+	end
+end
+
+-- ------------------------------------------------------------- bullets
+local function ignored_shooter(parent)
+	if parent == nil then return false end
+	if parent == zm_core.ACTOR_ID then return true end
+	return not cfg("friendly_suppress") and zm_core.is_companion(parent)
+end
+
+local function on_bullet(bullet, kind)
+	if not zm_core.enabled(FID) or type(bullet) ~= "table" then return end
+	local id, pos = bullet.bullet_id, copy(bullet.position)
+	if not (id and pos) then return end
+	local prev = bullet_prev[id]
+	bullet_prev[id] = pos
+	if kind == "init" then return end
+	local now = zm_core.now()
+
+	check_npcs(bullet, prev, pos, now) -- NPCs react to everyone's fire, the player's too
+
+	if ignored_shooter(bullet.parent_id) or bullet_done[id] then return end
+	local actor = db.actor
+	local head = actor and head_pos(actor)
+	if not head then return end
+	if kind == "update" then
+		if not prev then return end
+		local r = cfg("flyby_m") or 2
+		local d = seg_dist(head, prev, pos)
+		if d <= r then
+			local k = 1 - d / r
+			bullet_done[id] = true
+			add_power(0.15 + 0.35 * k)
+			flinch(k)
+		end
+	else -- impact
+		if bullet.target_id == zm_core.ACTOR_ID then return end -- direct hit: hit callback
+		local r = cfg("impact_m") or 3
+		local d = zm_core.dist(head, pos)
+		if prev then d = min(d, seg_dist(head, prev, pos)) end
+		if d <= r then
+			local k = 1 - d / r
+			bullet_done[id] = true
+			add_power(0.1 + 0.25 * k)
+			flinch(k)
+		end
+	end
+end
+
+local function bullet_on_init(b) on_bullet(b, "init") end
+local function bullet_on_update(b) on_bullet(b, "update") end
+local function bullet_on_impact(b) on_bullet(b, "impact") end
+local function bullet_on_remove(b)
+	if type(b) == "table" and b.bullet_id then
+		bullet_prev[b.bullet_id] = nil
+		bullet_done[b.bullet_id] = nil
+	end
+end
+
+local function actor_on_hit_callback(obj, amount, dir, who, bone)
+	if not zm_core.enabled(FID) then return end
+	if type(amount) ~= "number" or amount <= 0 then return end
+	if who and safe(who, "id") == zm_core.ACTOR_ID then return end
+	add_power(cfg("hit_add") or 0.3)
+	flinch(1)
+end
+
+-- ------------------------------------------------------------- tick
+function update(now)
+	now = now or zm_core.now()
+	if power_v > 0 then
+		local from = max(last_update or now, last_event + HOLD_MS)
+		if now > from then
+			power_v = max(0, power_v - (cfg("decay_ps") or 0.25) * (now - from) / 1000)
+		end
+	end
+	last_update = now
+	local actor = db.actor
+	if actor then apply_recoil(actor) end
+	set_blur(power_v)
+	update_cover(now)
+end
+
+local function reset_player()
+	restore_recoil()
+	set_blur(0)
+	power_v, last_event, last_update = 0, -1e9, nil
+	bullet_prev, bullet_done = {}, {}
+end
+
+-- ------------------------------------------------------------- contract
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f08",
 
-	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
-	-- Read values with zm_core.cfg(FID, "key").
-	defaults = {},
+	defaults = {
+		flyby_m = 2.0, impact_m = 3.0, hit_add = 0.3, decay_ps = 0.25, shake = 0.6,
+		recoil_mult = 1.4, blur = true, friendly_suppress = false,
+		npc_cover = true, npc_m = 3.0, npc_cover_s = 15,
+	},
 
-	-- MCM rows for this feature's subpage (zm/f08/<id>). zm_mcm sets
-	-- hint = "zm_f08_<id>", so captions are ui_mcm_zm_f08_<id> (+ "_desc").
 	mcm_options = function()
 		return {
-			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f08_stub_desc" },
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f08_desc" },
+			{ id = "flyby_m", type = "track", val = 2, min = 0.5, max = 5, step = 0.25, def = 2.0 },
+			{ id = "impact_m", type = "track", val = 2, min = 0.5, max = 6, step = 0.25, def = 3.0 },
+			{ id = "hit_add", type = "track", val = 2, min = 0, max = 1, step = 0.05, def = 0.3 },
+			{ id = "decay_ps", type = "track", val = 2, min = 0.05, max = 1, step = 0.05, def = 0.25 },
+			{ id = "shake", type = "track", val = 2, min = 0, max = 1, step = 0.05, def = 0.6 },
+			{ id = "recoil_mult", type = "track", val = 2, min = 1, max = 3, step = 0.1, def = 1.4 },
+			{ id = "blur", type = "check", val = 1, def = true },
+			{ id = "friendly_suppress", type = "check", val = 1, def = false },
+			{ id = "npc_cover", type = "check", val = 1, def = true },
+			{ id = "npc_m", type = "track", val = 2, min = 1, max = 8, step = 0.5, def = 3.0 },
+			{ id = "npc_cover_s", type = "track", val = 2, min = 5, max = 60, step = 5, def = 15 },
 		}
 	end,
 
-	-- Player toggled the feature on, or first update of a level with it on.
-	-- Apply effects here. Called again after every level change / load.
 	on_enable = function()
-		zm_core.dbg(FID, "enabled")
+		zm_core.dbg(FID, "enabled (Dynamic Suppression %s)", other_blur_present() and "found" or "absent")
 	end,
 
-	-- Player toggled the feature off: undo every effect immediately.
 	on_disable = function()
-		zm_core.dbg(FID, "disabled")
+		reset_player()
+		release_all_online()
+		npcs = {}
 	end,
 
-	-- Persist plain data only (numbers, strings, booleans, tables of those).
 	save = function(t)
-		t.stub_v = 1
+		restore_recoil() -- engine weapon values must never carry our multiplier
+		local out, n = {}, 0
+		for id, c in pairs(covered) do
+			if n < MAX_COVER then out[id] = c.vid ; n = n + 1 end
+		end
+		t.npcs = out
 	end,
 
-	-- t is {} on new games, old saves or saves made without this feature.
 	load = function(t)
+		reset_player()
+		covered, cover_n, npcs = {}, 0, {}
+		if type(t.npcs) == "table" then
+			for id, vid in pairs(t.npcs) do
+				if type(id) == "number" and type(vid) == "number" and cover_n < MAX_COVER then
+					covered[id] = { vid = vid, until_ms = 0 }
+					cover_n = cover_n + 1
+				end
+			end
+		end
 	end,
 }
 
 function on_game_start()
-	-- Register raw engine callbacks HERE (never later: axr_main drops unused
-	-- intercepts at on_game_load). Gate every handler:
-	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
-	--   RegisterScriptCallback("some_callback", handler)
-	-- Core events / ticks are registered once here too and gated automatically:
-	--   zm_core.on("actor_downed", fn, FID)
-	--   zm_core.tick(FID, 250, fn)
+	RegisterScriptCallback("bullet_on_init", bullet_on_init)
+	RegisterScriptCallback("bullet_on_update", bullet_on_update)
+	RegisterScriptCallback("bullet_on_impact", bullet_on_impact)
+	RegisterScriptCallback("bullet_on_remove", bullet_on_remove)
+	RegisterScriptCallback("actor_on_hit_callback", actor_on_hit_callback)
+	zm_core.tick(FID, UPDATE_MS, update)
+	zm_core.tick(FID, NPC_SCAN_MS, refresh_npcs)
 end
