@@ -22,13 +22,13 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 
 ## Custom AAA 3D Device Models (`assets/blend/`)
 
-High-detail close-up first-person Blender source models (`assets/blend/` + 2K textures in `assets/textures/`):
+All 5 high-detail close-up first-person Blender source models (`assets/blend/` + 2K textures in `assets/textures/`) are **approved**:
 
 1. **Kestrel 5700X Elite Ballistics** (`assets/blend/zm_kestrel_v8.blend`) — Approved
 2. **Safran Vectronix Vector 21 Nite LRF** (`assets/blend/zm_vector21_v7.blend`) — Approved
 3. **Trimble Nomad Tactical Ballistic Computer / ATragMX** (`assets/blend/zm_ballistic_calc_v2.blend`) — Approved
 4. **3M Peltor ComTac V Active Tactical Headset** (`assets/blend/zm_comtac_v4.blend`) — Approved
-5. **500 mL 0.9% NaCl IV Saline Bag** (`assets/blend/zm_f02_saline_wip.blend`) — Work in progress (prior to `.ogf`/`.dds` export)
+5. **Baxter Viaflex 500 mL 0.9% NaCl IV Saline Bag** (`assets/blend/zm_f02_saline_v3.blend`) — Approved
 
 | Kestrel 5700X | Vector 21 Nite |
 |---|---|
@@ -37,6 +37,12 @@ High-detail close-up first-person Blender source models (`assets/blend/` + 2K te
 | Trimble Nomad (ATragMX) | 3M Peltor ComTac V |
 |---|---|
 | ![Trimble Nomad](docs/previews/compare_nomad_side_by_side.png) | ![3M Peltor ComTac V](docs/previews/compare_comtac_side_by_side.png) |
+
+| Baxter Viaflex 500 mL IV Saline Bag |
+|---|
+| ![Baxter Viaflex 500 mL IV Saline Bag](docs/previews/compare_saline_side_by_side.png) |
+
+See [docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md](docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md) for the upcoming `.ogf`/`.dds` export, left-hand wearable-device ergonomics, PDA-style mouse-release interactive programming, and auto weapon-ballistics integration spec.
 
 ## Requirements
 - S.T.A.L.K.E.R. Anomaly 1.5.3 with **Modded Exes** (included in G.A.M.M.A.)
