@@ -5,6 +5,12 @@ All notable changes to **Zone Milsim** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Real-Life Device Firmware & Operating Systems (`zm_f11_interactive_ui.script`, `zm_f11_ballistics.script`, `zm_f06_vector21_ui.script`, `zm_f06_rangefinding.script`, `zm_f13_hearing.script`):**
+  - **Kestrel 5700X Elite (Applied Ballistics):** Exact real-life Main Screen (`E / W1/W2 gust bracket / Tgt [A-J] / Wind`), real Gear Menu tree (`Target Card A-J`, `Range Card`, `Gun Profile`, `Cal MV` & `Cal DSF` truing wizards, `Environment` with ISA Density Altitude & Speed of Sound, `LiNK Vector 21` sync, `System` MIL/MOA & metric/imperial switching), Red Capture button, and Bulb OFF/White/Red-NV backlight synced to Living Devices.
+  - **Horus ATragMX v4 on Trimble Nomad:** Authentic two-column split-screen `Inputs` + `Solution` display (`Target A-D`, `Lat`, `Dir`, `WS1/WS2`, `WD`, `IA`, `TS`, `TR` alongside `Elev Abs/Rel + clicks`, `W1`, `W2`, `Lead`, `TOF`, `Vel`, `Mach` with transonic `<1.2 M` warning, and `Kinetic Energy J`), plus `GunList`, `Atmos`, `Range Card`, and `Truing Drop (Cal MV / Cal DSF)`.
+  - **Safran Vectronix Vector 21 Nite:** Real dual-button (`[Home]` Dist, `[End]` Azi compass/inclinometer, `[Insert]` mode cycle) operating modes (`DIST`, `H/V` horizontal & height delta, `AZI+INCL`, `P2P 1->2` 3D target-to-target distance/bearing, and `niGT` dimmed NV LED) with an internal glowing red-LED binocular HUD overlay (`ui_zm_f06_vector21.xml`).
+  - **3M Peltor ComTac V:** Added 5-level right-earcup ambient gain stepping (`MUTED`, `LVL 1-4`) and automatic double-hearing **Plug Mode** (97% blast attenuation when worn over foam earplugs).
+  - Expanded automated Lua 5.1 unit test suite to **168 passing tests**.
 - **X-Ray `.ogf` v4 Game Meshes & Baked PBR `.dds` Assets (`00_Core/gamedata/meshes/dynamics/zm/`, `00_Core/gamedata/textures/`):**
   - Exported binary-verified X-Ray OGF v4 world & HUD meshes for all 5 custom devices (`zm_kestrel_world.ogf`, `zm_kestrel_hud.ogf`, `zm_vector21_world.ogf`, `zm_ballistic_calc_world.ogf`, `zm_ballistic_calc_hud.ogf`, `zm_comtac_world.ogf`, `zm_f02_saline_world.ogf`).
   - Baked 1024×1024 DXT5 PBR albedo, X-Ray swizzled `_bump.dds`, `_bump#.dds`, and dedicated 512×512 LCD maps for all 5 models with full mipmap chains.

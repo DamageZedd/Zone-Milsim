@@ -7,7 +7,13 @@
 		<text>Press Range to measure distance: laser rangefinder (exact) &gt; spotter companion (1-2 s callout, rank accuracy) &gt; own estimate (improves with practice).</text>
 	</string>
 	<string id="ui_mcm_zm_f06_key">
-		<text>Range key</text>
+		<text>Range / Vector 21 Dist key</text>
+	</string>
+	<string id="ui_mcm_zm_f06_key_azi">
+		<text>Vector 21 Azi (compass) key</text>
+	</string>
+	<string id="ui_mcm_zm_f06_key_mode">
+		<text>Vector 21 Mode (DIST / H-V / AZI / P2P / niGT) key</text>
 	</string>
 	<string id="ui_mcm_zm_f06_lrf_max_m">
 		<text>Rangefinder max distance (m)</text>

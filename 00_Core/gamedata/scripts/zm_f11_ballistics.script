@@ -53,18 +53,50 @@ local CALIBER_DB = {
 }
 
 -- Per-weapon trued ballistic profiles & interactive device state (persisted across saves)
-local gun_profiles = {} -- [wpn_id] = { mv, bc_g1, zero_m, bore_cm, air_k }
+local TARGET_NAMES = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" }
+local gun_profiles = {} -- [wpn_id] = { mv, bc_g1, zero_m, bore_cm, dsf, air_k }
+
+local function make_default_targets()
+	local t = {}
+	for i, nm in ipairs(TARGET_NAMES) do
+		t[i] = {
+			name     = nm,
+			range_m  = (i == 1) and 300 or (i * 100),
+			azim_deg = 0,
+			incl_deg = 0,
+			wind1_ms = 3.0,
+			wind2_ms = 4.2,
+			wind_clk = 3,
+			tgt_ms   = 0.0,
+			used     = (i == 1),
+		}
+	end
+	return t
+end
+
+local target_cards = make_default_targets()
+
 local device_state = {
 	kestrel_power     = true,
-	kestrel_backlight = 1,    -- 0 = OFF, 1 = WHITE, 2 = RED NV
-	kestrel_mode      = 1,    -- 1 = BALLISTICS, 2 = ATMOS, 3 = TARGET, 4 = GUN
-	nomad_tab         = 1,    -- 1 = GUN, 2 = ATMOS, 3 = TARGET, 4 = DOPE
+	kestrel_backlight = 1,      -- 0 = OFF, 1 = WHITE, 2 = RED NV
+	kestrel_mode      = 1,      -- 1 = MAIN BALLISTICS, 2 = TARGET CARD (A-J), 3 = RANGE CARD, 4 = ENVIRONMENT, 5 = GEAR MENU, 6 = GUN PROFILE, 7 = CAL MV/DSF, 8 = TARGET EDIT, 9 = SYSTEM
+	nomad_tab         = 3,      -- 1 = GUN, 2 = ATMOS, 3 = TARGET/MAIN SPLIT, 4 = RANGE CARD, 5 = TRUING
+	active_target     = 1,      -- 1..10 (Targets A..J)
 	prog_range_m      = 300,
 	prog_azim_deg     = 0,
 	prog_incl_deg     = 0,
-	prog_wind_speed   = 3.0,
-	prog_wind_clock   = 3,    -- 1..12 o'clock
-	prog_target_ms    = 0.0,  -- moving target lateral speed (m/s)
+	prog_wind_speed   = 3.0,    -- Wind 1 (base)
+	prog_wind2_speed  = 4.2,    -- Wind 2 (gust bracket, e.g. W 2.25/3.37L)
+	prog_wind_clock   = 3,      -- 1..12 o'clock
+	prog_target_ms    = 0.0,    -- moving target lateral speed (m/s)
+	range_card_step   = 100,    -- 50 or 100 m
+	aero_jump         = true,   -- Applied Ballistics Aerodynamic Jump
+	spin_drift        = true,   -- Spin Drift toggle
+	coriolis_on       = true,   -- Coriolis/Eotvos toggle
+	unit_angle        = "MIL",  -- "MIL" or "MOA" (1 MIL = 3.43775 MOA)
+	unit_dist         = "m",    -- "m" or "yd"
+	true_obs_range_m  = 800,    -- Cal MV / Truing observed range
+	true_obs_elev_mil = 7.5,    -- Cal MV / Truing observed elevation drop
 	atmos_synced      = false,
 	lrf_synced        = false,
 }
@@ -153,6 +185,39 @@ function air_density_ratio(temp_c, pressure_hpa, humidity)
 	local pd = mmax(0, p_pa - pv)
 	local rho = (pd / (287.058 * tk)) + (pv / (461.495 * tk))
 	return rho / STD_DENSITY
+end
+
+-- Speed of sound in air (m/s) from ambient temperature (Celsius)
+function speed_of_sound(temp_c)
+	local tk = mmax(200, (tonumber(temp_c) or STD_TEMP_C) + 273.15)
+	return 331.3 * msqrt(tk / 273.15)
+end
+
+-- Approximate ISA Density Altitude (meters) from air density ratio
+function density_altitude_m(temp_c, pressure_hpa, humidity)
+	local ratio = air_density_ratio(temp_c, pressure_hpa, humidity)
+	-- Standard atmosphere: rho/rho0 = (1 - h/44330)^4.256
+	local clamped = mmax(0.2, mmin(1.5, ratio))
+	return mfloor(44330 * (1 - (clamped ^ (1 / 4.256))) + 0.5)
+end
+
+-- Vector 21 Point-to-Point (P2P) 3D distance, horizontal range, vertical delta, and bearing (p1 -> p2)
+function compute_vector21_p2p(p1, p2)
+	if not (p1 and p2) then return nil end
+	local dx = (p2.x or 0) - (p1.x or 0)
+	local dy = (p2.y or 0) - (p1.y or 0)
+	local dz = (p2.z or 0) - (p1.z or 0)
+	local horiz = msqrt(dx * dx + dz * dz)
+	local dist3d = msqrt(dx * dx + dy * dy + dz * dz)
+	local azim = (matan2(dx, dz) * 180 / PI) % 360
+	local incl = (horiz > 1e-6) and (matan2(dy, horiz) * 180 / PI) or 0
+	return {
+		dist_m   = dist3d,
+		horiz_m  = horiz,
+		delta_h  = dy,
+		azim_deg = azim,
+		incl_deg = incl,
+	}
 end
 
 -- Powder temperature sensitivity: ~0.06% muzzle velocity shift per deg C from 15 C.
@@ -540,6 +605,7 @@ function detect_weapon_profile(wpn_override)
 		mv         = mfloor(speed + 0.5),
 		bore_cm    = scoped and 5.2 or 3.8,
 		zero_m     = zero_m,
+		dsf        = 1.000,
 		air_k      = air_k,
 		gravity    = grav,
 		suppressed = suppressed,
@@ -557,6 +623,7 @@ function detect_weapon_profile(wpn_override)
 		end
 		if tonumber(ov.zero_m) then prof.zero_m = tonumber(ov.zero_m) end
 		if tonumber(ov.bore_cm) then prof.bore_cm = tonumber(ov.bore_cm) end
+		if tonumber(ov.dsf) then prof.dsf = tonumber(ov.dsf) end
 		prof.trued = true
 	end
 	return prof
@@ -570,6 +637,7 @@ function set_weapon_truing(wpn_id, patch)
 	if patch.bc_g1 ~= nil then cur.bc_g1 = mmax(0.10, mmin(1.10, tonumber(patch.bc_g1) or 0.45)) end
 	if patch.zero_m ~= nil then cur.zero_m = mmax(50, mmin(1000, tonumber(patch.zero_m) or 100)) end
 	if patch.bore_cm ~= nil then cur.bore_cm = mmax(2.0, mmin(12.0, tonumber(patch.bore_cm) or 5.0)) end
+	if patch.dsf ~= nil then cur.dsf = mmax(0.75, mmin(1.35, tonumber(patch.dsf) or 1.0)) end
 	gun_profiles[id] = cur
 	last_dope = nil
 	zm_core.emit("f11_weapon_trued", id, cur)
@@ -584,6 +652,46 @@ function reset_weapon_truing(wpn_id)
 	end
 end
 
+-- Target Card A-J management (identical to Kestrel 5700 Elite & ATragMX Target Slots!)
+local function save_active_target_slot()
+	local slot = target_cards[device_state.active_target]
+	if not slot then return end
+	slot.range_m  = device_state.prog_range_m
+	slot.azim_deg = device_state.prog_azim_deg
+	slot.incl_deg = device_state.prog_incl_deg
+	slot.wind1_ms = device_state.prog_wind_speed
+	slot.wind2_ms = device_state.prog_wind2_speed
+	slot.wind_clk = device_state.prog_wind_clock
+	slot.tgt_ms   = device_state.prog_target_ms
+	slot.used     = true
+end
+
+function get_target_slot(idx)
+	save_active_target_slot()
+	return target_cards[tonumber(idx) or device_state.active_target]
+end
+
+function get_all_targets()
+	save_active_target_slot()
+	return target_cards
+end
+
+function set_active_target_slot(idx)
+	save_active_target_slot()
+	local n = mmax(1, mmin(#TARGET_NAMES, tonumber(idx) or 1))
+	device_state.active_target = n
+	local slot = target_cards[n]
+	device_state.prog_range_m     = slot.range_m
+	device_state.prog_azim_deg    = slot.azim_deg
+	device_state.prog_incl_deg    = slot.incl_deg
+	device_state.prog_wind_speed  = slot.wind1_ms
+	device_state.prog_wind2_speed = slot.wind2_ms
+	device_state.prog_wind_clock  = slot.wind_clk
+	device_state.prog_target_ms   = slot.tgt_ms
+	slot.used = true
+	return slot
+end
+
 function get_device_state()
 	return device_state
 end
@@ -593,16 +701,21 @@ function set_device_state(patch)
 	for k, v in pairs(patch) do
 		if device_state[k] ~= nil then device_state[k] = v end
 	end
+	save_active_target_slot()
 	return device_state
 end
 
 function sync_atmos_from_kestrel()
 	local dev = type(device) == "function" and device() or nil
 	local azim = dev and dir_azimuth_deg(dev.cam_dir) or device_state.prog_azim_deg
-	device_state.prog_wind_speed = mfloor(env.wind_speed * 10 + 0.5) / 10
-	device_state.prog_wind_clock = wind_clock(azim, env.wind_dir_deg)
-	device_state.prog_azim_deg   = mfloor(azim + 0.5) % 360
-	device_state.atmos_synced    = true
+	local w1 = mfloor(env.wind_speed * 10 + 0.5) / 10
+	local w2 = mfloor((env.wind_speed * 1.35 + 0.4) * 10 + 0.5) / 10
+	device_state.prog_wind_speed  = w1
+	device_state.prog_wind2_speed = w2
+	device_state.prog_wind_clock  = wind_clock(azim, env.wind_dir_deg)
+	device_state.prog_azim_deg    = mfloor(azim + 0.5) % 360
+	device_state.atmos_synced     = true
+	save_active_target_slot()
 	last_dope = nil
 	return get_environment()
 end
@@ -613,32 +726,49 @@ function sync_target_from_lrf()
 	device_state.prog_azim_deg = mfloor((last_range_ping.azim_deg or 0) + 0.5) % 360
 	device_state.prog_incl_deg = mfloor((last_range_ping.incl_deg or 0) + 0.5)
 	device_state.lrf_synced    = true
+	save_active_target_slot()
 	return true
 end
 
-function solve_programmed_target(wpn_override)
+function solve_programmed_target(wpn_override, slot_override)
+	save_active_target_slot()
 	local prof = detect_weapon_profile(wpn_override)
+	local slot = (slot_override and target_cards[slot_override]) or target_cards[device_state.active_target]
 	local atm = cfg("atmospherics", true)
-	local cor = cfg("coriolis", true)
+	local cor = cfg("coriolis", true) and device_state.coriolis_on
+	local spin = cfg("coriolis", true) and device_state.spin_drift
 	local wind_on = cfg("wind", true)
-	local rng_m = mmax(25, tonumber(device_state.prog_range_m) or 300)
-	local azim = (tonumber(device_state.prog_azim_deg) or 0) % 360
-	local incl = tonumber(device_state.prog_incl_deg) or 0
-	local wspd = mmax(0, tonumber(device_state.prog_wind_speed) or 0)
-	local wclk = tonumber(device_state.prog_wind_clock) or 3
-	-- Convert clock angle (1..12) to relative wind-from degrees
+	local rng_m = mmax(25, tonumber(slot and slot.range_m or device_state.prog_range_m) or 300)
+	local azim = (tonumber(slot and slot.azim_deg or device_state.prog_azim_deg) or 0) % 360
+	local incl = tonumber(slot and slot.incl_deg or device_state.prog_incl_deg) or 0
+	local wspd1 = mmax(0, tonumber(slot and slot.wind1_ms or device_state.prog_wind_speed) or 0)
+	local wspd2 = mmax(wspd1, tonumber(slot and slot.wind2_ms or device_state.prog_wind2_speed) or wspd1)
+	local wclk = tonumber(slot and slot.wind_clk or device_state.prog_wind_clock) or 3
 	local wind_from = (azim + (wclk % 12) * 30) % 360
-	local cross_r, head_w = wind_components(azim, wspd, wind_from)
+	local cross1, head1 = wind_components(azim, wspd1, wind_from)
+	local cross2, head2 = wind_components(azim, wspd2, wind_from)
 
 	local pt = solve_ballistic_point(rng_m, prof.mv, prof.gravity, prof.air_k, {
 		density_ratio = atm and env.density_ratio or 1.0,
 		temp_v_mult   = atm and temp_velocity_mult(env.temp_c) or 1.0,
 		azim_deg      = azim,
 		incl_deg      = incl,
-		cross_right   = wind_on and cross_r or 0,
-		headwind      = wind_on and head_w or 0,
+		cross_right   = wind_on and cross1 or 0,
+		headwind      = wind_on and head1 or 0,
 		coriolis      = cor,
-		spin          = cor,
+		spin          = spin,
+		wind          = wind_on,
+	})
+	-- Second wind bracket (W2 gust) for authentic Kestrel W 2.25/3.37L & ATragMX W1/W2 output!
+	local pt2 = solve_ballistic_point(rng_m, prof.mv, prof.gravity, prof.air_k, {
+		density_ratio = atm and env.density_ratio or 1.0,
+		temp_v_mult   = atm and temp_velocity_mult(env.temp_c) or 1.0,
+		azim_deg      = azim,
+		incl_deg      = incl,
+		cross_right   = wind_on and cross2 or 0,
+		headwind      = wind_on and head2 or 0,
+		coriolis      = cor,
+		spin          = spin,
 		wind          = wind_on,
 	})
 	-- Subtract zero elevation so output is exact dial-from-zero MIL hold!
@@ -646,15 +776,69 @@ function solve_programmed_target(wpn_override)
 		density_ratio = atm and env.density_ratio or 1.0,
 		temp_v_mult   = atm and temp_velocity_mult(env.temp_c) or 1.0,
 	})
-	pt.raw_elev_mil = pt.elev_mil
-	pt.elev_mil = pt.elev_mil - (z_pt.elev_mil or 0)
-	-- Moving target lead (MIL)
-	local tgt_ms = tonumber(device_state.prog_target_ms) or 0
-	pt.lead_mil = (rng_m > 0) and ((tgt_ms * (pt.tof or 0)) / rng_m * 1000) or 0
-	pt.rem_vel = mmax(50, prof.mv * mmax(0.15, 1 - prof.air_k * (pt.tof or 0)))
-	pt.profile = prof
-	last_solution = pt
+	-- Aerodynamic Jump (right-hand twist crosswind vertical shift, Applied Ballistics standard)
+	local aero_jump_mil = (device_state.aero_jump and wind_on) and (-cross1 * 0.014) or 0
+	-- Remaining velocity, Mach, Transonic flag, Kinetic Energy (Joules), and transonic DSF scaling
+	local rem_vel = mmax(50, prof.mv * mmax(0.12, 1 - prof.air_k * (atm and env.density_ratio or 1.0) * (pt.tof or 0)))
+	local c_snd = speed_of_sound(env.temp_c)
+	local mach = rem_vel / c_snd
+	local dsf_mult = (mach < 1.2) and (prof.dsf or 1.0) or 1.0
+	local mass_kg = (prof.grain or 175) * 0.00006479891
+
+	pt.raw_elev_mil  = pt.elev_mil
+	pt.elev_mil      = ((pt.elev_mil - (z_pt.elev_mil or 0)) * dsf_mult) + aero_jump_mil
+	pt.aero_jump_mil = aero_jump_mil
+	pt.wind1_mil     = (pt.wind_mil or 0) + (pt.drift_mil or 0)
+	pt.wind2_mil     = (pt2.wind_mil or 0) + (pt2.drift_mil or 0)
+	local tgt_ms = tonumber(slot and slot.tgt_ms or device_state.prog_target_ms) or 0
+	pt.lead_mil      = (rng_m > 0) and ((tgt_ms * (pt.tof or 0)) / rng_m * 1000) or 0
+	pt.rem_vel       = rem_vel
+	pt.mach          = mach
+	pt.transonic     = mach < 1.2
+	pt.energy_j      = mfloor(0.5 * mass_kg * rem_vel * rem_vel + 0.5)
+	pt.dsf_applied   = dsf_mult
+	pt.profile       = prof
+	pt.target_name   = (slot and slot.name) or "A"
+	if not slot_override then last_solution = pt end
 	return pt, prof
+end
+
+-- Real Kestrel 5700 Elite 'Cal MV' & ATragMX 'Truing Drop': binary-search true MV matching observed drop!
+function calibrate_mv(obs_range_m, obs_elev_mil, wpn_override)
+	local prof = detect_weapon_profile(wpn_override)
+	obs_range_m = mmax(100, tonumber(obs_range_m) or 700)
+	obs_elev_mil = mmax(0.1, tonumber(obs_elev_mil) or 5.0)
+	local atm = cfg("atmospherics", true)
+	local dr = atm and env.density_ratio or 1.0
+	local tv = atm and temp_velocity_mult(env.temp_c) or 1.0
+	local lo, hi = 200, 1500
+	for _ = 1, 22 do
+		local mid = (lo + hi) * 0.5
+		local p = solve_ballistic_point(obs_range_m, mid, prof.gravity, prof.air_k, { density_ratio = dr, temp_v_mult = tv })
+		local z = solve_ballistic_point(prof.zero_m, mid, prof.gravity, prof.air_k, { density_ratio = dr, temp_v_mult = tv })
+		local pred = (p.elev_mil or 0) - (z.elev_mil or 0)
+		if pred > obs_elev_mil then
+			lo = mid -- too much drop => faster MV needed
+		else
+			hi = mid
+		end
+	end
+	return mfloor((lo + hi) * 0.5 + 0.5), prof
+end
+
+-- Real Kestrel 5700 Elite 'Cal DSF': compute transonic Drop Scale Factor matching observed drop!
+function calibrate_dsf(obs_range_m, obs_elev_mil, wpn_override)
+	local prof = detect_weapon_profile(wpn_override)
+	obs_range_m = mmax(100, tonumber(obs_range_m) or 900)
+	obs_elev_mil = mmax(0.1, tonumber(obs_elev_mil) or 9.0)
+	local atm = cfg("atmospherics", true)
+	local dr = atm and env.density_ratio or 1.0
+	local tv = atm and temp_velocity_mult(env.temp_c) or 1.0
+	local p = solve_ballistic_point(obs_range_m, prof.mv, prof.gravity, prof.air_k, { density_ratio = dr, temp_v_mult = tv })
+	local z = solve_ballistic_point(prof.zero_m, prof.mv, prof.gravity, prof.air_k, { density_ratio = dr, temp_v_mult = tv })
+	local pred = mmax(0.1, (p.elev_mil or 0) - (z.elev_mil or 0))
+	local dsf = mmax(0.75, mmin(1.35, obs_elev_mil / pred))
+	return mfloor(dsf * 1000 + 0.5) / 1000, pred, prof
 end
 
 function apply_solution_to_turrets(pt)

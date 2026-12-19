@@ -160,3 +160,25 @@ test("f06 MCM rows and item strings exist in localization XML", function()
 	end
 	done()
 end)
+
+test("f06 Vector 21 dual-button Azi compass, H/V mode & Point-to-Point P2P", function()
+	setup({ inv = { zm_f06_lrf_pro = true }, ray_dist = 400 })
+	local az, inc = zm_f06_rangefinding.vector21_azi()
+	eq(az, 0)
+	eq(inc, 0)
+	eq(zm_f06_rangefinding.vector21_cycle_mode(), "H / V")
+	local src, d = zm_f06_rangefinding.request_range()
+	eq(src, "rangefinder_pro")
+	eq(d, 400)
+	eq(zm_f06_rangefinding.vector21_cycle_mode(), "AZI+INCL")
+	eq(zm_f06_rangefinding.vector21_cycle_mode(), "P2P (1->2)")
+	local s1 = zm_f06_rangefinding.request_range()
+	eq(s1, "vector21_p2p_p1")
+	-- Aim East for Point 2 at 300m
+	device = function() return { cam_pos = { x = 0, y = 0, z = 0 }, cam_dir = { x = 1, y = 0, z = 0 } } end
+	ray_pick = function() return { get_distance = function() return 300 end } end
+	local s2, d2 = zm_f06_rangefinding.request_range()
+	eq(s2, "vector21_p2p")
+	eq(d2, 500) -- 3-4-5 right triangle between (0,0,400) and (300,0,0) = 500m!
+	done()
+end)

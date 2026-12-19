@@ -48,10 +48,13 @@
 	<string id="ui_st_zm_f13_comtac_off">
 		<text>ComTac V headset removed</text>
 	</string>
+	<string id="ui_st_zm_f13_comtac_vol">
+		<text>Cycle ComTac V Ambient Gain (+/-)</text>
+	</string>
 	<string id="st_zm_comtac">
 		<text>3M Peltor ComTac V Active Headset</text>
 	</string>
 	<string id="st_zm_comtac_descr">
-		<text>Dual-microphone active tactical hearing protection (OD Green, maritime vented headband, MT33 boom mic, NATO TP-120 downlead).\n\n%c[ui_gray_2]HOW TO USE (WEARABLE DEVICE):%c[default]\n- Automatically active while carried, or Right-Click -&gt; Wear / Take Off ComTac V to toggle.\n- Instantly clips unsuppressed gunfire and nearby blast overpressure by 92 percent (especially indoors) while preserving crisp ambient awareness and footsteps.</text>
+		<text>Dual-microphone active tactical hearing protection (OD Green, maritime vented headband, MT33 boom mic, NATO TP-120 downlead).\n\n%c[ui_gray_2]REAL-LIFE CONTROLS (WEARABLE DEVICE):%c[default]\n- Right-Click -&gt; Wear / Take Off ComTac V to don or remove the headset.\n- Right-Click -&gt; Cycle Ambient Gain (+/-) across 5 levels (MUTED, LVL 1-4) matching the real right-earcup volume buttons.\n- Automatically clips unsuppressed gunfire and explosions above 82 dB by 92 percent while preserving crisp ambient awareness.\n- PLUG MODE: Wearing foam earplugs underneath your ComTac V activates double-hearing Plug Mode for 97 percent blast attenuation.</text>
 	</string>
 </string_table>

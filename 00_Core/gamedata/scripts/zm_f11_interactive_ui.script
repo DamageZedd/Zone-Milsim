@@ -1,15 +1,25 @@
 --[[
-	Zone Milsim - F11 Interactive PDA-Style Device Programming UIs (zm_f11_interactive_ui)
-	Releases the mouse cursor (ShowDialog(true)) just like Anomaly's 3D PDA so the player
-	can physically click buttons on:
-	  1. Kestrel 5700X Elite Ballistics (Gear, Capture, Backlight, D-Pad, Enter, Power, 5700X)
-	  2. Trimble Nomad / Horus ATragMX (Touchscreen Tabs + Physical Nomad Keypad)
+	Zone Milsim - F11 Real-Life Interactive Device Operating Systems (zm_f11_interactive_ui)
+	1:1 faithful PDA-style mouse-release UIs matching the real military manuals:
 
-	Real-world milsim workflow:
-	  - Auto-detects the weapon held in your right hand (or primary rifle slots) + loaded ammo
-	  - Lets you manually true MV / BC / Zero, capture live wind & atmos, pull Vector 21 LRF
-	    pings, adjust target range/azimuth/inclination/wind/lead, and dial F05 0.1-MIL turrets!
-	  - Syncs backlight mode (OFF / WHITE / RED NV) directly to Living Devices script_light!
+	1. KESTREL 5700X ELITE (Applied Ballistics Firmware):
+	   - Main Ballistics Screen: E 16.40U MIL [A] | W 2.25/3.37L | Tgt... | Wind...
+	   - Real Gear Menu (Exit/Options): Target Card (A-J), Range Card, Gun Profile,
+	     Cal MV / Cal DSF Truing, Environment (Dens Alt / Press / RH), System (MIL/MOA, m/yd),
+	     LiNK Vector 21 Sync, Dial F05 Scope Turrets
+	   - Red Capture Button: Live W1/W2 wind & ambient atmos capture
+	   - Bulb Button: OFF / WHITE / RED NV backlight (syncs to Living Devices 3D script_light!)
+	   - 5700X Button: Instant right-hand rifle & loaded ammo auto-detection
+
+	2. HORUS ATragMX v4 ON TRIMBLE NOMAD:
+	   - 5 Real Top Menu Buttons: Gun | Atmos | Tgt | RCard | True
+	   - Real ATragMX Split-Screen Main View (Tgt):
+	       Left Pane:  Gun, Atmos, Target [A..D], Lat, Dir, WS (W1/W2), WD, IA, TS, TR
+	       Right Pane: Elev (Abs/Rel + clicks), W1, W2, Lead, TOF, Vel, Mach (TRANSONIC!), Ener
+	   - Real GunList / Gun Profile editor, Atmos (Abs Press / RH / Kestrel BT sync),
+	     Range Card (50/100m increments), and Truing Drop (Cal MV & Cal DSF)!
+	   - Full clickable physical Nomad keypad (Menu, Kestrel, LRF, OK/Dial, Auto-Detect,
+	     Reset, Fn x5 step, 0-9/D-Pad, Power, Enter)!
 --]]
 
 local KESTREL_GUI = nil
@@ -54,17 +64,58 @@ local function set_color(wnd, a, r, g, b)
 	end
 end
 
+-- Unit conversion helpers (exact Metric/Imperial & MIL/MOA matching real Kestrel/ATragMX!)
+local function fmt_ang(mil, ds)
+	if ds and ds.unit_angle == "MOA" then
+		return mil * 3.43775, "MOA"
+	end
+	return mil, "MIL"
+end
+
+local function fmt_dist(m, ds)
+	if ds and ds.unit_dist == "yd" then
+		return mfloor(m * 1.09361 + 0.5), "yd"
+	end
+	return mfloor(m + 0.5), "m"
+end
+
+local function fmt_wind(ms, ds)
+	if ds and ds.unit_dist == "yd" then
+		return ms * 2.23694, "mph"
+	end
+	return ms, "m/s"
+end
+
 -- =====================================================================
--- 1. INTERACTIVE KESTREL 5700X ELITE BALLISTICS DIALOG
+-- 1. REAL-LIFE KESTREL 5700X ELITE (APPLIED BALLISTICS FIRMWARE)
 -- =====================================================================
+-- Modes:
+--   1 = Main Ballistics Screen (E / W1/W2 / Tgt... / Wind...)
+--   2 = Target Card (Targets A-J simultaneous overview)
+--   3 = Range Card (100-1200m drop table)
+--   4 = Environment (Live Temp, RH, Stn Press, Dens Alt, Wind)
+--   5 = Gear Main Menu (Applied Ballistics menu tree)
+--   6 = Gun Profile (MV, BC, Zero, Bore, DSF, AeroJump, Spin, Cor)
+--   7 = Cal MV / Cal DSF Truing Wizard
+--   8 = Target Edit Submenu (Rng, DoF, Ideg, Wind1, Wind2, Tgt Spd)
+--   9 = System Settings (Units MIL/MOA, m/yd, Rng Inc, Backlight)
 class "ZmKestrelProgramUI" (CUIScriptWnd)
 
-local K_MODES = { "BALLISTICS", "ENVIRONMENT", "TARGET CARD", "GUN PROFILE" }
-local K_BACKLIGHTS = { "OFF", "WHITE", "RED NV" }
+local K_BACKLIGHTS = { "OFF", "WHT", "RED" }
+local K_GEAR_ITEMS = {
+	"Target Card (A-J)",
+	"Range Card",
+	"Gun Profile",
+	"Cal MV / Cal DSF",
+	"Environment",
+	"LiNK: Pull Vector 21",
+	"System & Units",
+	"Dial Scope Turrets",
+}
 
 function ZmKestrelProgramUI:__init() super()
 	self.sel_row = 1
-	self.status_msg = "Click device buttons | [ESC] Close"
+	self.status_msg = "[Gear]Menu/Exit [Red]Capture [Bulb]Light [5700X]AutoWpn"
 	self:InitControls()
 end
 
@@ -73,9 +124,7 @@ function ZmKestrelProgramUI:__finalize()
 end
 
 function ZmKestrelProgramUI:PlaceNorm(wnd, nx, ny, nw, nh)
-	local ax = self.px + nx * self.pw
-	local ay = self.py + ny * self.ph
-	wnd:SetWndPos(vector2():set(ax, ay))
+	wnd:SetWndPos(vector2():set(self.px + nx * self.pw, self.py + ny * self.ph))
 	wnd:SetWndSize(vector2():set(nw * self.pw, nh * self.ph))
 end
 
@@ -93,7 +142,6 @@ function ZmKestrelProgramUI:InitControls()
 	local r = ratio()
 	self.ph = 640
 	self.pw = 320 * r
-	-- Position cleanly on the left-center side so the right-hand weapon stays visible!
 	self.px = 512 - self.pw * 0.5
 	self.py = 36
 
@@ -103,21 +151,19 @@ function ZmKestrelProgramUI:InitControls()
 	self.panel = xml:InitStatic("panel", self)
 	self:PlaceNorm(self.panel, 0, 0, 1, 1)
 
-	-- LCD readout positioned exactly inside the Kestrel 5700X black bezel (x=0.145..0.855, y=0.382..0.556)
 	self.lcd_hdr  = xml:InitTextWnd("lcd_hdr", self)
-	self:PlaceNorm(self.lcd_hdr, 0.155, 0.386, 0.690, 0.028)
+	self:PlaceNorm(self.lcd_hdr, 0.150, 0.383, 0.700, 0.028)
 
 	self.lcd_body = xml:InitTextWnd("lcd_body", self)
-	self:PlaceNorm(self.lcd_body, 0.155, 0.415, 0.690, 0.138)
+	self:PlaceNorm(self.lcd_body, 0.150, 0.412, 0.700, 0.145)
 
-	-- Status / control hint bar directly beneath the Kestrel
 	self.hint_bg = xml:InitStatic("hint_bg", self)
-	self.hint_bg:SetWndPos(vector2():set(self.px - 20 * r, self.py + self.ph + 8))
-	self.hint_bg:SetWndSize(vector2():set(self.pw + 40 * r, 46))
+	self.hint_bg:SetWndPos(vector2():set(self.px - 24 * r, self.py + self.ph + 8))
+	self.hint_bg:SetWndSize(vector2():set(self.pw + 48 * r, 46))
 
 	self.hint_txt = xml:InitTextWnd("hint_txt", self)
-	self.hint_txt:SetWndPos(vector2():set(self.px - 14 * r, self.py + self.ph + 11))
-	self.hint_txt:SetWndSize(vector2():set(self.pw + 28 * r, 40))
+	self.hint_txt:SetWndPos(vector2():set(self.px - 18 * r, self.py + self.ph + 11))
+	self.hint_txt:SetWndSize(vector2():set(self.pw + 36 * r, 40))
 
 	-- Physical clickable Kestrel 5700X buttons aligned 1:1 to rendered buttons on ui_zm_kestrel_panel.dds
 	self:AddHitBtn(xml, "k_gear",    0.18, 0.62, 0.21, 0.09, self.OnGear)
@@ -133,18 +179,36 @@ function ZmKestrelProgramUI:InitControls()
 end
 
 function ZmKestrelProgramUI:MaxRows(mode)
-	if mode == 3 then return 5 end -- Range, Wind Spd, Wind Clk, Incl, Azim
-	if mode == 4 then return 4 end -- MV, BC, Zero, Bore
+	if mode == 1 then return 3 end -- 1=Solution/Dial, 2=Tgt..., 3=Wind...
+	if mode == 2 then return 10 end -- Targets A..J
+	if mode == 3 then return 10 end -- Range Card rows
+	if mode == 4 then return 4 end -- Environment view
+	if mode == 5 then return #K_GEAR_ITEMS end
+	if mode == 6 then return 8 end -- Gun profile lines
+	if mode == 7 then return 4 end -- Cal MV / Cal DSF
+	if mode == 8 then return 6 end -- Target edit fields
+	if mode == 9 then return 4 end -- System settings
 	return 3
 end
 
+-- Real Kestrel Gear button = Options Menu from Main, or Back/Exit to Main from any submenu!
 function ZmKestrelProgramUI:OnGear()
 	play_click()
 	local ds = zm_f11_ballistics.get_device_state()
 	if not ds.kestrel_power then return end
-	ds.kestrel_mode = (ds.kestrel_mode % 4) + 1
-	self.sel_row = 1
-	self.status_msg = "Mode: " .. K_MODES[ds.kestrel_mode]
+	if ds.kestrel_mode == 1 then
+		ds.kestrel_mode = 5 -- Open Ballistics Main Menu
+		self.sel_row = 1
+		self.status_msg = "Ballistics Menu (Up/Dn + Enter, Gear=Exit)"
+	elseif ds.kestrel_mode == 5 then
+		ds.kestrel_mode = 1 -- Exit back to Main Ballistics Screen
+		self.sel_row = 2
+		self.status_msg = "Main Ballistics Screen"
+	else
+		ds.kestrel_mode = 1
+		self.sel_row = 2
+		self.status_msg = "Returned to Main Ballistics Screen"
+	end
 	self:Refresh()
 end
 
@@ -154,7 +218,7 @@ function ZmKestrelProgramUI:OnCapture()
 	if not ds.kestrel_power then return end
 	zm_f11_ballistics.sync_atmos_from_kestrel()
 	zm_f11_ballistics.solve_programmed_target()
-	self.status_msg = "Captured live wind, temp & station pressure!"
+	self.status_msg = sformat("Captured Wind %.1f/%.1f @ %d:00 + Live Atmos", ds.prog_wind_speed, ds.prog_wind2_speed, ds.prog_wind_clock)
 	self:Refresh()
 end
 
@@ -171,7 +235,7 @@ function ZmKestrelProgramUI:OnPower()
 	play_click()
 	local ds = zm_f11_ballistics.get_device_state()
 	ds.kestrel_power = not ds.kestrel_power
-	self.status_msg = ds.kestrel_power and "Kestrel 5700X powered ON" or "Kestrel 5700X powered OFF"
+	self.status_msg = ds.kestrel_power and "Kestrel 5700X Elite ON" or "Kestrel 5700X Elite OFF"
 	self:Refresh()
 end
 
@@ -181,7 +245,7 @@ function ZmKestrelProgramUI:OnAutoDetect()
 	ds.kestrel_power = true
 	local prof = zm_f11_ballistics.detect_weapon_profile()
 	zm_f11_ballistics.solve_programmed_target()
-	self.status_msg = sformat("Synced rifle: %s (%s, %dm/s)", prof.name, prof.caliber, prof.mv)
+	self.status_msg = sformat("Gun Sync: %s (%s %dm/s)", prof.name, prof.caliber, prof.mv)
 	self:Refresh()
 end
 
@@ -205,39 +269,84 @@ end
 
 function ZmKestrelProgramUI:StepField(delta)
 	play_click()
-	local ds = zm_f11_ballistics.get_device_state()
+	local B = zm_f11_ballistics
+	local ds = B.get_device_state()
 	if not ds.kestrel_power then return end
 	local m = ds.kestrel_mode
-	if m == 1 or m == 3 then
-		-- Ballistics / Target Card direct tuning
-		local row = (m == 1) and self.sel_row or self.sel_row
-		if row == 1 then
+
+	if m == 1 then
+		-- Real Kestrel Main Screen: Left/Right on Tgt cycles A-J, on Wind adjusts W1/W2!
+		if self.sel_row == 2 then
+			local nxt = ((ds.active_target - 1 + delta) % 10) + 1
+			B.set_active_target_slot(nxt)
+			self.status_msg = "Selected Target [" .. B.get_target_slot(nxt).name .. "]"
+		elseif self.sel_row == 3 then
+			ds.prog_wind_speed  = mmin(25, mmax(0, mfloor((ds.prog_wind_speed + delta * 0.5) * 10 + 0.5) / 10))
+			ds.prog_wind2_speed = mmin(30, mmax(ds.prog_wind_speed, mfloor((ds.prog_wind2_speed + delta * 0.5) * 10 + 0.5) / 10))
+		else
+			-- Cycle main views just like Kestrel Up/Down/Left/Right
 			ds.prog_range_m = mmin(1500, mmax(50, ds.prog_range_m + delta * 25))
-		elseif row == 2 then
-			ds.prog_wind_speed = mmin(25, mmax(0, mfloor((ds.prog_wind_speed + delta * 0.5) * 10 + 0.5) / 10))
-		elseif row == 3 then
-			ds.prog_wind_clock = ((ds.prog_wind_clock - 1 + delta) % 12) + 1
-		elseif row == 4 then
-			ds.prog_incl_deg = mmin(60, mmax(-60, ds.prog_incl_deg + delta * 5))
-		elseif row == 5 then
-			ds.prog_azim_deg = (ds.prog_azim_deg + delta * 15) % 360
 		end
-	elseif m == 4 then
-		-- Gun Profile manual shooter truing
-		local prof = zm_f11_ballistics.detect_weapon_profile()
-		if prof.wpn_id > 0 then
-			if self.sel_row == 1 then
-				zm_f11_ballistics.set_weapon_truing(prof.wpn_id, { mv = prof.mv + delta * 5 })
-			elseif self.sel_row == 2 then
-				zm_f11_ballistics.set_weapon_truing(prof.wpn_id, { bc_g1 = mfloor((prof.bc_g1 + delta * 0.01) * 100 + 0.5) / 100 })
-			elseif self.sel_row == 3 then
-				zm_f11_ballistics.set_weapon_truing(prof.wpn_id, { zero_m = prof.zero_m + delta * 25 })
-			elseif self.sel_row == 4 then
-				zm_f11_ballistics.set_weapon_truing(prof.wpn_id, { bore_cm = mfloor((prof.bore_cm + delta * 0.2) * 10 + 0.5) / 10 })
-			end
+	elseif m == 2 then
+		-- Target Card: Left/Right adjusts highlighted target's range!
+		B.set_active_target_slot(self.sel_row)
+		ds.prog_range_m = mmin(1500, mmax(50, ds.prog_range_m + delta * 25))
+	elseif m == 6 then
+		-- Gun Profile editor
+		local prof = B.detect_weapon_profile()
+		if self.sel_row == 1 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { mv = prof.mv + delta * 5 })
+		elseif self.sel_row == 2 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { bc_g1 = mfloor((prof.bc_g1 + delta * 0.01) * 100 + 0.5) / 100 })
+		elseif self.sel_row == 3 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { zero_m = prof.zero_m + delta * 25 })
+		elseif self.sel_row == 4 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { bore_cm = mfloor((prof.bore_cm + delta * 0.2) * 10 + 0.5) / 10 })
+		elseif self.sel_row == 5 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { dsf = mfloor((prof.dsf + delta * 0.01) * 100 + 0.5) / 100 })
+		elseif self.sel_row == 6 then
+			ds.aero_jump = not ds.aero_jump
+		elseif self.sel_row == 7 then
+			ds.spin_drift = not ds.spin_drift
+		elseif self.sel_row == 8 then
+			ds.coriolis_on = not ds.coriolis_on
+		end
+	elseif m == 7 then
+		-- Cal MV / Cal DSF Wizard
+		if self.sel_row == 1 then
+			ds.true_obs_range_m = mmin(1500, mmax(200, ds.true_obs_range_m + delta * 50))
+		elseif self.sel_row == 2 then
+			ds.true_obs_elev_mil = mmin(30, mmax(0.5, mfloor((ds.true_obs_elev_mil + delta * 0.1) * 10 + 0.5) / 10))
+		end
+	elseif m == 8 then
+		-- Target Edit Submenu
+		if self.sel_row == 1 then
+			ds.prog_range_m = mmin(1500, mmax(50, ds.prog_range_m + delta * 25))
+		elseif self.sel_row == 2 then
+			ds.prog_azim_deg = (ds.prog_azim_deg + delta * 15) % 360
+		elseif self.sel_row == 3 then
+			ds.prog_incl_deg = mmin(60, mmax(-60, ds.prog_incl_deg + delta * 5))
+		elseif self.sel_row == 4 then
+			ds.prog_wind_speed = mmin(25, mmax(0, mfloor((ds.prog_wind_speed + delta * 0.5) * 10 + 0.5) / 10))
+			if ds.prog_wind2_speed < ds.prog_wind_speed then ds.prog_wind2_speed = ds.prog_wind_speed end
+		elseif self.sel_row == 5 then
+			ds.prog_wind2_speed = mmin(30, mmax(ds.prog_wind_speed, mfloor((ds.prog_wind2_speed + delta * 0.5) * 10 + 0.5) / 10))
+		elseif self.sel_row == 6 then
+			ds.prog_wind_clock = ((ds.prog_wind_clock - 1 + delta) % 12) + 1
+		end
+	elseif m == 9 then
+		-- System Settings
+		if self.sel_row == 1 then
+			ds.unit_angle = (ds.unit_angle == "MIL") and "MOA" or "MIL"
+		elseif self.sel_row == 2 then
+			ds.unit_dist = (ds.unit_dist == "m") and "yd" or "m"
+		elseif self.sel_row == 3 then
+			ds.range_card_step = (ds.range_card_step == 100) and 50 or 100
+		elseif self.sel_row == 4 then
+			ds.kestrel_backlight = (ds.kestrel_backlight + 1) % 3
 		end
 	end
-	zm_f11_ballistics.solve_programmed_target()
+	B.solve_programmed_target()
 	self:Refresh()
 end
 
@@ -246,30 +355,89 @@ function ZmKestrelProgramUI:OnRight() self:StepField(1)  end
 
 function ZmKestrelProgramUI:OnEnter()
 	play_beep()
-	local ds = zm_f11_ballistics.get_device_state()
+	local B = zm_f11_ballistics
+	local ds = B.get_device_state()
 	if not ds.kestrel_power then return end
-	if ds.kestrel_mode == 1 then
-		local pt = zm_f11_ballistics.solve_programmed_target()
-		if zm_f11_ballistics.apply_solution_to_turrets(pt) then
-			self.status_msg = sformat("Dialed scope: E %+.1fM | W %+.1fM", pt.elev_mil, (pt.wind_mil or 0) + (pt.drift_mil or 0))
+	local m = ds.kestrel_mode
+
+	if m == 1 then
+		if self.sel_row == 1 then
+			local pt = B.solve_programmed_target()
+			if B.apply_solution_to_turrets(pt) then
+				self.status_msg = sformat("Dialed F05: E %+.1fM | W %+.1fM", pt.elev_mil, pt.wind1_mil or 0)
+			else
+				self.status_msg = "Hold ready (equip scoped rifle to dial F05 turrets)"
+			end
+		elseif self.sel_row == 2 then
+			ds.kestrel_mode = 8 -- Open Target Edit submenu!
+			self.sel_row = 1
+			self.status_msg = "Editing Target [" .. B.get_target_slot().name .. "] (Gear=Back)"
 		else
-			self.status_msg = "Computed hold (equip scoped rifle to auto-dial turrets)"
+			B.sync_atmos_from_kestrel()
+			self.status_msg = "Captured live Wind1/Wind2 & Clock!"
 		end
-	elseif ds.kestrel_mode == 2 then
-		zm_f11_ballistics.sync_atmos_from_kestrel()
-		self.status_msg = "Environment captured & saved to ballistic solver"
-	elseif ds.kestrel_mode == 3 then
-		if zm_f11_ballistics.sync_target_from_lrf() then
-			self.status_msg = "Pulled range, incl & azim from Vector 21 LRF!"
+	elseif m == 2 then
+		-- Select Target A-J and return to Main Ballistics Screen
+		B.set_active_target_slot(self.sel_row)
+		ds.kestrel_mode = 1
+		self.sel_row = 1
+		self.status_msg = "Active Target -> [" .. B.get_target_slot().name .. "]"
+	elseif m == 3 then
+		-- Select Range Card row and dial scope!
+		ds.prog_range_m = self.sel_row * ds.range_card_step
+		local pt = B.solve_programmed_target()
+		B.apply_solution_to_turrets(pt)
+		self.status_msg = sformat("Range Card %dm dialed!", ds.prog_range_m)
+	elseif m == 4 then
+		B.sync_atmos_from_kestrel()
+		self.status_msg = "Environment locked into AB solver!"
+	elseif m == 5 then
+		-- Execute Gear Main Menu selection
+		if self.sel_row == 1 then ds.kestrel_mode = 2; self.sel_row = ds.active_target
+		elseif self.sel_row == 2 then ds.kestrel_mode = 3; self.sel_row = 1
+		elseif self.sel_row == 3 then ds.kestrel_mode = 6; self.sel_row = 1
+		elseif self.sel_row == 4 then ds.kestrel_mode = 7; self.sel_row = 1
+		elseif self.sel_row == 5 then ds.kestrel_mode = 4; self.sel_row = 1
+		elseif self.sel_row == 6 then
+			if B.sync_target_from_lrf() then
+				ds.kestrel_mode = 1; self.sel_row = 1
+				self.status_msg = "LiNK: Pulled Range/DoF/Incl from Vector 21!"
+			else
+				self.status_msg = "LiNK: No Vector 21 ping yet (press [Home] first)"
+			end
+		elseif self.sel_row == 7 then ds.kestrel_mode = 9; self.sel_row = 1
+		elseif self.sel_row == 8 then
+			local pt = B.solve_programmed_target()
+			B.apply_solution_to_turrets(pt)
+			ds.kestrel_mode = 1; self.sel_row = 1
+			self.status_msg = "Dialed F05 scope turrets!"
+		end
+	elseif m == 6 then
+		local prof = B.detect_weapon_profile()
+		B.reset_weapon_truing(prof.wpn_id)
+		self.status_msg = "Reset Gun Profile to auto-detected rifle defaults"
+	elseif m == 7 then
+		local prof = B.detect_weapon_profile()
+		if self.sel_row == 3 then
+			local new_mv = B.calibrate_mv(ds.true_obs_range_m, ds.true_obs_elev_mil)
+			if prof.wpn_id > 0 then B.set_weapon_truing(prof.wpn_id, { mv = new_mv }) end
+			self.status_msg = sformat("Accepted Cal MV: %d m/s!", new_mv)
+		elseif self.sel_row == 4 then
+			local new_dsf = B.calibrate_dsf(ds.true_obs_range_m, ds.true_obs_elev_mil)
+			if prof.wpn_id > 0 then B.set_weapon_truing(prof.wpn_id, { dsf = new_dsf }) end
+			self.status_msg = sformat("Accepted Cal DSF: %.3f!", new_dsf)
+		end
+	elseif m == 8 then
+		if B.sync_target_from_lrf() then
+			self.status_msg = "Pulled live Vector 21 ping into Target [" .. B.get_target_slot().name .. "]"
 		else
-			self.status_msg = "No Vector 21 ping yet — use D-Pad to enter range"
+			ds.kestrel_mode = 1; self.sel_row = 1
 		end
-	elseif ds.kestrel_mode == 4 then
-		local prof = zm_f11_ballistics.detect_weapon_profile()
-		zm_f11_ballistics.reset_weapon_truing(prof.wpn_id)
-		self.status_msg = "Reset rifle profile to auto-detected factory specs"
+	elseif m == 9 then
+		self:StepField(1)
+		return
 	end
-	zm_f11_ballistics.solve_programmed_target()
+	B.solve_programmed_target()
 	self:Refresh()
 end
 
@@ -278,20 +446,19 @@ function ZmKestrelProgramUI:Refresh()
 	local ds = B.get_device_state()
 	local bl = ds.kestrel_backlight
 
-	-- Tint LCD text for OFF / WHITE / RED NV backlight
 	if not ds.kestrel_power then
-		set_color(self.lcd_hdr,  200, 60, 64, 52)
-		set_color(self.lcd_body, 200, 60, 64, 52)
+		set_color(self.lcd_hdr,  180, 62, 66, 54)
+		set_color(self.lcd_body, 180, 62, 66, 54)
 		self.lcd_hdr:SetText("KESTREL 5700X  [OFF]")
 		self.lcd_body:SetText("\\n  POWER OFF\\n  Click [Power] bottom-left")
 		self.hint_txt:SetText(self.status_msg)
 		return
 	elseif bl == 2 then
-		set_color(self.lcd_hdr,  255, 165, 22, 18)
+		set_color(self.lcd_hdr,  255, 165, 20, 16)
 		set_color(self.lcd_body, 255, 145, 18, 14)
 	else
-		set_color(self.lcd_hdr,  255, 18, 22, 14)
-		set_color(self.lcd_body, 255, 18, 22, 14)
+		set_color(self.lcd_hdr,  255, 16, 20, 12)
+		set_color(self.lcd_body, 255, 16, 20, 12)
 	end
 
 	local pt, prof = B.solve_programmed_target()
@@ -299,50 +466,136 @@ function ZmKestrelProgramUI:Refresh()
 	local m = ds.kestrel_mode
 	local sel = function(r) return (self.sel_row == r) and ">" or " " end
 
-	self.lcd_hdr:SetText(sformat("%s  [BL:%s]", K_MODES[m], K_BACKLIGHTS[bl + 1]))
-
 	if m == 1 then
-		local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
-		local wdir = tw >= 0 and "R" or "L"
+		-- IDENTICAL TO REAL KESTREL 5700X ELITE MAIN SCREEN (matches user's uploaded photo 1:1!)
+		local ev, au = fmt_ang(pt.elev_mil or 0, ds)
+		local w1, _  = fmt_ang(pt.wind1_mil or 0, ds)
+		local w2, _  = fmt_ang(pt.wind2_mil or 0, ds)
+		local ed = ev >= 0 and "U" or "D"
+		local wd = (pt.wind1_mil or 0) >= 0 and "R" or "L"
+		local dist_v, du = fmt_dist(ds.prog_range_m, ds)
+		local wspd_v, wu = fmt_wind(ds.prog_wind_speed, ds)
+		self.lcd_hdr:SetText(sformat("%sE %5.2f%s %s  [%s]", sel(1), mabs(ev), ed, au, pt.target_name or "A"))
 		local lines = {
-			sformat(" E %+5.2f U MIL (%dc)", pt.elev_mil or 0, mfloor((pt.elev_mil or 0) * 10 + 0.5)),
-			sformat(" W  %4.2f %s MIL  %.2fs", mabs(tw), wdir, pt.tof or 0),
-			sformat("%sTgt: %4dm  Az:%03d", sel(1), ds.prog_range_m, ds.prog_azim_deg),
-			sformat("%sWnd: %.1fm/s @ %dh", sel(2), ds.prog_wind_speed, ds.prog_wind_clock),
-			sformat("%sClk:%2dh  [ENT=DIAL]", sel(3), ds.prog_wind_clock),
+			sformat(" W %4.2f/%4.2f%s %s", mabs(w1), mabs(w2), wd, pt.transonic and "*M" or ""),
+			"--------------------",
+			sformat("%sTgt.. %03dd %4d%s", sel(2), ds.prog_azim_deg, dist_v, du),
+			sformat("%sWind. %2d:00 %.1f%s", sel(3), ds.prog_wind_clock, wspd_v, wu),
+			sformat(" %s %dm/s", prof.caliber:sub(1, 10), prof.mv),
 		}
 		self.lcd_body:SetText(table.concat(lines, "\\n"))
 	elseif m == 2 then
-		local lines = {
-			sformat(" Temp:  %5.1f C", e.temp_c),
-			sformat(" Press: %5.0f hPa", e.pressure_hpa),
-			sformat(" Hum:   %4d %%", mfloor(e.humidity * 100)),
-			sformat(" Dens:  %.3fx STD", e.density_ratio),
-			sformat(" LiveW: %.1fm/s  [CAP]", e.wind_speed),
-		}
+		-- Real Kestrel Target Card (A-J)
+		self.lcd_hdr:SetText("TARGET CARD (A-J)")
+		local all = B.get_all_targets()
+		local start_i = mmax(1, mmin(6, self.sel_row - 2))
+		local lines = {}
+		for i = start_i, mmin(10, start_i + 4) do
+			local pti = B.solve_programmed_target(nil, i)
+			local ev, _ = fmt_ang(pti.elev_mil or 0, ds)
+			local w1, _ = fmt_ang(pti.wind1_mil or 0, ds)
+			local dv, du = fmt_dist(all[i].range_m, ds)
+			lines[#lines + 1] = sformat("%s[%s] %4d%s %+4.1f %4.1f%s",
+				sel(i), all[i].name, dv, du, ev, mabs(w1), (pti.wind1_mil or 0) >= 0 and "R" or "L")
+		end
 		self.lcd_body:SetText(table.concat(lines, "\\n"))
 	elseif m == 3 then
+		-- Real Kestrel Range Card
+		self.lcd_hdr:SetText(sformat("RANGE CARD (%dm INC)", ds.range_card_step))
+		local start_i = mmax(1, mmin(6, self.sel_row - 2))
+		local lines = { " RNG   ELV  WND  TOF" }
+		for i = start_i, mmin(10, start_i + 3) do
+			local rm = i * ds.range_card_step
+			local p = B.solve_ballistic_point(rm, prof.mv, prof.gravity, prof.air_k, {
+				density_ratio = e.density_ratio, temp_v_mult = B.temp_velocity_mult(e.temp_c),
+				azim_deg = ds.prog_azim_deg, incl_deg = ds.prog_incl_deg,
+				cross_right = ds.prog_wind_speed, coriolis = ds.coriolis_on, spin = ds.spin_drift, wind = true,
+			})
+			local ev, _ = fmt_ang(p.elev_mil or 0, ds)
+			local wv, _ = fmt_ang(mabs((p.wind_mil or 0) + (p.drift_mil or 0)), ds)
+			lines[#lines + 1] = sformat("%s%4d %4.1f %4.1f %.2fs", sel(i), rm, ev, wv, p.tof or 0)
+		end
+		self.lcd_body:SetText(table.concat(lines, "\\n"))
+	elseif m == 4 then
+		-- Real Kestrel Environment Screen
+		local da = B.density_altitude_m(e.temp_c, e.pressure_hpa, e.humidity)
+		self.lcd_hdr:SetText("ENVIRONMENT  [LIVE]")
 		local lines = {
-			sformat("%sRange: %4d m", sel(1), ds.prog_range_m),
-			sformat("%sWindS: %4.1f m/s", sel(2), ds.prog_wind_speed),
-			sformat("%sWindC: %2d o'clock", sel(3), ds.prog_wind_clock),
-			sformat("%sIncl:  %+3d deg", sel(4), ds.prog_incl_deg),
-			sformat("%sAzim:  %03d deg [LRF]", sel(5), ds.prog_azim_deg),
+			sformat(" Temp: %5.1f C  RH:%d%%", e.temp_c, mfloor(e.humidity * 100)),
+			sformat(" StnP: %5.0f hPa", e.pressure_hpa),
+			sformat(" DAlt: %+5d m", da),
+			sformat(" Wind: %4.1f m/s (Live)", e.wind_speed),
+			sformat(" Snd:  %4.0f m/s", B.speed_of_sound(e.temp_c)),
 		}
 		self.lcd_body:SetText(table.concat(lines, "\\n"))
-	else
-		local tag = prof.trued and "*" or ""
-		local lines = {
-			sformat(" %s (%s)", prof.caliber, prof.suppressed and "SUP" or "STD"),
-			sformat("%sMV%s:   %4d m/s", sel(1), tag, prof.mv),
+	elseif m == 5 then
+		-- Real Kestrel Gear Main Menu
+		self.lcd_hdr:SetText("MAIN MENU  [Gear=Exit]")
+		local start_i = mmax(1, mmin(#K_GEAR_ITEMS - 4, self.sel_row - 2))
+		local lines = {}
+		for i = start_i, mmin(#K_GEAR_ITEMS, start_i + 4) do
+			lines[#lines + 1] = sformat("%s%s", sel(i), K_GEAR_ITEMS[i])
+		end
+		self.lcd_body:SetText(table.concat(lines, "\\n"))
+	elseif m == 6 then
+		-- Gun Profile Editor
+		self.lcd_hdr:SetText(sformat("GUN: %s", prof.name:sub(1, 14)))
+		local all_rows = {
+			sformat("%sMV:   %4d m/s %s", sel(1), prof.mv, prof.trued and "*" or ""),
 			sformat("%sBC G1: %.3f (%dgr)", sel(2), prof.bc_g1, prof.grain),
-			sformat("%sZero:  %4d m", sel(3), prof.zero_m),
-			sformat("%sBore:  %.1fcm [ENT=RST]", sel(4), prof.bore_cm),
+			sformat("%sZero: %4d m", sel(3), prof.zero_m),
+			sformat("%sBore: %.1f cm", sel(4), prof.bore_cm),
+			sformat("%sDSF:  %.3f", sel(5), prof.dsf or 1.0),
+			sformat("%sAeroJ:%s", sel(6), ds.aero_jump and "ON" or "OFF"),
+			sformat("%sSpin: %s", sel(7), ds.spin_drift and "ON" or "OFF"),
+			sformat("%sCorio:%s", sel(8), ds.coriolis_on and "ON" or "OFF"),
+		}
+		local start_i = mmax(1, mmin(#all_rows - 4, self.sel_row - 2))
+		local vis = {}
+		for i = start_i, mmin(#all_rows, start_i + 4) do vis[#vis + 1] = all_rows[i] end
+		self.lcd_body:SetText(table.concat(vis, "\\n"))
+	elseif m == 7 then
+		-- Real Kestrel Cal MV / Cal DSF Wizard
+		local new_mv = B.calibrate_mv(ds.true_obs_range_m, ds.true_obs_elev_mil)
+		local new_dsf = B.calibrate_dsf(ds.true_obs_range_m, ds.true_obs_elev_mil)
+		self.lcd_hdr:SetText("CAL MV / CAL DSF")
+		local lines = {
+			sformat("%sCal Rng: %4d m", sel(1), ds.true_obs_range_m),
+			sformat("%sObs Drp: %4.1f MIL", sel(2), ds.true_obs_elev_mil),
+			sformat("%sAccept MV:  %4dm/s", sel(3), new_mv),
+			sformat("%sAccept DSF: %.3f", sel(4), new_dsf),
+			" (Press Enter to accept)",
+		}
+		self.lcd_body:SetText(table.concat(lines, "\\n"))
+	elseif m == 8 then
+		-- Target Edit Submenu
+		self.lcd_hdr:SetText(sformat("TARGET [%s] INPUTS", B.get_target_slot().name))
+		local all_rows = {
+			sformat("%sRng:  %4d m", sel(1), ds.prog_range_m),
+			sformat("%sDoF:  %03d deg", sel(2), ds.prog_azim_deg),
+			sformat("%sIdeg: %+3d deg", sel(3), ds.prog_incl_deg),
+			sformat("%sWS1:  %4.1f m/s", sel(4), ds.prog_wind_speed),
+			sformat("%sWS2:  %4.1f m/s", sel(5), ds.prog_wind2_speed),
+			sformat("%sWD:   %2d:00 clk", sel(6), ds.prog_wind_clock),
+		}
+		local start_i = mmax(1, mmin(#all_rows - 4, self.sel_row - 2))
+		local vis = {}
+		for i = start_i, mmin(#all_rows, start_i + 4) do vis[#vis + 1] = all_rows[i] end
+		self.lcd_body:SetText(table.concat(vis, "\\n"))
+	else
+		-- System & Units
+		self.lcd_hdr:SetText("SYSTEM & UNITS")
+		local lines = {
+			sformat("%sAngle:   %s", sel(1), ds.unit_angle),
+			sformat("%sDist:    %s", sel(2), ds.unit_dist == "m" and "Metric (m)" or "Imperial (yd)"),
+			sformat("%sRC Inc:  %d m", sel(3), ds.range_card_step),
+			sformat("%sBklight: %s", sel(4), K_BACKLIGHTS[bl + 1]),
+			" Gear=Back  ESC=Exit",
 		}
 		self.lcd_body:SetText(table.concat(lines, "\\n"))
 	end
 
-	self.hint_txt:SetText(sformat("%s\\n[Gear]Mode [Red]Cap [Bulb]Light [5700X]AutoWpn [ESC]Exit", self.status_msg))
+	self.hint_txt:SetText(sformat("%s\\n[Gear]Menu/Back [Red]Cap [Bulb]Light [5700X]AutoWpn [ESC]Close", self.status_msg))
 end
 
 function ZmKestrelProgramUI:OnKeyboard(dik, keyboard_action)
@@ -365,16 +618,16 @@ function ZmKestrelProgramUI:Close()
 end
 
 -- =====================================================================
--- 2. INTERACTIVE TRIMBLE NOMAD / HORUS ATragMX DIALOG
+-- 2. REAL-LIFE HORUS ATragMX v4 SPLIT-SCREEN ON TRIMBLE NOMAD
 -- =====================================================================
 class "ZmNomadProgramUI" (CUIScriptWnd)
 
-local N_TABS = { "GUN", "ATMOS", "TARGET", "DOPE" }
+local N_TABS = { "Gun", "Atmos", "Tgt", "RCard", "True" }
 
 function ZmNomadProgramUI:__init() super()
 	self.sel_row = 1
 	self.coarse  = false
-	self.status_msg = "Click screen tabs or keypad | [ESC] Close"
+	self.status_msg = "ATragMX Ready | Click Top Tabs or Nomad Keypad"
 	self:InitControls()
 end
 
@@ -383,9 +636,7 @@ function ZmNomadProgramUI:__finalize()
 end
 
 function ZmNomadProgramUI:PlaceNorm(wnd, nx, ny, nw, nh)
-	local ax = self.px + nx * self.pw
-	local ay = self.py + ny * self.ph
-	wnd:SetWndPos(vector2():set(ax, ay))
+	wnd:SetWndPos(vector2():set(self.px + nx * self.pw, self.py + ny * self.ph))
 	wnd:SetWndSize(vector2():set(nw * self.pw, nh * self.ph))
 end
 
@@ -401,10 +652,10 @@ function ZmNomadProgramUI:InitControls()
 	self:SetWndRect(Frect():set(0, 0, 1024, 768))
 	self:SetAutoDelete(true)
 	local r = ratio()
-	self.ph = 670
-	self.pw = 335 * r
+	self.ph = 676
+	self.pw = 342 * r
 	self.px = 512 - self.pw * 0.5
-	self.py = 22
+	self.py = 20
 
 	local xml = CScriptXmlInit()
 	xml:ParseFile("ui_zm_f11_nomad_prog.xml")
@@ -412,98 +663,100 @@ function ZmNomadProgramUI:InitControls()
 	self.panel = xml:InitStatic("panel", self)
 	self:PlaceNorm(self.panel, 0, 0, 1, 1)
 
-	-- 4 Clickable Touchscreen Tabs along top of Nomad 3:4 VGA screen (y=0.180..0.212)
+	-- 5 Real Horus ATragMX Top Menu Buttons across the Nomad VGA header (Gun | Atmos | Tgt | RCard | True)
 	for idx, lbl in ipairs(N_TABS) do
-		local b = self:AddHitBtn(xml, "n_tab_" .. idx, 0.222 + (idx - 1) * 0.139, 0.182, 0.134, 0.028, function(self_u)
+		local b = self:AddHitBtn(xml, "n_tab_" .. idx, 0.220 + (idx - 1) * 0.112, 0.180, 0.109, 0.028, function(self_u)
 			play_click()
 			zm_f11_ballistics.get_device_state().nomad_tab = idx
 			self_u.sel_row = 1
-			self_u.status_msg = "Tab: " .. lbl
+			self_u.status_msg = "ATragMX: " .. lbl
 			self_u:Refresh()
 		end, "tab_btn")
 		b:TextControl():SetText(lbl)
 	end
 
-	-- Live ATragMX VGA display area (x=0.228..0.772, y=0.216..0.522)
-	self.vga_hdr  = xml:InitTextWnd("vga_hdr", self)
-	self:PlaceNorm(self.vga_hdr, 0.230, 0.216, 0.540, 0.026)
+	-- Top sub-header + Dual Split-Screen Panes (for Tgt main view) + Full-width body (for Gun/Atmos/RCard/True)
+	self.vga_hdr   = xml:InitTextWnd("vga_hdr", self)
+	self:PlaceNorm(self.vga_hdr, 0.226, 0.213, 0.548, 0.025)
 
-	self.vga_body = xml:InitTextWnd("vga_body", self)
-	self:PlaceNorm(self.vga_body, 0.230, 0.244, 0.540, 0.248)
+	self.vga_left  = xml:InitTextWnd("vga_left", self)
+	self:PlaceNorm(self.vga_left, 0.226, 0.240, 0.278, 0.254)
 
-	self.vga_foot = xml:InitTextWnd("vga_foot", self)
-	self:PlaceNorm(self.vga_foot, 0.230, 0.496, 0.540, 0.026)
+	self.vga_right = xml:InitTextWnd("vga_right", self)
+	self:PlaceNorm(self.vga_right, 0.506, 0.240, 0.268, 0.254)
 
-	-- Status / hint bar below Nomad
+	self.vga_body  = xml:InitTextWnd("vga_body", self)
+	self:PlaceNorm(self.vga_body, 0.226, 0.240, 0.548, 0.254)
+
+	self.vga_foot  = xml:InitTextWnd("vga_foot", self)
+	self:PlaceNorm(self.vga_foot, 0.226, 0.496, 0.548, 0.026)
+
 	self.hint_bg = xml:InitStatic("hint_bg", self)
-	self.hint_bg:SetWndPos(vector2():set(self.px - 24 * r, self.py + self.ph + 6))
-	self.hint_bg:SetWndSize(vector2():set(self.pw + 48 * r, 46))
+	self.hint_bg:SetWndPos(vector2():set(self.px - 26 * r, self.py + self.ph + 6))
+	self.hint_bg:SetWndSize(vector2():set(self.pw + 52 * r, 46))
 
 	self.hint_txt = xml:InitTextWnd("hint_txt", self)
-	self.hint_txt:SetWndPos(vector2():set(self.px - 18 * r, self.py + self.ph + 9))
-	self.hint_txt:SetWndSize(vector2():set(self.pw + 36 * r, 40))
+	self.hint_txt:SetWndPos(vector2():set(self.px - 20 * r, self.py + self.ph + 9))
+	self.hint_txt:SetWndSize(vector2():set(self.pw + 40 * r, 40))
 
-	-- Physical Clickable Nomad Keypad Buttons aligned 1:1 to rendered keys on ui_zm_nomad_panel.dds
-	-- Row 1: Menu | Sync Kestrel (-) | Sync Vector 21 (-) | OK (Dial Scope)
+	-- Physical Clickable Trimble Nomad Keypad Buttons (aligned 1:1 to rendered keys!)
 	self:AddHitBtn(xml, "n_menu",   0.23, 0.590, 0.11, 0.032, self.OnNextTab)
 	self:AddHitBtn(xml, "n_kest",   0.36, 0.590, 0.11, 0.032, self.OnSyncKestrel)
 	self:AddHitBtn(xml, "n_lrf",    0.53, 0.590, 0.11, 0.032, self.OnSyncLRF)
-	self:AddHitBtn(xml, "n_ok",     0.66, 0.590, 0.11, 0.032, self.OnDialScope)
+	self:AddHitBtn(xml, "n_ok",     0.66, 0.590, 0.11, 0.032, self.OnConfirmAction)
 
-	-- Row 2: Auto-Detect Rifle (arrows) | 7 (Prev Tab) | 8 (Up) | 9 (Next Tab) | Back (Reset Truing)
 	self:AddHitBtn(xml, "n_detect", 0.23, 0.630, 0.11, 0.032, self.OnAutoDetect)
 	self:AddHitBtn(xml, "n_7",      0.37, 0.636, 0.08, 0.028, self.OnPrevTab)
 	self:AddHitBtn(xml, "n_8",      0.46, 0.625, 0.08, 0.038, self.OnUp)
 	self:AddHitBtn(xml, "n_9",      0.55, 0.636, 0.08, 0.028, self.OnNextTab)
 	self:AddHitBtn(xml, "n_reset",  0.66, 0.630, 0.11, 0.032, self.OnResetTruing)
 
-	-- Row 3: 4 (Left/-) | 5 (Solve) | 6 (Right/+) | Send DOPE
 	self:AddHitBtn(xml, "n_4",      0.35, 0.668, 0.10, 0.028, self.OnLeft)
-	self:AddHitBtn(xml, "n_5",      0.46, 0.668, 0.08, 0.028, self.OnSolve)
+	self:AddHitBtn(xml, "n_5",      0.46, 0.668, 0.08, 0.028, self.OnSecondaryAction)
 	self:AddHitBtn(xml, "n_6",      0.55, 0.668, 0.10, 0.028, self.OnRight)
 	self:AddHitBtn(xml, "n_dope",   0.66, 0.668, 0.11, 0.032, self.OnOpenDope)
 
-	-- Row 4: Fn (Coarse x5 step) | 1 (Range -100m) | 2 (Down) | 3 (Range +100m)
 	self:AddHitBtn(xml, "n_fn",     0.23, 0.695, 0.11, 0.032, self.OnToggleFn)
 	self:AddHitBtn(xml, "n_1",      0.37, 0.698, 0.08, 0.028, function(s) s:QuickRange(-100) end)
 	self:AddHitBtn(xml, "n_2",      0.46, 0.698, 0.08, 0.038, self.OnDown)
 	self:AddHitBtn(xml, "n_3",      0.55, 0.698, 0.08, 0.028, function(s) s:QuickRange(100) end)
 
-	-- Row 5: Power (Close) | 0 (Zero Wind/Lead) | Enter (Dial Scope)
 	self:AddHitBtn(xml, "n_power",  0.23, 0.733, 0.11, 0.032, self.Close)
 	self:AddHitBtn(xml, "n_0",      0.46, 0.736, 0.08, 0.028, self.OnZeroWindLead)
-	self:AddHitBtn(xml, "n_enter",  0.66, 0.733, 0.11, 0.032, self.OnDialScope)
+	self:AddHitBtn(xml, "n_enter",  0.66, 0.733, 0.11, 0.032, self.OnConfirmAction)
 end
 
 function ZmNomadProgramUI:MaxRows(tab)
-	if tab == 1 then return 4 end -- MV, BC, Zero, Bore
-	if tab == 2 then return 3 end -- Temp, Press, Humidity
-	if tab == 3 then return 6 end -- Range, Wind Spd, Wind Clk, Incl, Azim, Lead Spd
-	return 10
+	if tab == 1 then return 8 end -- GunList Profile fields
+	if tab == 2 then return 4 end -- Atmos fields
+	if tab == 3 then return 8 end -- Split-screen Tgt: Slot A-D, Dir, W1, W2, WD, IA, TS, TR
+	if tab == 4 then return 10 end -- Range Card rows
+	if tab == 5 then return 4 end -- Truing Drop (Cal MV / DSF)
+	return 6
 end
 
 function ZmNomadProgramUI:OnNextTab()
 	play_click()
 	local ds = zm_f11_ballistics.get_device_state()
-	ds.nomad_tab = (ds.nomad_tab % 4) + 1
+	ds.nomad_tab = (ds.nomad_tab % #N_TABS) + 1
 	self.sel_row = 1
-	self.status_msg = "Tab: " .. N_TABS[ds.nomad_tab]
+	self.status_msg = "ATragMX: " .. N_TABS[ds.nomad_tab]
 	self:Refresh()
 end
 
 function ZmNomadProgramUI:OnPrevTab()
 	play_click()
 	local ds = zm_f11_ballistics.get_device_state()
-	ds.nomad_tab = ((ds.nomad_tab - 2) % 4) + 1
+	ds.nomad_tab = ((ds.nomad_tab - 2) % #N_TABS) + 1
 	self.sel_row = 1
-	self.status_msg = "Tab: " .. N_TABS[ds.nomad_tab]
+	self.status_msg = "ATragMX: " .. N_TABS[ds.nomad_tab]
 	self:Refresh()
 end
 
 function ZmNomadProgramUI:OnToggleFn()
 	play_click()
 	self.coarse = not self.coarse
-	self.status_msg = self.coarse and "Fn COARSE step (x5) active" or "Normal FINE step (x1)"
+	self.status_msg = self.coarse and "Fn COARSE step (x5)" or "Fn FINE step (x1)"
 	self:Refresh()
 end
 
@@ -516,7 +769,7 @@ function ZmNomadProgramUI:OnSyncKestrel()
 	end
 	zm_f11_ballistics.sync_atmos_from_kestrel()
 	zm_f11_ballistics.solve_programmed_target()
-	self.status_msg = "BT Sync: pulled live Temp/Press/Wind from Kestrel!"
+	self.status_msg = "BT LiNK: synced Temp/Press/RH/W1/W2 from Kestrel!"
 	self:Refresh()
 end
 
@@ -524,7 +777,7 @@ function ZmNomadProgramUI:OnSyncLRF()
 	play_beep()
 	if zm_f11_ballistics.sync_target_from_lrf() then
 		zm_f11_ballistics.solve_programmed_target()
-		self.status_msg = "RS-232 Sync: pulled Range/Incl/Azim from Vector 21!"
+		self.status_msg = "RS-232: synced TR/IA/Dir from Vector 21 LRF!"
 	else
 		self.status_msg = "No Vector 21 ping yet — lase target with [Home] first"
 	end
@@ -535,7 +788,7 @@ function ZmNomadProgramUI:OnAutoDetect()
 	play_beep()
 	local prof = zm_f11_ballistics.detect_weapon_profile()
 	zm_f11_ballistics.solve_programmed_target()
-	self.status_msg = sformat("Auto-detected: %s (%s, %dm/s)", prof.name, prof.caliber, prof.mv)
+	self.status_msg = sformat("GunList Auto: %s (%s %dm/s)", prof.name, prof.caliber, prof.mv)
 	self:Refresh()
 end
 
@@ -544,17 +797,18 @@ function ZmNomadProgramUI:OnResetTruing()
 	local prof = zm_f11_ballistics.detect_weapon_profile()
 	zm_f11_ballistics.reset_weapon_truing(prof.wpn_id)
 	zm_f11_ballistics.solve_programmed_target()
-	self.status_msg = "Gun profile reset to auto-detected weapon defaults"
+	self.status_msg = "Reset Gun Profile to factory auto-detected specs"
 	self:Refresh()
 end
 
 function ZmNomadProgramUI:OnZeroWindLead()
 	play_click()
 	local ds = zm_f11_ballistics.get_device_state()
-	ds.prog_wind_speed = 0
-	ds.prog_target_ms  = 0
+	ds.prog_wind_speed  = 0
+	ds.prog_wind2_speed = 0
+	ds.prog_target_ms   = 0
 	zm_f11_ballistics.solve_programmed_target()
-	self.status_msg = "Zeroed wind speed & target lead speed"
+	self.status_msg = "Zeroed WS1/WS2 & Target Speed"
 	self:Refresh()
 end
 
@@ -563,29 +817,53 @@ function ZmNomadProgramUI:QuickRange(delta)
 	local ds = zm_f11_ballistics.get_device_state()
 	ds.prog_range_m = mmin(1500, mmax(50, ds.prog_range_m + delta))
 	zm_f11_ballistics.solve_programmed_target()
-	self.status_msg = sformat("Target range set to %d m", ds.prog_range_m)
+	self.status_msg = sformat("Target Range (TR) = %d m", ds.prog_range_m)
 	self:Refresh()
 end
 
-function ZmNomadProgramUI:OnSolve()
+function ZmNomadProgramUI:OnSecondaryAction()
 	play_beep()
-	local pt = zm_f11_ballistics.solve_programmed_target()
-	local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
-	self.status_msg = sformat("Solved: E %+.2fM | W %.2f%s | ToF %.2fs", pt.elev_mil, mabs(tw), tw >= 0 and "R" or "L", pt.tof or 0)
-	self:Refresh()
-end
-
-function ZmNomadProgramUI:OnDialScope()
-	play_beep()
-	local ds = zm_f11_ballistics.get_device_state()
-	if ds.nomad_tab == 4 then
-		-- Clicking OK/Enter on DOPE tab selects that row's range (100..1000m) and dials it!
-		ds.prog_range_m = self.sel_row * 100
+	local B = zm_f11_ballistics
+	local ds = B.get_device_state()
+	if ds.nomad_tab == 5 then
+		-- Keypad '5' on Truing tab accepts Calibrated DSF!
+		local new_dsf = B.calibrate_dsf(ds.true_obs_range_m, ds.true_obs_elev_mil)
+		local prof = B.detect_weapon_profile()
+		if prof.wpn_id > 0 then B.set_weapon_truing(prof.wpn_id, { dsf = new_dsf }) end
+		self.status_msg = sformat("Truing Accepted: DSF = %.3f", new_dsf)
+	else
+		local pt = B.solve_programmed_target()
+		self.status_msg = sformat("Solved: E %+.2fM | W1 %.2f / W2 %.2f | %.2fs",
+			pt.elev_mil or 0, mabs(pt.wind1_mil or 0), mabs(pt.wind2_mil or 0), pt.tof or 0)
 	end
-	local pt = zm_f11_ballistics.solve_programmed_target()
-	if zm_f11_ballistics.apply_solution_to_turrets(pt) then
-		local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
-		self.status_msg = sformat("Dialed F05 turrets (%dm): E %+.1fM, W %+.1fM", ds.prog_range_m, pt.elev_mil, tw)
+	self:Refresh()
+end
+
+function ZmNomadProgramUI:OnConfirmAction()
+	play_beep()
+	local B = zm_f11_ballistics
+	local ds = B.get_device_state()
+	if ds.nomad_tab == 5 then
+		local prof = B.detect_weapon_profile()
+		if self.sel_row == 4 then
+			local new_dsf = B.calibrate_dsf(ds.true_obs_range_m, ds.true_obs_elev_mil)
+			if prof.wpn_id > 0 then B.set_weapon_truing(prof.wpn_id, { dsf = new_dsf }) end
+			self.status_msg = sformat("Accepted Trued DSF: %.3f!", new_dsf)
+		else
+			local new_mv = B.calibrate_mv(ds.true_obs_range_m, ds.true_obs_elev_mil)
+			if prof.wpn_id > 0 then B.set_weapon_truing(prof.wpn_id, { mv = new_mv }) end
+			self.status_msg = sformat("Accepted Trued MV: %d m/s!", new_mv)
+		end
+		B.solve_programmed_target()
+		self:Refresh()
+		return
+	end
+	if ds.nomad_tab == 4 then
+		ds.prog_range_m = self.sel_row * ds.range_card_step
+	end
+	local pt = B.solve_programmed_target()
+	if B.apply_solution_to_turrets(pt) then
+		self.status_msg = sformat("Dialed F05 (%dm): E %+.1fM, W %+.1fM", ds.prog_range_m, pt.elev_mil, pt.wind1_mil or 0)
 	else
 		self.status_msg = "Solution updated (equip scoped rifle to dial F05 turrets)"
 	end
@@ -616,47 +894,72 @@ end
 
 function ZmNomadProgramUI:StepField(delta)
 	play_click()
+	local B = zm_f11_ballistics
 	local mul = self.coarse and 5 or 1
-	local ds = zm_f11_ballistics.get_device_state()
+	local ds = B.get_device_state()
 	local tab = ds.nomad_tab
+
 	if tab == 1 then
-		local prof = zm_f11_ballistics.detect_weapon_profile()
-		if prof.wpn_id > 0 then
-			if self.sel_row == 1 then
-				zm_f11_ballistics.set_weapon_truing(prof.wpn_id, { mv = prof.mv + delta * 5 * mul })
-			elseif self.sel_row == 2 then
-				zm_f11_ballistics.set_weapon_truing(prof.wpn_id, { bc_g1 = mfloor((prof.bc_g1 + delta * 0.01 * mul) * 100 + 0.5) / 100 })
-			elseif self.sel_row == 3 then
-				zm_f11_ballistics.set_weapon_truing(prof.wpn_id, { zero_m = prof.zero_m + delta * 25 * mul })
-			elseif self.sel_row == 4 then
-				zm_f11_ballistics.set_weapon_truing(prof.wpn_id, { bore_cm = mfloor((prof.bore_cm + delta * 0.2 * mul) * 10 + 0.5) / 10 })
-			end
+		local prof = B.detect_weapon_profile()
+		if self.sel_row == 1 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { mv = prof.mv + delta * 5 * mul })
+		elseif self.sel_row == 2 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { bc_g1 = mfloor((prof.bc_g1 + delta * 0.01 * mul) * 100 + 0.5) / 100 })
+		elseif self.sel_row == 3 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { zero_m = prof.zero_m + delta * 25 * mul })
+		elseif self.sel_row == 4 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { bore_cm = mfloor((prof.bore_cm + delta * 0.2 * mul) * 10 + 0.5) / 10 })
+		elseif self.sel_row == 5 and prof.wpn_id > 0 then
+			B.set_weapon_truing(prof.wpn_id, { dsf = mfloor((prof.dsf + delta * 0.01 * mul) * 100 + 0.5) / 100 })
+		elseif self.sel_row == 6 then
+			ds.aero_jump = not ds.aero_jump
+		elseif self.sel_row == 7 then
+			ds.unit_angle = (ds.unit_angle == "MIL") and "MOA" or "MIL"
+		elseif self.sel_row == 8 then
+			ds.unit_dist = (ds.unit_dist == "m") and "yd" or "m"
 		end
 	elseif tab == 2 then
-		local e = zm_f11_ballistics.get_environment()
+		local e = B.get_environment()
 		if self.sel_row == 1 then
-			zm_f11_ballistics.set_environment({ temp_c = e.temp_c + delta * 1 * mul })
+			B.set_environment({ temp_c = e.temp_c + delta * 1 * mul })
 		elseif self.sel_row == 2 then
-			zm_f11_ballistics.set_environment({ pressure_hpa = e.pressure_hpa + delta * 2 * mul })
+			B.set_environment({ pressure_hpa = e.pressure_hpa + delta * 2 * mul })
 		elseif self.sel_row == 3 then
-			zm_f11_ballistics.set_environment({ humidity = e.humidity + delta * 0.05 * mul })
+			B.set_environment({ humidity = e.humidity + delta * 0.05 * mul })
+		elseif self.sel_row == 4 then
+			ds.coriolis_on = not ds.coriolis_on
 		end
 	elseif tab == 3 then
+		-- Real ATragMX Main Split-Screen Left-Column Inputs!
 		if self.sel_row == 1 then
-			ds.prog_range_m = mmin(1500, mmax(50, ds.prog_range_m + delta * 10 * mul))
+			local nxt = ((ds.active_target - 1 + delta) % 4) + 1 -- Targets A, B, C, D
+			B.set_active_target_slot(nxt)
 		elseif self.sel_row == 2 then
-			ds.prog_wind_speed = mmin(25, mmax(0, mfloor((ds.prog_wind_speed + delta * 0.5 * mul) * 10 + 0.5) / 10))
-		elseif self.sel_row == 3 then
-			ds.prog_wind_clock = ((ds.prog_wind_clock - 1 + delta) % 12) + 1
-		elseif self.sel_row == 4 then
-			ds.prog_incl_deg = mmin(60, mmax(-60, ds.prog_incl_deg + delta * 2 * mul))
-		elseif self.sel_row == 5 then
 			ds.prog_azim_deg = (ds.prog_azim_deg + delta * 5 * mul) % 360
+		elseif self.sel_row == 3 then
+			ds.prog_wind_speed = mmin(25, mmax(0, mfloor((ds.prog_wind_speed + delta * 0.5 * mul) * 10 + 0.5) / 10))
+			if ds.prog_wind2_speed < ds.prog_wind_speed then ds.prog_wind2_speed = ds.prog_wind_speed end
+		elseif self.sel_row == 4 then
+			ds.prog_wind2_speed = mmin(30, mmax(ds.prog_wind_speed, mfloor((ds.prog_wind2_speed + delta * 0.5 * mul) * 10 + 0.5) / 10))
+		elseif self.sel_row == 5 then
+			ds.prog_wind_clock = ((ds.prog_wind_clock - 1 + delta) % 12) + 1
 		elseif self.sel_row == 6 then
+			ds.prog_incl_deg = mmin(60, mmax(-60, ds.prog_incl_deg + delta * 2 * mul))
+		elseif self.sel_row == 7 then
 			ds.prog_target_ms = mmin(12, mmax(-12, mfloor((ds.prog_target_ms + delta * 0.5 * mul) * 10 + 0.5) / 10))
+		elseif self.sel_row == 8 then
+			ds.prog_range_m = mmin(1500, mmax(50, ds.prog_range_m + delta * 10 * mul))
+		end
+	elseif tab == 4 then
+		ds.range_card_step = (ds.range_card_step == 100) and 50 or 100
+	elseif tab == 5 then
+		if self.sel_row == 1 then
+			ds.true_obs_range_m = mmin(1500, mmax(200, ds.true_obs_range_m + delta * 25 * mul))
+		elseif self.sel_row == 2 then
+			ds.true_obs_elev_mil = mmin(30, mmax(0.5, mfloor((ds.true_obs_elev_mil + delta * 0.1 * mul) * 10 + 0.5) / 10))
 		end
 	end
-	zm_f11_ballistics.solve_programmed_target()
+	B.solve_programmed_target()
 	self:Refresh()
 end
 
@@ -670,62 +973,114 @@ function ZmNomadProgramUI:Refresh()
 	local e = B.get_environment()
 	local tab = ds.nomad_tab
 	local sel = function(r) return (self.sel_row == r) and ">" or " " end
-	local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
-	local wdir = tw >= 0 and "R" or "L"
 
-	self.vga_hdr:SetText(sformat("ATragMX | %s %s", prof.caliber, self.coarse and "[x5]" or "[x1]"))
+	local ev, au = fmt_ang(pt.elev_mil or 0, ds)
+	local w1, _  = fmt_ang(pt.wind1_mil or 0, ds)
+	local w2, _  = fmt_ang(pt.wind2_mil or 0, ds)
+	local ld, _  = fmt_ang(pt.lead_mil or 0, ds)
+	local wd     = (pt.wind1_mil or 0) >= 0 and "R" or "L"
 
-	if tab == 1 then
-		local lines = {
-			sformat(" WPN: %s", prof.name:sub(1, 22)),
-			sformat(" AMMO:%s (%dgr)", prof.caliber, prof.grain),
-			sformat("%sMV:   %4d m/s %s", sel(1), prof.mv, prof.trued and "[TRUED]" or "[AUTO]"),
-			sformat("%sBC G1: %.3f (%s)", sel(2), prof.bc_g1, prof.twist),
-			sformat("%sZero:  %4d m", sel(3), prof.zero_m),
-			sformat("%sBore:  %4.1f cm", sel(4), prof.bore_cm),
-			"-----------------------",
-			sformat(" SOL (%dm): E %+.2fM", ds.prog_range_m, pt.elev_mil or 0),
-			sformat(" WIND: %.2f%s  ToF %.2fs", mabs(tw), wdir, pt.tof or 0),
+	self.vga_hdr:SetText(sformat("ATragMX v4 | %s %s", prof.caliber:sub(1, 11), self.coarse and "[x5]" or "[x1]"))
+
+	if tab == 3 then
+		-- AUTHENTIC REAL-LIFE HORUS ATragMX TWO-COLUMN SPLIT SCREEN!
+		self.vga_body:Show(false)
+		self.vga_left:Show(true)
+		self.vga_right:Show(true)
+		local dv, du = fmt_dist(ds.prog_range_m, ds)
+		local left_lines = {
+			sformat("%sTgt:[%s] A-D", sel(1), pt.target_name or "A"),
+			sformat(" Lat: 51.4N"),
+			sformat("%sDir: %03dd", sel(2), ds.prog_azim_deg),
+			sformat("%sWS1: %4.1f", sel(3), ds.prog_wind_speed),
+			sformat("%sWS2: %4.1f", sel(4), ds.prog_wind2_speed),
+			sformat("%sWD:  %2d:00", sel(5), ds.prog_wind_clock),
+			sformat("%sIA:  %+3dd", sel(6), ds.prog_incl_deg),
+			sformat("%sTS:  %+.1f", sel(7), ds.prog_target_ms),
+			sformat("%sTR:  %4d%s", sel(8), dv, du),
 		}
-		self.vga_body:SetText(table.concat(lines, "\\n"))
-	elseif tab == 2 then
-		local lines = {
-			" ATMOSPHERIC PROFILE",
-			sformat("%sTemp:   %5.1f C", sel(1), e.temp_c),
-			sformat("%sPress:  %5.0f hPa", sel(2), e.pressure_hpa),
-			sformat("%sHumid:  %4d %%", sel(3), mfloor(e.humidity * 100)),
-			sformat(" AirDens: %.3fx STD", e.density_ratio),
-			sformat(" Lat:     51.4 N (COR)"),
-			"-----------------------",
-			sformat(" Kestrel: %s", B.has_kestrel() and "LINKED [-]" or "MANUAL"),
-			sformat(" LiveWnd: %.1f m/s", e.wind_speed),
+		local right_lines = {
+			sformat(" SOL (%s)", au),
+			sformat("E:%+5.2f%s", mabs(ev), ev >= 0 and "U" or "D"),
+			sformat("Clk: %+dc", mfloor((pt.elev_mil or 0) * 10 + 0.5)),
+			sformat("W1:%4.2f%s", mabs(w1), wd),
+			sformat("W2:%4.2f%s", mabs(w2), wd),
+			sformat("Ld:%4.2f%s", mabs(ld), ld >= 0 and "R" or "L"),
+			sformat("ToF:%.2fs", pt.tof or 0),
+			sformat("Vel:%dm/s", mfloor(pt.rem_vel or 0)),
+			sformat("M:%.2f%s", pt.mach or 1.0, pt.transonic and "!" or ""),
 		}
-		self.vga_body:SetText(table.concat(lines, "\\n"))
-	elseif tab == 3 then
-		local lines = {
-			sformat("%sRange:  %4d m", sel(1), ds.prog_range_m),
-			sformat("%sWindS:  %4.1f m/s", sel(2), ds.prog_wind_speed),
-			sformat("%sWindC:  %2d o'clock", sel(3), ds.prog_wind_clock),
-			sformat("%sIncl:   %+3d deg", sel(4), ds.prog_incl_deg),
-			sformat("%sAzim:   %03d deg", sel(5), ds.prog_azim_deg),
-			sformat("%sLeadV:  %+.1f m/s", sel(6), ds.prog_target_ms),
-			"-----------------------",
-			sformat(" E %+.2fM (%dc) W %.2f%s", pt.elev_mil or 0, mfloor((pt.elev_mil or 0) * 10 + 0.5), mabs(tw), wdir),
-			sformat(" Lead %+.1fM | Rem %dm/s", pt.lead_mil or 0, mfloor(pt.rem_vel or 0)),
-		}
-		self.vga_body:SetText(table.concat(lines, "\\n"))
+		self.vga_left:SetText(table.concat(left_lines, "\\n"))
+		self.vga_right:SetText(table.concat(right_lines, "\\n"))
 	else
-		local rows = B.compute_dope_table(prof.mv, prof.gravity, prof.air_k, ds.prog_azim_deg, ds.prog_incl_deg)
-		local lines = { " RNG   ELEV  WIND  TOF" }
-		for i = 1, mmin(9, #rows) do
-			local r = rows[i]
-			lines[#lines + 1] = sformat("%s%4d %+5.1f %4.1f %.2fs", sel(i), r.range_m, r.elev_mil, r.full_wind_mil or 0, r.tof or 0)
+		self.vga_left:Show(false)
+		self.vga_right:Show(false)
+		self.vga_body:Show(true)
+
+		if tab == 1 then
+			local lines = {
+				sformat(" GUN: %s", prof.name:sub(1, 20)),
+				sformat("%sMV:    %4d m/s %s", sel(1), prof.mv, prof.trued and "[TRUED]" or "[AUTO]"),
+				sformat("%sC1 BC: %.3f (%dgr)", sel(2), prof.bc_g1, prof.grain),
+				sformat("%sZero:  %4d m  %s", sel(3), prof.zero_m, prof.twist),
+				sformat("%sBore:  %4.1f cm", sel(4), prof.bore_cm),
+				sformat("%sDSF:   %.3f (Transonic)", sel(5), prof.dsf or 1.0),
+				sformat("%sAeroJ: %s | Spin:%s", sel(6), ds.aero_jump and "ON" or "OFF", ds.spin_drift and "ON" or "OFF"),
+				sformat("%sAngle: %s  %sDist:%s", sel(7), ds.unit_angle, sel(8), ds.unit_dist),
+				sformat(" Energy@TR: %d J", pt.energy_j or 0),
+			}
+			self.vga_body:SetText(table.concat(lines, "\\n"))
+		elseif tab == 2 then
+			local da = B.density_altitude_m(e.temp_c, e.pressure_hpa, e.humidity)
+			local lines = {
+				" ATMOSPHERE (ABS PRESS)",
+				sformat("%sTemp:   %5.1f C", sel(1), e.temp_c),
+				sformat("%sAbsP:   %5.0f hPa", sel(2), e.pressure_hpa),
+				sformat("%sRelHum: %4d %%", sel(3), mfloor(e.humidity * 100)),
+				sformat("%sCoriol: %s (51.4 N)", sel(4), ds.coriolis_on and "ON" or "OFF"),
+				"-----------------------",
+				sformat(" DensAlt: %+d m (%.3fx)", da, e.density_ratio),
+				sformat(" SoundSpd: %.0f m/s", B.speed_of_sound(e.temp_c)),
+				sformat(" Kestrel: %s", B.has_kestrel() and "READY [-L]" or "MANUAL"),
+			}
+			self.vga_body:SetText(table.concat(lines, "\\n"))
+		elseif tab == 4 then
+			local lines = { sformat(" RNG   ELV  W1   VEL  TOF (%s)", au) }
+			for i = 1, 9 do
+				local rm = i * ds.range_card_step
+				local p = B.solve_ballistic_point(rm, prof.mv, prof.gravity, prof.air_k, {
+					density_ratio = e.density_ratio, temp_v_mult = B.temp_velocity_mult(e.temp_c),
+					azim_deg = ds.prog_azim_deg, incl_deg = ds.prog_incl_deg,
+					cross_right = ds.prog_wind_speed, coriolis = ds.coriolis_on, spin = ds.spin_drift, wind = true,
+				})
+				local rv = mmax(50, prof.mv * mmax(0.12, 1 - prof.air_k * e.density_ratio * (p.tof or 0)))
+				local tr = (rv / B.speed_of_sound(e.temp_c)) < 1.2 and "*" or " "
+				local evr, _ = fmt_ang(p.elev_mil or 0, ds)
+				local wvr, _ = fmt_ang(mabs((p.wind_mil or 0) + (p.drift_mil or 0)), ds)
+				lines[#lines + 1] = sformat("%s%4d %4.1f %3.1f %3d%s %.1f", sel(i), rm, evr, wvr, mfloor(rv), tr, p.tof or 0)
+			end
+			self.vga_body:SetText(table.concat(lines, "\\n"))
+		else
+			-- Real ATragMX Truing Drop (Cal MV & Cal DSF)
+			local new_mv = B.calibrate_mv(ds.true_obs_range_m, ds.true_obs_elev_mil)
+			local new_dsf, pred_mil = B.calibrate_dsf(ds.true_obs_range_m, ds.true_obs_elev_mil)
+			local lines = {
+				" TRUING DROP (MV / DSF)",
+				sformat("%sObs Rng:  %4d m", sel(1), ds.true_obs_range_m),
+				sformat("%sObs Drop: %4.1f MIL", sel(2), ds.true_obs_elev_mil),
+				sformat(" Pred Drp: %4.1f MIL", pred_mil or 0),
+				"-----------------------",
+				sformat("%sTrue MV:  %4d m/s [OK]", sel(3), new_mv),
+				sformat("%sTrue DSF: %.3f    [5]", sel(4), new_dsf),
+				sformat(" Cur MV: %d | DSF: %.3f", prof.mv, prof.dsf or 1.0),
+				" [Back] Reset Factory",
+			}
+			self.vga_body:SetText(table.concat(lines, "\\n"))
 		end
-		self.vga_body:SetText(table.concat(lines, "\\n"))
 	end
 
-	self.vga_foot:SetText(sformat("E:%+.1fM  W:%.1f%s  [OK=DIAL]", pt.elev_mil or 0, mabs(tw), wdir))
-	self.hint_txt:SetText(sformat("%s\\n[-L]Kest [-R]LRF [Arrows]AutoWpn [Fn]x5 [OK]Dial", self.status_msg))
+	self.vga_foot:SetText(sformat("E:%+.2f%s W:%.2f%s [OK=DIAL]", ev, au, mabs(w1), wd))
+	self.hint_txt:SetText(sformat("%s\\n[-L]Kest [-R]LRF [Arrows]AutoWpn [Fn]x5 [OK]Accept/Dial", self.status_msg))
 end
 
 function ZmNomadProgramUI:OnKeyboard(dik, keyboard_action)
@@ -737,7 +1092,7 @@ function ZmNomadProgramUI:OnKeyboard(dik, keyboard_action)
 		elseif dik == DIK_keys.DIK_DOWN then self:OnDown()
 		elseif dik == DIK_keys.DIK_LEFT then self:OnLeft()
 		elseif dik == DIK_keys.DIK_RIGHT then self:OnRight()
-		elseif dik == DIK_keys.DIK_RETURN then self:OnDialScope()
+		elseif dik == DIK_keys.DIK_RETURN then self:OnConfirmAction()
 		elseif dik == DIK_keys.DIK_TAB then self:OnNextTab()
 		end
 	end

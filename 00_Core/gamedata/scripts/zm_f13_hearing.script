@@ -20,6 +20,7 @@ local DEFAULT_KEY_PLUGS = (type(DIK_keys) == "table" and DIK_keys.DIK_PERIOD) or
 local trauma = 0        -- 0..1
 local plugs_in = false
 local comtac_on = true  -- Wearable Devices style ComTac V toggle (active by default when carried)
+local comtac_vol = 2    -- Real 3M Peltor ComTac V right-cup +/- ambient gain (0=OFF, 1..4=LVL 1..4)
 local ringing_on = false
 local last_tick = nil
 
@@ -54,11 +55,14 @@ end
 
 function has_comtac() return has_item("zm_comtac") end
 function comtac_active() return comtac_on and has_comtac() end
+function get_comtac_vol() return comtac_vol end
+function is_plug_mode() return comtac_active() and earplugs_active() end
 function has_earplugs() return has_item("zm_earplugs") end
 function earplugs_active() return plugs_in and has_earplugs() end
 function get_trauma() return trauma end
 
 function protection_mult()
+	if is_plug_mode() then return 0.03 end -- Real Peltor ComTac V Plug Mode (double hearing protection: 97% cut!)
 	if comtac_active() then return 0.08 end
 	if earplugs_active() then return 0.25 end
 	return 1.0
@@ -67,6 +71,24 @@ end
 function menu_comtac_wear(obj)
 	if not (obj and obj:section() == "zm_comtac") then return nil end
 	return gt(comtac_on and "ui_st_zm_f13_comtac_doff" or "ui_st_zm_f13_comtac_don")
+end
+
+function menu_comtac_vol(obj)
+	if not (obj and obj:section() == "zm_comtac") then return nil end
+	return string.format("%s (LVL %d)", gt("ui_st_zm_f13_comtac_vol"), comtac_vol)
+end
+
+function cycle_comtac_vol()
+	if not has_comtac() then return 0 end
+	comtac_vol = (comtac_vol + 1) % 5
+	if type(sound_object) == "function" then
+		local ok, snd = pcall(sound_object, "device\\pda\\pda_btn_click")
+		if ok and snd and db and db.actor then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
+	end
+	local mode_lbl = is_plug_mode() and " [PLUG MODE]" or ""
+	hud_msg(string.format("ComTac V Ambient Gain: %s%s", comtac_vol == 0 and "MUTED" or ("LVL " .. comtac_vol), mode_lbl), 2)
+	zm_core.emit("f13_comtac_vol_changed", comtac_vol)
+	return comtac_vol
 end
 
 function toggle_comtac()
@@ -220,9 +242,10 @@ zm_feature = {
 	end,
 
 	save = function(t)
-		t.v = 2
+		t.v = 3
 		t.plugs_in = plugs_in
 		t.comtac_on = comtac_on
+		t.comtac_vol = comtac_vol
 		t.trauma = trauma
 	end,
 
@@ -231,6 +254,7 @@ zm_feature = {
 		last_tick = nil
 		plugs_in = type(t) == "table" and t.plugs_in == true
 		comtac_on = not (type(t) == "table" and t.comtac_on == false)
+		comtac_vol = (type(t) == "table" and tonumber(t.comtac_vol)) or 2
 		trauma = (type(t) == "table" and tonumber(t.trauma)) or 0
 	end,
 }

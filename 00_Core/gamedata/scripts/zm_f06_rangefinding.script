@@ -16,9 +16,23 @@ local pairs, ipairs, type, tonumber, pcall, tostring = pairs, ipairs, type, tonu
 local mmin, mmax, mfloor = math.min, math.max, math.floor
 local sformat = string.format
 
-local DEFAULT_KEY = (type(DIK_keys) == "table" and DIK_keys.DIK_HOME) or 199
+local DEFAULT_KEY      = (type(DIK_keys) == "table" and DIK_keys.DIK_HOME) or 199
+local DEFAULT_KEY_AZI  = (type(DIK_keys) == "table" and DIK_keys.DIK_END) or 207
+local DEFAULT_KEY_MODE = (type(DIK_keys) == "table" and DIK_keys.DIK_INSERT) or 210
 local RANGEFINDER_ORDER = { "zm_f06_lrf_pro", "zm_f06_rangefinder", "wg_rangefinder" }
 local MAN_HEIGHT_M = 1.8
+
+-- Authentic Vectronix Vector 21 Nite operating modes & red-LED display state
+local V21_MODES = { "DIST", "H / V", "AZI+INCL", "P2P (1->2)" }
+local v21_state = {
+	mode      = 1,       -- 1=DIST, 2=H/V, 3=AZI+INCL, 4=P2P
+	mode_name = "DIST",
+	night_led = false,
+	led_left  = "----",
+	led_right = "----",
+	sub_line  = "[Home]Dist  [End]Azi  [Ins]Mode",
+	p2p_p1    = nil,     -- { x, y, z } first lased point in P2P mode
+}
 
 local RANK_ERROR = {
 	novice       = 0.15,
@@ -176,31 +190,127 @@ end
 
 function get_practice() return practice end
 function pending() return pending_call end
+function get_vector21_state() return v21_state end
+
+local function refresh_v21_hud()
+	local ok, ui = pcall(function() return zm_f06_vector21_ui end)
+	if ok and type(ui) == "table" and type(ui.refresh) == "function" then
+		pcall(ui.refresh)
+	end
+end
+
+local function cam_angles()
+	local dev = type(device) == "function" and device() or nil
+	local incl_deg, azim_deg = 0, 0
+	if dev and dev.cam_dir then
+		local h = math.sqrt((dev.cam_dir.x or 0) ^ 2 + (dev.cam_dir.z or 0) ^ 2)
+		incl_deg = math.atan2(dev.cam_dir.y or 0, h) * 180 / math.pi
+		azim_deg = (math.atan2(dev.cam_dir.x or 0, dev.cam_dir.z or 1) * 180 / math.pi) % 360
+	end
+	return azim_deg, incl_deg, dev
+end
+
+-- Real Vector 21 Left Top Button ('Azi'): Instant Digital Magnetic Compass + Inclinometer!
+function vector21_azi()
+	if not zm_core.enabled(FID) then return nil end
+	local has_lrf, lrf_sec = has_rangefinder()
+	if not (has_lrf and lrf_sec == "zm_f06_lrf_pro") then return nil end
+	local azim_deg, incl_deg = cam_angles()
+	local az_i = mfloor(azim_deg + 0.5) % 360
+	local inc_i = mfloor(incl_deg + 0.5)
+	v21_state.led_left  = sformat("%03d DEG", az_i)
+	v21_state.led_right = sformat("%+03d INC", inc_i)
+	v21_state.sub_line  = sformat("COMPASS %03d deg (%d MIL) | INCL %+d deg", az_i, mfloor(azim_deg * 6400 / 360 + 0.5), inc_i)
+	hud_msg(sformat("Vector 21 AZI: %03d deg | INCL %+d deg", az_i, inc_i))
+	refresh_v21_hud()
+	return az_i, inc_i
+end
+
+-- Real Vector 21 Mode / Dist+Azi Combination: Cycle DIST -> H/V -> AZI+INCL -> P2P (and niGT LED)
+function vector21_cycle_mode()
+	if not zm_core.enabled(FID) then return nil end
+	local has_lrf, lrf_sec = has_rangefinder()
+	if not (has_lrf and lrf_sec == "zm_f06_lrf_pro") then return nil end
+	if v21_state.mode == #V21_MODES then
+		v21_state.mode = 1
+		v21_state.night_led = not v21_state.night_led
+	else
+		v21_state.mode = v21_state.mode + 1
+	end
+	v21_state.mode_name = V21_MODES[v21_state.mode]
+	v21_state.p2p_p1 = nil
+	v21_state.sub_line = sformat("MODE: %s | LED: %s", v21_state.mode_name, v21_state.night_led and "niGT" or "DAY")
+	hud_msg(sformat("Vector 21 Mode: %s (%s LED)", v21_state.mode_name, v21_state.night_led and "niGT" or "DAY"))
+	refresh_v21_hud()
+	return v21_state.mode_name
+end
 
 function request_range()
 	if not zm_core.enabled(FID) then return nil end
 	local lrf_max = tonumber(cfg("lrf_max_m", 1000)) or 1000
-	local has_lrf = has_rangefinder()
+	local has_lrf, lrf_sec = has_rangefinder()
+	if has_lrf and lrf_sec == "zm_f06_lrf_pro" and v21_state.mode == 3 then
+		return "vector21_azi", vector21_azi()
+	end
 	local true_d = trace_range(lrf_max)
 	if not true_d then
+		v21_state.led_left, v21_state.led_right = "----", "----"
+		refresh_v21_hud()
 		hud_msg(gt("ui_st_zm_f06_no_target"))
 		return nil
 	end
 
-	-- 1. Laser rangefinder (exact; Vector 21 also reports inclination, horizontal range & azimuth)
-	local has_lrf, lrf_sec = has_rangefinder()
+	-- 1. Laser rangefinder (exact; Vector 21 supports DIST, H/V, AZI+INCL & Point-to-Point P2P!)
 	if has_lrf then
 		local rounded = mfloor(true_d + 0.5)
 		if lrf_sec == "zm_f06_lrf_pro" then
-			local dev = type(device) == "function" and device() or nil
-			local incl_deg, azim_deg = 0, 0
-			if dev and dev.cam_dir then
-				local h = math.sqrt((dev.cam_dir.x or 0) ^ 2 + (dev.cam_dir.z or 0) ^ 2)
-				incl_deg = math.atan2(dev.cam_dir.y or 0, h) * 180 / math.pi
-				azim_deg = (math.atan2(dev.cam_dir.x or 0, dev.cam_dir.z or 1) * 180 / math.pi) % 360
-			end
+			local azim_deg, incl_deg, dev = cam_angles()
 			local horiz = mfloor(true_d * math.cos(incl_deg * math.pi / 180) + 0.5)
-			local msg = sformat(gt("ui_st_zm_f06_lrf_pro"), rounded, incl_deg, horiz, mfloor(azim_deg + 0.5))
+			local vert  = mfloor(true_d * math.sin(incl_deg * math.pi / 180) + 0.5)
+			local az_i  = mfloor(azim_deg + 0.5) % 360
+
+			-- Real Vector 21 Point-to-Point (P2P) mode: lase Pt1 then Pt2 for 3D target-to-target vector!
+			if v21_state.mode == 4 and dev and dev.cam_pos and dev.cam_dir then
+				local hit_pt = {
+					x = (dev.cam_pos.x or 0) + (dev.cam_dir.x or 0) * true_d,
+					y = (dev.cam_pos.y or 0) + (dev.cam_dir.y or 0) * true_d,
+					z = (dev.cam_pos.z or 0) + (dev.cam_dir.z or 0) * true_d,
+				}
+				if not v21_state.p2p_p1 then
+					v21_state.p2p_p1 = hit_pt
+					v21_state.led_left  = "P1 OK"
+					v21_state.led_right = sformat("%04dm", rounded)
+					v21_state.sub_line  = "P2P: Point 1 stored — lase Point 2!"
+					hud_msg(sformat("Vector 21 P2P: Point 1 locked (%dm) - lase Point 2", rounded))
+					refresh_v21_hud()
+					return "vector21_p2p_p1", rounded
+				else
+					local p1 = v21_state.p2p_p1
+					v21_state.p2p_p1 = nil
+					local dx, dy, dz = hit_pt.x - p1.x, hit_pt.y - p1.y, hit_pt.z - p1.z
+					local d3 = mfloor(math.sqrt(dx * dx + dy * dy + dz * dz) + 0.5)
+					local p_az = mfloor(((math.atan2(dx, dz) * 180 / math.pi) % 360) + 0.5) % 360
+					local p_dh = mfloor(dy + 0.5)
+					v21_state.led_left  = sformat("%04dm", d3)
+					v21_state.led_right = sformat("%03dd %+dm", p_az, p_dh)
+					v21_state.sub_line  = sformat("P2P 1->2: %dm | Az %03d deg | dH %+dm", d3, p_az, p_dh)
+					hud_msg(sformat("Vector 21 P2P: %d m | Az %03d deg | dH %+d m", d3, p_az, p_dh))
+					refresh_v21_hud()
+					return "vector21_p2p", d3
+				end
+			end
+
+			if v21_state.mode == 2 then
+				v21_state.led_left  = sformat("H %04d", horiz)
+				v21_state.led_right = sformat("V %+04d", vert)
+				v21_state.sub_line  = sformat("HORIZ %dm | VERT %+dm | RS-232 LINKED", horiz, vert)
+			else
+				v21_state.led_left  = sformat("%03d DEG", az_i)
+				v21_state.led_right = sformat("%04d m", rounded)
+				v21_state.sub_line  = sformat("SLANT %dm | HORIZ %dm | INCL %+.0fd | LINKED", rounded, horiz, incl_deg)
+			end
+			refresh_v21_hud()
+			local msg = sformat(gt("ui_st_zm_f06_lrf_pro"), rounded, incl_deg, horiz, az_i)
 			hud_msg(msg)
 			zm_core.emit("f06_range_called", {
 				dist_m = horiz, slant_m = rounded, incl_deg = incl_deg, azim_deg = azim_deg,
@@ -244,12 +354,18 @@ end
 
 local function on_key_press(dik)
 	if not zm_core.enabled(FID) then return end
-	if dik ~= tonumber(cfg("key", DEFAULT_KEY)) then return end
-	request_range()
+	if dik == tonumber(cfg("key", DEFAULT_KEY)) then
+		request_range()
+	elseif dik == tonumber(cfg("key_azi", DEFAULT_KEY_AZI)) then
+		vector21_azi()
+	elseif dik == tonumber(cfg("key_mode", DEFAULT_KEY_MODE)) then
+		vector21_cycle_mode()
+	end
 end
 
 local function on_net_destroy()
 	pending_call = nil
+	v21_state.p2p_p1 = nil
 end
 
 -- ----------------------------------------------------------------- feature contract
@@ -258,6 +374,8 @@ zm_feature = {
 	name = "ui_mcm_menu_zm_f06",
 	defaults = {
 		key = DEFAULT_KEY,
+		key_azi = DEFAULT_KEY_AZI,
+		key_mode = DEFAULT_KEY_MODE,
 		lrf_max_m = 1000,
 		spotter_range_m = 40,
 		show_mildot = true,
@@ -267,6 +385,8 @@ zm_feature = {
 		return {
 			{ id = "desc", type = "desc", text = "ui_mcm_zm_f06_desc" },
 			{ id = "key", type = "key_bind", val = 2, def = DEFAULT_KEY },
+			{ id = "key_azi", type = "key_bind", val = 2, def = DEFAULT_KEY_AZI },
+			{ id = "key_mode", type = "key_bind", val = 2, def = DEFAULT_KEY_MODE },
 			{ id = "lrf_max_m", type = "track", val = 2, min = 300, max = 1500, step = 100, def = 1000 },
 			{ id = "spotter_range_m", type = "track", val = 2, min = 10, max = 80, step = 5, def = 40 },
 			{ id = "show_mildot", type = "check", val = 1, def = true },

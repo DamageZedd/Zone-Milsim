@@ -185,3 +185,32 @@ test("f11 weapon auto-detect, manual truing, programmed solver & LRF sync", func
 	eq(zm_f11_ballistics.detect_weapon_profile().mv, 935)
 	done()
 end)
+
+test("f11 real firmware systems: Target Card A-J, W1/W2, AeroJump, Mach, Cal MV/DSF & Vector P2P", function()
+	setup({ inv = { zm_kestrel = true, zm_ballistic_calc = true } })
+	-- Target Card A-J slots store independent ranges & solutions
+	zm_f11_ballistics.set_active_target_slot(1)
+	zm_f11_ballistics.set_device_state({ prog_range_m = 400, prog_wind_speed = 3.0, prog_wind2_speed = 5.0 })
+	zm_f11_ballistics.set_active_target_slot(2)
+	zm_f11_ballistics.set_device_state({ prog_range_m = 900, prog_wind_speed = 4.0, prog_wind2_speed = 6.5 })
+	eq(zm_f11_ballistics.get_target_slot(1).range_m, 400)
+	eq(zm_f11_ballistics.get_target_slot(2).range_m, 900)
+
+	local pt = zm_f11_ballistics.solve_programmed_target()
+	ok(pt.wind1_mil and pt.wind2_mil and math.abs(pt.wind2_mil) > math.abs(pt.wind1_mil), "W2 gust bracket > W1 base")
+	ok(pt.aero_jump_mil ~= 0, "Aerodynamic jump computed for crosswind")
+	ok(pt.mach and pt.mach > 0 and pt.energy_j > 0, "Mach and kinetic energy computed")
+
+	-- Cal MV & Cal DSF truing solvers converge cleanly
+	local cal_mv = zm_f11_ballistics.calibrate_mv(700, 6.0)
+	ok(cal_mv > 400 and cal_mv < 1400, "Cal MV produces valid calibrated velocity")
+	local cal_dsf = zm_f11_ballistics.calibrate_dsf(900, 10.5)
+	ok(cal_dsf >= 0.75 and cal_dsf <= 1.35, "Cal DSF produces bounded transonic factor")
+
+	-- Vector 21 P2P 3D distance & bearing
+	local p2p = zm_f11_ballistics.compute_vector21_p2p({ x = 0, y = 10, z = 0 }, { x = 300, y = 40, z = 400 })
+	eq(math.floor(p2p.horiz_m + 0.5), 500)
+	eq(math.floor(p2p.delta_h + 0.5), 30)
+	ok(p2p.azim_deg > 35 and p2p.azim_deg < 38, "P2P azimuth ~36.9 deg")
+	done()
+end)

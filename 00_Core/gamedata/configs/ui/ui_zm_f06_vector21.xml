@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Zone Milsim F06 - Authentic Safran Vectronix Vector 21 Nite Red-LED Optical HUD -->
+<w>
+	<v21_circle x="472" y="364" width="80" height="40">
+		<text font="graffiti22" r="255" g="48" b="36" align="c" vert_align="c"/>
+	</v21_circle>
+	<v21_left x="270" y="420" width="180" height="32">
+		<text font="graffiti22" r="255" g="52" b="38" align="r" vert_align="c"/>
+	</v21_left>
+	<v21_right x="574" y="420" width="180" height="32">
+		<text font="graffiti22" r="255" g="52" b="38" align="l" vert_align="c"/>
+	</v21_right>
+	<v21_mode x="362" y="468" width="300" height="24">
+		<text font="letterica16" r="255" g="78" b="58" align="c" vert_align="c"/>
+	</v21_mode>
+	<v21_sub x="332" y="492" width="360" height="22">
+		<text font="letterica16" r="220" g="70" b="55" align="c" vert_align="c"/>
+	</v21_sub>
+</w>

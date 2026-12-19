@@ -1,0 +1,116 @@
+--[[
+	Zone Milsim - F06 Safran Vectronix Vector 21 Nite Red-LED Optical HUD (zm_f06_vector21_ui)
+	Renders the authentic internal red-LED reticle readout inside the binocular viewport
+	whenever the player zooms in with zm_f06_lrf_pro (Vector 21 Nite):
+	  - Center red LED laser pointing circle
+	  - Left & Right 4-digit red LED display fields (matching real Vector 21 optics!)
+	  - Supports DIST, H/V (Horizontal & Height), AZI+INCL, P2P (Point-to-Point 1->2),
+	    and niGT (dimmed night-vision LED brightness) modes!
+--]]
+
+local HUD = nil
+local SHOWN = false
+
+local function set_led_color(wnd, night)
+	if not (wnd and type(wnd.SetTextColor) == "function" and type(GetARGB) == "function") then return end
+	if night then
+		pcall(function() wnd:SetTextColor(GetARGB(155, 190, 32, 24)) end)
+	else
+		pcall(function() wnd:SetTextColor(GetARGB(245, 255, 52, 36)) end)
+	end
+end
+
+class "ZmVector21HUD" (CUIScriptWnd)
+
+function ZmVector21HUD:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_f06_vector21.xml")
+	self.circle = xml:InitTextWnd("v21_circle", self)
+	self.left   = xml:InitTextWnd("v21_left", self)
+	self.right  = xml:InitTextWnd("v21_right", self)
+	self.mode   = xml:InitTextWnd("v21_mode", self)
+	self.sub    = xml:InitTextWnd("v21_sub", self)
+	self.next_t = 0
+end
+
+function ZmVector21HUD:__finalize()
+	HUD = nil
+	SHOWN = false
+end
+
+function ZmVector21HUD:Refresh()
+	if not (zm_f06_rangefinding and type(zm_f06_rangefinding.get_vector21_state) == "function") then return end
+	local st = zm_f06_rangefinding.get_vector21_state()
+	local nv = st.night_led == true
+	set_led_color(self.circle, nv)
+	set_led_color(self.left, nv)
+	set_led_color(self.right, nv)
+	set_led_color(self.mode, nv)
+	set_led_color(self.sub, nv)
+
+	self.circle:SetText("( + )")
+	self.left:SetText(st.led_left or "----")
+	self.right:SetText(st.led_right or "----")
+	self.mode:SetText(string.format("VECTOR 21 [%s]  %s", st.mode_name or "DIST", nv and "niGT" or "DAY"))
+	self.sub:SetText(st.sub_line or "[Home]Dist  [End]Azi  [Ins]Mode")
+end
+
+function ZmVector21HUD:Update()
+	CUIScriptWnd.Update(self)
+	local tg = time_global()
+	if tg < self.next_t then return end
+	self.next_t = tg + 120
+	self:Refresh()
+end
+
+function show()
+	if not (type(get_hud) == "function") then return end
+	if not HUD then HUD = ZmVector21HUD() end
+	HUD:Refresh()
+	if not SHOWN then
+		pcall(function() get_hud():AddDialogToRender(HUD) end)
+		SHOWN = true
+	end
+end
+
+function hide()
+	if HUD and SHOWN and type(get_hud) == "function" then
+		pcall(function() get_hud():RemoveDialogToRender(HUD) end)
+	end
+	SHOWN = false
+end
+
+function refresh()
+	if HUD and SHOWN then HUD:Refresh() end
+end
+
+local function holding_vector21()
+	local a = db and db.actor
+	if not a or type(a.active_item) ~= "function" then return false end
+	local ok, w = pcall(function() return a:active_item() end)
+	if not (ok and w and type(w.section) == "function") then return false end
+	local ok2, sec = pcall(function() return w:section() end)
+	return ok2 and sec == "zm_f06_lrf_pro"
+end
+
+local function on_zoom_in()
+	if zm_core and zm_core.enabled("f06") and holding_vector21() then
+		show()
+	end
+end
+
+local function on_zoom_out()
+	hide()
+end
+
+local function on_net_destroy()
+	hide()
+	HUD = nil
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_weapon_zoom_in", on_zoom_in)
+	RegisterScriptCallback("actor_on_weapon_zoom_out", on_zoom_out)
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
+end
