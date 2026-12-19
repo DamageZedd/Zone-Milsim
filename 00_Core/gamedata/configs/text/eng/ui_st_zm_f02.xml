@@ -213,9 +213,9 @@
 		<text>A padded aluminium splint with straps. Immobilises a broken arm or leg so it can bear weight again. Apply it from the triage screen to a fractured limb.</text>
 	</string>
 	<string id="st_zm_f02_saline">
-		<text>IV Saline Bag</text>
+		<text>IV Saline Bag (500 mL 0.9% NaCl)</text>
 	</string>
 	<string id="st_zm_f02_saline_descr">
-		<text>500 ml isotonic saline drip. Apply from the triage screen after stopping bleeding to restore lost blood volume and clear hypovolemic shock.</text>
+		<text>Sterile Baxter Viaflex 500 mL 0.9 percent Sodium Chloride intravenous fluid bag with medication additive port and twist-off administration outlet.\n\n%c[ui_gray_2]HOW TO USE (COMBAT TRIAGE):%c[default]\n1. Stop all arterial/heavy bleeding first (tourniquet or bandage).\n2. Open the Limb Triage screen (F02 key) on yourself or a downed/wounded companion.\n3. Select an arm and apply IV Saline to restore lost blood volume and clear hypovolemic shock. Moving or taking fire interrupts the drip.</text>
 	</string>
 </string_table>

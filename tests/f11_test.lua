@@ -128,3 +128,60 @@ test("f11 weapon resting activates when zoomed near support surface", function()
 	ok(zm_f11_ballistics.is_rested(), "is_rested true")
 	done()
 end)
+
+test("f11 weapon auto-detect, manual truing, programmed solver & LRF sync", function()
+	setup({ inv = { zm_kestrel = true, zm_ballistic_calc = true, zm_f06_lrf_pro = true } })
+	-- Simulate sniper rifle in slot 3 while player holds a non-weapon in hand
+	local rifle = {
+		id = function() return 404 end,
+		section = function() return "wpn_sv98_338" end,
+		get_ammo_type = function() return 0 end,
+		IsSilencerAttached = function() return true end,
+		IsScopeAttached = function() return true end,
+		condition = function() return 0.95 end,
+	}
+	db.actor.active_item = function() return { section = function() return "zm_f06_lrf_pro" end } end
+	db.actor.item_in_slot = function(_, s) return s == 3 and rifle or nil end
+	ini_sys.r_float_ex = function(_, sec, k, def)
+		if k == "bullet_speed" then return 900 end
+		return def
+	end
+	ini_sys.r_string_ex = function(_, sec, k)
+		if k == "ammo_class" then return "ammo_338_lapua" end
+		if k == "inv_name_short" then return "SV-98 .338" end
+		return nil
+	end
+
+	local prof = zm_f11_ballistics.detect_weapon_profile()
+	eq(prof.wpn_id, 404)
+	eq(prof.caliber, ".338 Lapua")
+	ok(prof.suppressed, "suppressor detected")
+	ok(prof.scoped and prof.bore_cm > 5.0, "scoped bore height")
+	ok(prof.mv > 905, "suppressor velocity boost applied")
+
+	-- Manual truing persists and updates solver
+	zm_f11_ballistics.set_weapon_truing(404, { mv = 935, bc_g1 = 0.69, zero_m = 200 })
+	local prof2 = zm_f11_ballistics.detect_weapon_profile()
+	eq(prof2.mv, 935)
+	eq(prof2.zero_m, 200)
+	ok(prof2.trued, "marked trued")
+
+	-- Vector 21 range event auto-syncs into programmed target state
+	zm_core.emit("f06_range_called", { dist_m = 750, slant_m = 760, incl_deg = 8, azim_deg = 120, source = "rangefinder_pro" })
+	local ds = zm_f11_ballistics.get_device_state()
+	eq(ds.prog_range_m, 750)
+	eq(ds.prog_azim_deg, 120)
+	ok(ds.lrf_synced, "LRF auto-linked")
+
+	local pt = zm_f11_ballistics.solve_programmed_target()
+	ok(pt and pt.elev_mil > 0 and pt.tof > 0.5, "programmed target solved with trued .338 profile")
+
+	-- Save/load preserves truing & Kestrel backlight mode
+	zm_f11_ballistics.set_device_state({ kestrel_backlight = 2 })
+	local blob = {}
+	zm_f11_ballistics.zm_feature.save(blob)
+	zm_f11_ballistics.zm_feature.load(blob)
+	eq(zm_f11_ballistics.get_device_state().kestrel_backlight, 2)
+	eq(zm_f11_ballistics.detect_weapon_profile().mv, 935)
+	done()
+end)

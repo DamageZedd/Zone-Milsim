@@ -76,7 +76,10 @@ end
 
 function ZmF11KestrelUI:UpdateLight(active)
 	if not self.light then return end
-	if not active then
+	local ds = zm_f11_ballistics and zm_f11_ballistics.get_device_state and zm_f11_ballistics.get_device_state()
+	local power_on = (not ds) or (ds.kestrel_power ~= false)
+	local bl_mode  = (ds and ds.kestrel_backlight) or 1 -- 0=OFF, 1=WHITE, 2=RED NV
+	if not active or not power_on or bl_mode == 0 then
 		if self.light.enabled then
 			pcall(function() self.light.enabled = false ; self.light:update() end)
 		end
@@ -86,8 +89,17 @@ function ZmF11KestrelUI:UpdateLight(active)
 		local dev = device()
 		local pos = dev.cam_pos:add(dev.cam_dir:mul(0.28))
 		local nv = nvg_active()
-		self.light.color = nv and fcolor():set(0.18, 0.55, 0.22, 1.0) or fcolor():set(0.55, 0.72, 0.52, 1.0)
-		self.light.range = nv and 0.11 or 0.16
+		if bl_mode == 2 then
+			-- Tactical Red Night-Vision-Safe Kestrel Backlight!
+			self.light.color = fcolor():set(0.68, 0.14, 0.10, 1.0)
+			self.light.range = nv and 0.10 or 0.15
+		elseif nv then
+			self.light.color = fcolor():set(0.18, 0.55, 0.22, 1.0)
+			self.light.range = 0.11
+		else
+			self.light.color = fcolor():set(0.58, 0.72, 0.50, 1.0)
+			self.light.range = 0.16
+		end
 		self.light:set_position(pos)
 		self.light.enabled = true
 		self.light:update()
@@ -103,6 +115,14 @@ function ZmF11KestrelUI:Update()
 	self:UpdateLight(holding)
 	if not (zm_f11_ballistics and zm_core and zm_core.enabled("f11")) then return end
 
+	local ds = zm_f11_ballistics.get_device_state and zm_f11_ballistics.get_device_state()
+	if ds and ds.kestrel_power == false then
+		self.line1:SetText("KESTREL 5700X")
+		self.line2:SetText("POWER OFF")
+		self.line3:SetText("[H] PROGRAM")
+		return
+	end
+
 	local e = zm_f11_ballistics.get_environment()
 	local dev = type(device) == "function" and device() or nil
 	local azim = dev and zm_f11_ballistics.dir_azimuth_deg(dev.cam_dir) or 0
@@ -112,20 +132,24 @@ function ZmF11KestrelUI:Update()
 	if self.page == 1 then
 		self.line1:SetText(string.format("WIND %.1fm/s", e.wind_speed))
 		self.line2:SetText(string.format("DIR %dH X%.1f", clk, math.abs(cross)))
-		self.line3:SetText(string.format("AZ %03d DEG", math.floor(azim + 0.5)))
+		self.line3:SetText(string.format("AZ %03d [H]PGM", math.floor(azim + 0.5)))
 	elseif self.page == 2 then
 		self.line1:SetText(string.format("TEMP %.1f C", e.temp_c))
 		self.line2:SetText(string.format("PRES %.0fhPa", e.pressure_hpa))
 		self.line3:SetText(string.format("DA %.2fx RH%d%%", e.density_ratio, math.floor(e.humidity * 100)))
 	else
 		local pt = zm_f11_ballistics.get_last_solution()
+		if not pt and zm_f11_ballistics.solve_programmed_target then
+			pt = zm_f11_ballistics.solve_programmed_target()
+		end
 		if pt then
+			local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
 			self.line1:SetText(string.format("TGT %dm", math.floor((pt.range_m or 0) + 0.5)))
-			self.line2:SetText(string.format("UP %.1fM", pt.elev_mil or 0))
-			self.line3:SetText(string.format("W %.1fM %.2fs", math.abs((pt.wind_mil or 0) + (pt.drift_mil or 0)), pt.tof or 0))
+			self.line2:SetText(string.format("E %+.1fM", pt.elev_mil or 0))
+			self.line3:SetText(string.format("W %.1f%s %.2fs", math.abs(tw), tw >= 0 and "R" or "L", pt.tof or 0))
 		else
-			self.line1:SetText("AB 5700 ELITE")
-			self.line2:SetText("NO TARGET")
+			self.line1:SetText("5700X ELITE")
+			self.line2:SetText("[H] PROGRAM")
 			self.line3:SetText("COR 51.4 N")
 		end
 	end

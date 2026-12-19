@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Zone Milsim F11 - Interactive PDA-Style Trimble Nomad / Horus ATragMX UI -->
+<w>
+	<panel x="0" y="0" width="340" height="680" stretch="1">
+		<texture>ui\ui_zm_nomad_panel</texture>
+	</panel>
+	<vga_hdr x="0" y="0" width="184" height="18">
+		<text font="letterica16" r="150" g="255" b="160" align="l" vert_align="c"/>
+	</vga_hdr>
+	<vga_body x="0" y="0" width="184" height="186" complex_mode="1">
+		<text font="letterica16" r="175" g="245" b="170" align="l" vert_align="t"/>
+	</vga_body>
+	<vga_foot x="0" y="0" width="184" height="18">
+		<text font="letterica16" r="235" g="215" b="120" align="c" vert_align="c"/>
+	</vga_foot>
+	<hint_bg x="0" y="0" width="340" height="44" stretch="1">
+		<texture>ui_inGame2_pda_buttons_background</texture>
+	</hint_bg>
+	<hint_txt x="0" y="0" width="328" height="38" complex_mode="1">
+		<text font="letterica16" r="205" g="235" b="205" align="c" vert_align="c"/>
+	</hint_txt>
+	<btn_hit x="0" y="0" width="40" height="24" stretch="1">
+		<text font="letterica16" r="255" g="255" b="255" align="c" vert_align="c"/>
+	</btn_hit>
+	<tab_btn x="0" y="0" width="44" height="18" stretch="1">
+		<texture>ui_inGame2_pda_buttons_background</texture>
+		<text font="letterica16" r="170" g="250" b="170" align="c" vert_align="c"/>
+	</tab_btn>
+</w>

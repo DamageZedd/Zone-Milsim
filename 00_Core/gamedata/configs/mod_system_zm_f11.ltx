@@ -1,11 +1,19 @@
 ; Zone Milsim F11 - Physical Handheld Sniping & Ballistic Devices
-; Uses Modded Exes D_CUSTOM + custom_ui_func (same system as Western Goods) and
-; inherits detector_radio / wpn_binoc so animations, sounds, and 3D screen bones
-; stay 100% compatible with Barry's Devices of Anomaly Redone & Gunslinger Binocs.
+; Uses Modded Exes D_CUSTOM + custom_ui_func (Western Goods standard),
+; Living Devices dynamic script_light screen glow, and lh_lead_gun = true
+; left-hand operation while holding a weapon in your right hand (Wearable
+; Devices / Barry's Devices of Anomaly Redone compatible).
 
 [zm_kestrel]:detector_radio
 class                    = D_CUSTOM
 kind                     = i_device
+visual                   = dynamics\zm\zm_kestrel_world.ogf
+hud                      = zm_kestrel_hud
+icons_texture            = ui\ui_icon_zm_devices
+inv_grid_width           = 1
+inv_grid_height          = 2
+inv_grid_x               = 0
+inv_grid_y               = 0
 inv_name                 = st_zm_kestrel
 inv_name_short           = st_zm_kestrel
 description              = st_zm_kestrel_descr
@@ -15,10 +23,22 @@ slot                     = 8
 animation_slot           = 7
 custom_ui_func           = zm_f11_kestrel_ui.get_ui
 battery                  = batteries_dead
+use1_functor             = zm_f11_interactive_ui.menu_kestrel_prog
+use1_action_functor      = zm_f11_interactive_ui.open_kestrel
+
+[zm_kestrel_hud]:detector_radio_hud
+lh_lead_gun              = true
 
 [zm_ballistic_calc]:detector_radio
 class                    = D_CUSTOM
 kind                     = i_device
+visual                   = dynamics\zm\zm_ballistic_calc_world.ogf
+hud                      = zm_ballistic_calc_hud
+icons_texture            = ui\ui_icon_zm_devices
+inv_grid_width           = 1
+inv_grid_height          = 2
+inv_grid_x               = 3
+inv_grid_y               = 0
 inv_name                 = st_zm_ballistic_calc
 inv_name_short           = st_zm_ballistic_calc
 description              = st_zm_ballistic_calc_descr
@@ -28,9 +48,20 @@ slot                     = 8
 animation_slot           = 7
 custom_ui_func           = zm_f11_calc_ui.get_ui
 battery                  = batteries_dead
+use1_functor             = zm_f11_interactive_ui.menu_nomad_prog
+use1_action_functor      = zm_f11_interactive_ui.open_nomad
+
+[zm_ballistic_calc_hud]:detector_radio_hud
+lh_lead_gun              = true
 
 [zm_f06_lrf_pro]:wpn_binoc
 kind                     = i_device
+visual                   = dynamics\zm\zm_vector21_world.ogf
+icons_texture            = ui\ui_icon_zm_devices
+inv_grid_width           = 2
+inv_grid_height          = 1
+inv_grid_x               = 1
+inv_grid_y               = 0
 inv_name                 = st_zm_f06_lrf_pro
 inv_name_short           = st_zm_f06_lrf_pro
 description              = st_zm_f06_lrf_pro_descr

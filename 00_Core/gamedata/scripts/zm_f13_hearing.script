@@ -19,6 +19,7 @@ local DEFAULT_KEY_PLUGS = (type(DIK_keys) == "table" and DIK_keys.DIK_PERIOD) or
 
 local trauma = 0        -- 0..1
 local plugs_in = false
+local comtac_on = true  -- Wearable Devices style ComTac V toggle (active by default when carried)
 local ringing_on = false
 local last_tick = nil
 
@@ -52,14 +53,35 @@ local function has_item(sec)
 end
 
 function has_comtac() return has_item("zm_comtac") end
+function comtac_active() return comtac_on and has_comtac() end
 function has_earplugs() return has_item("zm_earplugs") end
 function earplugs_active() return plugs_in and has_earplugs() end
 function get_trauma() return trauma end
 
 function protection_mult()
-	if has_comtac() then return 0.08 end
+	if comtac_active() then return 0.08 end
 	if earplugs_active() then return 0.25 end
 	return 1.0
+end
+
+function menu_comtac_wear(obj)
+	if not (obj and obj:section() == "zm_comtac") then return nil end
+	return gt(comtac_on and "ui_st_zm_f13_comtac_doff" or "ui_st_zm_f13_comtac_don")
+end
+
+function toggle_comtac()
+	if not has_comtac() then
+		comtac_on = false
+		return false
+	end
+	comtac_on = not comtac_on
+	if type(sound_object) == "function" then
+		local ok, snd = pcall(sound_object, "device\\pda\\pda_btn_click")
+		if ok and snd and db and db.actor then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
+	end
+	hud_msg(gt(comtac_on and "ui_st_zm_f13_comtac_on" or "ui_st_zm_f13_comtac_off"), 2)
+	zm_core.emit("f13_comtac_toggled", comtac_on)
+	return comtac_on
 end
 
 function is_indoors()
@@ -198,8 +220,9 @@ zm_feature = {
 	end,
 
 	save = function(t)
-		t.v = 1
+		t.v = 2
 		t.plugs_in = plugs_in
+		t.comtac_on = comtac_on
 		t.trauma = trauma
 	end,
 
@@ -207,6 +230,7 @@ zm_feature = {
 		clear_ringing()
 		last_tick = nil
 		plugs_in = type(t) == "table" and t.plugs_in == true
+		comtac_on = not (type(t) == "table" and t.comtac_on == false)
 		trauma = (type(t) == "table" and tonumber(t.trauma)) or 0
 	end,
 }

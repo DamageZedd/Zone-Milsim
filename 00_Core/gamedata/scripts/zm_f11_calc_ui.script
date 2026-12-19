@@ -104,17 +104,20 @@ function ZmF11CalcUI:Update()
 	end
 
 	local pt = zm_f11_ballistics.get_last_solution()
+	if not pt and zm_f11_ballistics.solve_programmed_target then
+		pt = zm_f11_ballistics.solve_programmed_target()
+	end
 	if not pt then
-		self.line1:SetText("SOLVER READY")
-		self.line2:SetText("RANGE TARGET")
-		self.line3:SetText("PRESS [U]")
+		self.line1:SetText("ATragMX READY")
+		self.line2:SetText("[H] PROGRAM")
+		self.line3:SetText("[U] SOLVE")
 		return
 	end
 	local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
 	local wdir = tw >= 0 and "R" or "L"
 	self.line1:SetText(string.format("RNG %dm", math.floor((pt.range_m or 0) + 0.5)))
-	self.line2:SetText(string.format("UP %.1fM (%dc)", pt.elev_mil or 0, math.floor((pt.elev_mil or 0) * 10 + 0.5)))
-	self.line3:SetText(string.format("W %.1f%s %.2fs", math.abs(tw), wdir, pt.tof or 0))
+	self.line2:SetText(string.format("E %+.1fM (%dc)", pt.elev_mil or 0, math.floor((pt.elev_mil or 0) * 10 + 0.5)))
+	self.line3:SetText(string.format("W %.1f%s [H]PGM", math.abs(tw), wdir))
 end
 
 function cycle_page()

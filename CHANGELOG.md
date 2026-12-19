@@ -5,6 +5,19 @@ All notable changes to **Zone Milsim** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **X-Ray `.ogf` v4 Game Meshes & Baked PBR `.dds` Assets (`00_Core/gamedata/meshes/dynamics/zm/`, `00_Core/gamedata/textures/`):**
+  - Exported binary-verified X-Ray OGF v4 world & HUD meshes for all 5 custom devices (`zm_kestrel_world.ogf`, `zm_kestrel_hud.ogf`, `zm_vector21_world.ogf`, `zm_ballistic_calc_world.ogf`, `zm_ballistic_calc_hud.ogf`, `zm_comtac_world.ogf`, `zm_f02_saline_world.ogf`).
+  - Baked 1024×1024 DXT5 PBR albedo, X-Ray swizzled `_bump.dds`, `_bump#.dds`, and dedicated 512×512 LCD maps for all 5 models with full mipmap chains.
+  - Added custom 3D-rendered inventory icon atlas (`ui_icon_zm_devices.dds`) and orthographic interactive faceplate textures (`ui_zm_kestrel_panel.dds`, `ui_zm_nomad_panel.dds`).
+- **PDA-Style Interactive Mouse-Release Device Programming (`zm_f11_interactive_ui.script`, `ui_zm_f11_kestrel_prog.xml`, `ui_zm_f11_nomad_prog.xml`):**
+  - Press `[H]` (configurable in MCM → F11) or Right-Click → Program to release your mouse cursor onto a clickable diegetic Kestrel 5700X or Trimble Nomad (Horus ATragMX) faceplate while holding your rifle in your right hand (`lh_lead_gun = true`).
+  - **Kestrel 5700X:** Clickable Gear (modes), Red Capture (live wind/temp/pressure), Bulb (Living Devices OFF / White / Red NV-safe backlight sync), D-Pad, Enter (auto-dial F05 turrets / pull LRF), Power, and `5700X` Auto-Detect Rifle button.
+  - **Trimble Nomad (ATragMX):** Clickable `GUN / ATMOS / TARGET / DOPE` touchscreen tabs and full physical Nomad keypad (Auto-Detect Rifle, Kestrel BT sync, Vector 21 RS-232 sync, Yellow `Fn` ×5 coarse stepping, manual MV/BC/Zero/Bore truing, moving-target lead, and one-click F05 0.1-MIL turret dialing).
+- **Automatic Right-Hand Weapon & Ammo Ballistic Detection (`zm_f11_ballistics.script`):**
+  - Automatically detects the equipped firearm (or primary rifle in slot 2/3 when holding a left-hand device), loaded ammo type, suppressor velocity factor, barrel wear, optic bore height, and F05 zero range against a milsim caliber/BC database, with per-weapon manual truing persisted across saves.
+- **Wearable ComTac V Toggle & Field-Manual Tooltips (`zm_f13_hearing.script`, `ui_st_zm_f11.xml`, `ui_st_zm_f13.xml`, `ui_st_zm_f02.xml`):**
+  - Added Wearable Devices style Right-Click Wear / Take Off toggle for `zm_comtac` and detailed step-by-step field-manual descriptions for all 5 devices.
+  - Expanded Lua 5.1 unit test suite to **166 passing tests**.
 - **Custom AAA 3D Device Source Models & 2K Textures (`assets/blend/`, `assets/textures/`, `docs/previews/`):**
   - **Kestrel 5700X Elite Ballistics** (`zm_kestrel_v8.blend`) — photo-exact FDE shell, open teardrop thermistor window + blue coil/bead, 6-blade impeller with 12 o'clock notch & Torx hub, curved-smile LCD bezel + live Zone Milsim metric ballistics texture, and all 10 individually sculpted recessed buttons.
   - **Safran Vectronix Vector 21 Nite LRF** (`zm_vector21_v7.blend`) — stealth-chine hexagonal housing, 3 wide concave U-shaped finger scoops on each flank, zero-twist flush `Dist`/`Azi` controls, deep anodized 42 mm objective barrels, Ø41 mm 8-fluted rear eyepieces, RS232 cap + tether wire, stainless D-rings, and underside tripod socket + data plate.

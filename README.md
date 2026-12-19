@@ -42,11 +42,11 @@ All 5 high-detail close-up first-person Blender source models (`assets/blend/` +
 |---|
 | ![Baxter Viaflex 500 mL IV Saline Bag](docs/previews/compare_saline_side_by_side.png) |
 
-See [docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md](docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md) for the upcoming `.ogf`/`.dds` export, left-hand wearable-device ergonomics, PDA-style mouse-release interactive programming, and auto weapon-ballistics integration spec.
+See [docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md](docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md) for the full design spec. All 5 models are now exported as X-Ray OGF v4 meshes (`00_Core/gamedata/meshes/dynamics/zm/`) with baked PBR `.dds` textures, custom 3D inventory icons (`ui_icon_zm_devices.dds`), left-hand wearable-device rigs (`lh_lead_gun = true`), PDA-style mouse-release clickable programming UIs (`[H]`), automatic right-hand weapon/ammo ballistic detection, Living Devices OFF/White/Red-NV backlight sync, and field-manual item tooltips.
 
 ## Requirements
 - S.T.A.L.K.E.R. Anomaly 1.5.3 with **Modded Exes** (included in G.A.M.M.A.)
-- Optional / Integrated: MCM, Body Health System (G.A.M.M.A.), Western Goods, Living Devices, Dynamic Suppression
+- Optional / Integrated: MCM, Body Health System (G.A.M.M.A.), Western Goods, Living Devices, Wearable Devices, Dynamic Suppression
 
 ## Install
 Install via Mod Organizer 2 using the FOMOD installer or add `00_Core` directly as a mod. Safe to add mid-game.
@@ -54,7 +54,7 @@ Install via Mod Organizer 2 using the FOMOD installer or add `00_Core` directly 
 ## Development & Tests
 - Architecture & core API: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Per-feature documentation: `docs/features/`
-- Run unit test suite (Lua 5.1, 164 tests):
+- Run unit test suite (Lua 5.1, 166 tests):
   ```bash
   lua tests/run_tests.lua
   ```
