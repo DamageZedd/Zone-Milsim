@@ -1,7 +1,7 @@
 # F04 drag animations (`zm_f04_drag.omf`)
 
 File: `00_Core/gamedata/meshes/actors/modded_stalker_animations/zm_f04_drag.omf`.
-Source: `assets/blend/zm_f04_drag_v2.blend` (skeleton only plus the four actions; no meshes).
+Source: `assets/blend/zm_f04_drag_v3.blend` (skeleton only plus the six actions; no meshes).
 
 Modded Exes loads every `*.omf` in `modded_stalker_animations/` for any model whose motion refs
 include `stalker_animation.omf`, actors included (xray-monolith PR #457). No existing `.omf` is touched,
@@ -14,19 +14,40 @@ Accrue and falloff are both 2.0. In each loop, the last key repeats the first.
 
 | Motion | Frames | Length | Loop | Flags | Played on |
 |---|---|---|---|---|---|
-| `zm_dragged_start` | 0-18 | 0.6 s | no (`stopatend`) | 2 | NPC proxy |
-| `zm_dragged_loop` | 0-36 | 1.2 s | yes | 0 | NPC proxy |
-| `zm_dragged_end` | 0-24 | 0.8 s | no (`stopatend`) | 2 | NPC proxy |
+| `zm_dragged_start` | 0-42 | 1.4 s | no (`stopatend`) | 2 | NPC proxy, together with `zm_drag_grab` |
+| `zm_dragged_loop` | 0-36 | 1.2 s | yes | 0 | NPC proxy, together with `zm_drag_pull_loop` |
+| `zm_dragged_end` | 0-42 | 1.4 s | no (`stopatend`) | 2 | NPC proxy, together with `zm_drag_release` |
+| `zm_drag_grab` | 0-42 | 1.4 s | no (`stopatend`) | 2 | actor, full body (pick-up) |
 | `zm_drag_pull_loop` | 0-36 | 1.2 s | yes | 64 (idle, like FPV Drone's `play_cycle` motions) | actor, full body |
+| `zm_drag_release` | 0-42 | 1.4 s | no (`stopatend`) | 2 | actor, full body (drop) |
 
-- `zm_dragged_start`: from the vanilla lying wounded pose (`wounded_idle_0_new` frame 0, used by
-  `wounded_heavy_1`) to the loop's frame 0, with smoothstep easing.
+Each NPC motion and its actor motion have the same length and are made to start on the same frame:
+start with grab, loop with pull loop, end with release. While they play, the NPC root stays at a fixed
+offset from the actor root (see "Grip contract").
+
+- `zm_dragged_start`: frames 0-24 hold the vanilla lying wounded pose (`wounded_idle_0_new` frame 0,
+  used by `wounded_heavy_1`). Frames 24-42 lift the body into the loop's frame 0, with smoothstep easing.
 - `zm_dragged_loop`: the body lies on its back with the upper torso raised steeply toward the grip.
   - Head lolls back and side to side.
   - Both hands clutch the dragger's forearms. In the paired placement, the NPC wrists stay within 1-4 cm of the actor's forearm axis and at least 0.38 m from the actor's spine.
   - Legs are extended with the heels on the ground and alternate small knee flexes.
   - The spine chain is static, so the grab point does not move.
-- `zm_dragged_end`: from the loop's frame 0, slumping back to the same lying wounded pose. It eases in, so the fall speeds up at the end.
+- `zm_dragged_end`: frames 0-18 slump from the loop's frame 0 back to the lying wounded pose. The fall
+  eases in, so it speeds up at the end. Frames 18-42 hold the lying pose while the player stands up.
+- `zm_drag_grab` (pick-up):
+  - Frames 0-20: from standing with the arms hanging, the player crouches at the casualty's head (knees
+    nearly on the ground) and reaches both hands to the collar.
+  - Frames 20-24: the fingers close on the vest.
+  - Frames 24-42: the player heaves the torso up. The right foot steps forward into the pull stance, and
+    the last frame is exactly `zm_drag_pull_loop` frame 0.
+  - From frame 20 on, the left hand is on the NPC grab point to within 0.05 mm on every frame.
+- `zm_drag_release` (drop):
+  - Frame 0 is exactly `zm_drag_pull_loop` frame 0.
+  - Frames 0-18: the player lowers the body with the hands on the grab point (within 0.05 mm), and the
+    right foot steps back.
+  - Frames 18-22: the hands open.
+  - Frames 22-42: the player stands up with the arms hanging.
+  - Peak head speed in grab and release is 2.65 m/s.
 - `zm_drag_pull_loop`: the actor is deeply bent forward with the knees bent and walks backwards.
   - Two steps per cycle, 62% stance per foot.
   - Both hands grip at 0.55 m height, holding a constant position and rotation.
@@ -47,7 +68,7 @@ converts between them with `game = (bx, bz, by)`, which was checked in the addon
 Measured on the re-imported `.omf`, which is what the engine plays:
 
 - The grab point does not drift measurably over the loop's 37 frames.
-- The start's last frame and the end's first frame are 0.0 mm from loop frame 0.
+- `zm_dragged_start`'s last frame and `zm_dragged_end`'s first frame are 0.0 mm from loop frame 0. The same holds for the actor: `zm_drag_grab`'s last frame and `zm_drag_release`'s first frame match pull-loop frame 0.
 - In the pull loop, the `bip01_l_hand` origin drifts 0.07 mm and its rotation changes by 0°. A body
   attached to that bone therefore does not swing with the steps.
 - The NPC root's orientation is the same as the actor root's. The NPC's head points toward the actor (NPC
@@ -77,11 +98,20 @@ during the loop, so the hand-local offset is constant.
 
 ## Notes for the script side
 
-- During `zm_dragged_start` the grab point travels 0.32 m along the body axis and rises 0.41 m, from
-  the lying chest to the loop grab point.
-  - If the proxy is pinned to the hand from frame 0, the lying body appears 0.32 m closer to the
-    player than the real NPC did.
-  - To avoid that, play the start motion with the actor stationary, or blend the hand offset in over 0.6 s.
+- **Attach the proxy to the actor root, not the hand, for all three phases.**
+  - Parent the proxy at NPC root = actor root + (-0.005, 0, 1.0835) in game axes, with zero rotation
+    (bone `root_stalker`, which none of these motions moves).
+  - The grab point moves in NPC space during pick-up and drop: from the lying chest to the loop grab
+    point it travels 0.32 m along the body and rises 0.41 m. A constant hand-local offset is therefore
+    only valid during the loop.
+  - With the root offset, the actor's hands stay on the collar through pick-up, loop and drop, because
+    the motions were authored against that pairing.
+- At pick-up, the real NPC's root must sit at that same offset in front of the player, facing the same
+  way, with its head toward the player.
+  - Place it there, or walk the player to the matching spot before starting.
+  - The proxy's lying pose at frame 0 matches the vanilla `wounded_heavy_1` pose.
+- Play the actor and NPC motions together, with the player standing still during grab and release.
+  Movement starts with the loops.
 - `zm_dragged_end` finishes in the lying wounded pose of `wounded_heavy_1` (`wounded_idle_0_new`), so
   the real NPC can be unhidden and take over seamlessly in that wounded state.
 - The grab point is the `bip01_l_hand` **origin (wrist joint)**, and it sits on the NPC's spine axis.
