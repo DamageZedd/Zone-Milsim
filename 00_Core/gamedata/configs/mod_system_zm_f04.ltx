@@ -1,0 +1,14 @@
+; Zone Milsim F04 - drag wounded NPCs: first-person hands.
+; Script motion section for game.play_hud_motion(2, "zm_f04_hud", "anm_pull", ...).
+; No item_visual: hands only (the dragged body is the world NPC).
+; Motions live in meshes\anomaly_weapons\hud_hands_animation\zm_hud_hands_f04_drag.omf.
+; hands_position is the inverse of the reference camera the motions were authored
+; against (same as [actor_hud] position, orientation left at 0). See docs/features/f04-anims.md.
+[zm_f04_hud]:hud_base
+hands_position           = -0.044, -0.156, 0.100
+hands_position_16x9      = -0.044, -0.156, 0.100
+hands_orientation        = 0, 0, 0
+hands_orientation_16x9   = 0, 0, 0
+anm_grab                 = zm_f04_hud_grab
+anm_pull                 = zm_f04_hud_pull
+anm_release              = zm_f04_hud_release

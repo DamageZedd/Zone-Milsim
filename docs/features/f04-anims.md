@@ -1,7 +1,8 @@
 # F04 drag animations (`zm_f04_drag.omf`)
 
 File: `00_Core/gamedata/meshes/actors/modded_stalker_animations/zm_f04_drag.omf`.
-Source: `assets/blend/zm_f04_drag_v3.blend` (skeleton only plus the six actions; no meshes).
+Source: `assets/blend/zm_f04_drag_v4.blend` (two skeletons, `stalker_skeleton` and `hud_hands_skeleton`, plus
+the nine actions; no meshes). First-person hands: see "HUD hands" below.
 
 Modded Exes loads every `*.omf` in `modded_stalker_animations/` for any model whose motion refs
 include `stalker_animation.omf`, actors included (xray-monolith PR #457). No existing `.omf` is touched,
@@ -29,7 +30,9 @@ offset from the actor root (see "Grip contract").
   used by `wounded_heavy_1`). Frames 24-42 lift the body into the loop's frame 0, with smoothstep easing.
 - `zm_dragged_loop`: the body lies on its back with the upper torso raised steeply toward the grip.
   - Head lolls back and side to side.
-  - Both hands clutch the dragger's forearms. In the paired placement, the NPC wrists stay within 1-4 cm of the actor's forearm axis and at least 0.38 m from the actor's spine.
+  - Both hands wrap the dragger's forearms: palm on the sleeve, fingers curled round it, wrist in line
+    with the forearm (5-45° bend instead of the lying pose's hand rotation). In the paired placement the
+    NPC wrists sit 5.7 cm from the actor's forearm axis and the finger joints 5-8 cm, i.e. on the sleeve.
   - Legs are extended with the heels on the ground and alternate small knee flexes.
   - The spine chain is static, so the grab point does not move.
 - `zm_dragged_end`: frames 0-18 slump from the loop's frame 0 back to the lying wounded pose. The fall
@@ -123,6 +126,41 @@ during the loop, so the hand-local offset is constant.
 - Bone parts in the `.omf` are legs (13), torso (30) and head (4), the same as `stalker_animation.omf`.
   All 47 stalker bones are keyed.
 
+## HUD hands (first person)
+
+Modded Exes' `g_legs` body hides the actor's upper arms in first person, so the world-model arms are not
+seen by the player. First-person arms come from HUD hands motions instead.
+
+- File: `00_Core/gamedata/meshes/anomaly_weapons/hud_hands_animation/zm_hud_hands_f04_drag.omf`.
+  Anomaly loads every `.omf` in that folder for the HUD hands.
+- Skeleton: the 42-bone HUD hands rig (single bone part `default`, like `zm_hud_hands_saline.omf`).
+- Config: `00_Core/gamedata/configs/mod_system_zm_f04.ltx`, section `[zm_f04_hud]:hud_base`. It has no
+  `item_visual` (hands only).
+
+| Motion | LTX line | Frames | Length | Flags | Pairs with |
+|---|---|---|---|---|---|
+| `zm_f04_hud_grab` | `anm_grab` | 0-42 | 1.4 s | 2 (`stopatend`) | `zm_drag_grab` |
+| `zm_f04_hud_pull` | `anm_pull` | 0-36 | 1.2 s | 0 (loops) | `zm_drag_pull_loop` |
+| `zm_f04_hud_release` | `anm_release` | 0-42 | 1.4 s | 2 (`stopatend`) | `zm_drag_release` |
+
+- Grab: hands come up from below the screen (frames 0-20), close as fists on the collar at the bottom of
+  the view (20-24), then heave up to the pull grip (24-42). Release is the reverse.
+- Pull: per step the hands yank up to 10 cm back and up, then give back; the hands sway toward the
+  stepping side and the leading hand rides higher. Grip: pronated fists, wrist in line with the forearm.
+- The grab's last frame, the pull loop's first and last frames and the release's first frame are
+  identical (0.0 mm on every bone).
+- Reference camera: the motions were authored with the camera at `[actor_hud]` position
+  (-0.044, -0.156, 0.100) relative to the hands model, orientation 0. `hands_position` in the LTX is that
+  value. At the pull grip the fists sit 0.58 m in front of the camera, 12° below the view centre, which is
+  where the world grip appears for an eye 0.85 m above the ground looking at it (a low crouch).
+- Script call (Modded Exes only; gate on version >= 20260316 like the body motions):
+  `game.play_hud_motion(2, "zm_f04_hud", "anm_pull", false, speed)`, with `anm_grab` / `anm_release`
+  for pick-up and drop. Use the same speed factor as the body loop.
+- The in-game camera does not follow the body animation, so all first-person motion is in the hands.
+  The world NPC's hands hold the world-model forearms, which are near but not exactly on the HUD
+  forearms; that cannot match exactly because HUD hands are camera-relative.
+- Round-trip re-import matched the source within 0.05 mm.
+
 ## Sources (read-only; not shipped)
 
 - Skeleton: 47-bone Anomaly stalker rig, from `stalker_neutral\1.ogf` (Dux's Characters Kit in the
@@ -130,6 +168,8 @@ during the loop, so the hand-local offset is constant.
 - Bone parts: `stalker_animation.omf` (xAGNA v1.05). The partition is the same as RemadeAnimations.
 - Reference pose: `wounded_idle_0_new` from `stalker_scripts_animation.omf` (xAGNA v1.05).
 - Flags reference: FPV Drone `leer_third_person_dialog.omf` (`third_person_idle_1`).
+- HUD hands skeleton: `wpn_hand_bandit_novice.ogf` (THAP Rework in the user's GAMMA), 42 bones,
+  same bone list as `zm_hud_hands_saline.omf`.
 - Exporter: io_scene_xray 2.47.0 in Blender 5.4, OMF format `cscop` (v7), high quality.
   - Round-trip re-import matched the source within 0.11 mm on every bone and frame.
   - Pose bones must use `ZXY` Euler mode, which the importer assumes.
