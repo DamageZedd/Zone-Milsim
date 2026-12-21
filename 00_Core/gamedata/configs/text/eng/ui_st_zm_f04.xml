@@ -39,23 +39,29 @@
 	<string id="ui_mcm_zm_f04_release_on_hit_desc">
 		<text>You drop the body after losing this much health during the drag.</text>
 	</string>
+	<string id="ui_mcm_zm_f04_force_crouch">
+		<text>Crouch while dragging</text>
+	</string>
+	<string id="ui_mcm_zm_f04_force_crouch_desc">
+		<text>Drops you into a crouch for the pull, which lines your hands up with the collar.</text>
+	</string>
 	<string id="ui_mcm_zm_f04_grip_x">
 		<text>Grip offset X</text>
 	</string>
 	<string id="ui_mcm_zm_f04_grip_x_desc">
-		<text>Fine-tune where the body hangs from your hand (sideways).</text>
+		<text>Fine-tune where the body sits relative to you (sideways).</text>
 	</string>
 	<string id="ui_mcm_zm_f04_grip_y">
 		<text>Grip offset Y</text>
 	</string>
 	<string id="ui_mcm_zm_f04_grip_y_desc">
-		<text>Fine-tune where the body hangs from your hand (up and down).</text>
+		<text>Fine-tune where the body sits relative to you (up and down).</text>
 	</string>
 	<string id="ui_mcm_zm_f04_grip_z">
 		<text>Grip offset Z</text>
 	</string>
 	<string id="ui_mcm_zm_f04_grip_z_desc">
-		<text>Fine-tune where the body hangs from your hand (forward and back).</text>
+		<text>Fine-tune where the body sits relative to you (forward and back). Raise it if your hands sink into the collar.</text>
 	</string>
 	<string id="st_zm_f04_grab">
 		<text>Dragging. Press the drag key to let go.</text>

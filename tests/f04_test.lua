@@ -19,7 +19,8 @@ local fx
 local function fake_engine(f04, opts)
 	opts = opts or {}
 	fx = { hidden = {}, nocollide = {}, hold = {}, placed = {}, proxies = 0, actor = false,
-		anim_ok = opts.anim_ok ~= false, hand = vec(1, 0, 0), grip = vec(1, 0, 1) }
+		anim_ok = opts.anim_ok ~= false, anims = {}, crouch = false, offsets = {},
+		actor_xf = { x = 0, y = 0, z = 0, h = 0 }, snap = nil }
 	local E = f04.E
 	E.anim_ok = function() return fx.anim_ok end
 	E.hide = function(npc, b) fx.hidden[npc:id()] = b or nil end
@@ -27,10 +28,13 @@ local function fake_engine(f04, opts)
 	E.hold = function(npc, b) fx.hold[npc:id()] = b or nil end
 	E.proxy_create = function(npc) fx.proxies = fx.proxies + 1 ; return { npc = npc:id() } end
 	E.proxy_remove = function(att) if att then fx.proxies = fx.proxies - 1 end end
-	E.proxy_grip_pos = function() return fx.grip end
-	E.place = function(npc, pos) fx.placed[npc:id()] = pos end
+	E.proxy_offset = function(att, x, y, z) table.insert(fx.offsets, { x = x, y = y, z = z }) end
+	E.place = function(npc, pos) fx.placed[npc:id()] = pos ; npc._pos = fx.snap or pos end
+	E.npc_pos = function(npc) return npc._pos or npc:position() end
 	E.actor_effects = function(b) fx.actor = b end
-	E.hand_pos = function() return fx.hand end
+	E.actor_xf = function() return fx.actor_xf end
+	E.anim = function(phase, speed) table.insert(fx.anims, { phase = phase, speed = speed }) end
+	E.crouch = function(b) fx.crouch = b end
 	E.is_enemy = function(npc) return npc._enemy == true end
 	E.msg = function() end
 end
@@ -61,7 +65,14 @@ local function target(obj)
 	set_global("level", lvl)
 end
 
-local function tick(n) for _ = 1, (n or 1) do H.clock = H.clock + 50 ; H.fire("actor_on_update") end end
+local function tick(n, step) for _ = 1, (n or 1) do H.clock = H.clock + (step or 50) ; H.fire("actor_on_update") end end
+local function run_ms(ms) tick(math.ceil(ms / 50)) end
+local function last_anim() return fx.anims[#fx.anims] end
+local function phases()
+	local t = {}
+	for _, a in ipairs(fx.anims) do t[#t + 1] = a.phase end
+	return table.concat(t, ",")
+end
 
 local function T(name, fn)
 	test("f04: " .. name, function()
@@ -78,6 +89,7 @@ local function assert_restored(id)
 	ok(not fx.hold[id], "movement hold cleared")
 	eq(fx.proxies, 0, "proxy removed")
 	eq(fx.actor, false, "actor effects off")
+	eq(fx.crouch, false, "crouch released")
 end
 
 T("can_drag: downed or wounded yes, healthy/dead/far/actor no", function()
@@ -97,27 +109,69 @@ T("friendly_only blocks enemies", function()
 	ok(f04.can_drag(npc(6, { wounded = true })), "neutral ok")
 end)
 
-T("key grabs crosshair target, applies effects; second press releases", function()
+T("grab plays grab, then pull loop; key plays release, then restores", function()
 	local core, f04 = boot()
-	local a = npc(5, { wounded = true })
-	target(a)
+	target(npc(5, { wounded = true }))
 	local started, ended
 	core.on("f04_drag_start", function(id) started = id end, "core")
 	core.on("f04_drag_end", function(id, why) ended = why end, "core")
 	H.fire("on_key_press", 36)
 	ok(f04.is_dragging(), "dragging")
-	eq(f04.target_id(), 5)
-	eq(started, 5)
+	eq(f04.target_id(), 5) ; eq(started, 5)
+	eq(f04.phase(), "grab")
 	ok(fx.hidden[5] and fx.nocollide[5] and fx.hold[5], "npc hidden, no collision, held")
 	eq(fx.proxies, 1, "proxy created")
 	eq(fx.actor, true, "actor effects on")
-	tick(2)
-	ok(fx.placed[5] == fx.grip, "npc kept at proxy grip")
+	eq(last_anim().phase, "grab")
+	run_ms(f04.GRAB_MS + 50)
+	eq(f04.phase(), "pull")
+	eq(fx.crouch, true, "crouch forced while pulling")
+	eq(last_anim().phase, "pull")
 	H.fire("on_key_press", 36)
+	eq(f04.phase(), "release")
+	eq(last_anim().phase, "release")
+	ok(f04.is_dragging(), "still attached during release motion")
+	run_ms(f04.RELEASE_MS + 50)
 	ok(not f04.is_dragging(), "released")
 	eq(ended, "key")
 	assert_restored(5)
-	ok(fx.placed[5] == fx.grip, "released at proxy position")
+	eq(phases(), "grab,pull,release")
+end)
+
+T("grab eases the proxy from the npc spot to the paired offset", function()
+	local _, f04 = boot({ ["zm/f04/grip_z"] = 0 })
+	ok(f04.grab(npc(5, { wounded = true, pos = vec(0, 0, 1.8) })))
+	tick()
+	local first = fx.offsets[1]
+	ok(first and math.abs(first.z - 1.8) < 0.05, "starts at the npc's own spot")
+	run_ms(f04.EASE_MS + 100)
+	local p = fx.offsets[#fx.offsets]
+	ok(math.abs(p.x - f04.PAIR_X) < 1e-6 and math.abs(p.z - f04.PAIR_Z) < 1e-6, "ends at paired offset")
+end)
+
+T("pull loop speed follows backwards walking speed", function()
+	local _, f04 = boot()
+	ok(f04.grab(npc(5, { wounded = true })))
+	run_ms(f04.GRAB_MS + 50)
+	-- walk backwards at 0.667 m/s for a cycle (z decreasing, facing +z)
+	for _ = 1, 30 do
+		fx.actor_xf = { x = 0, y = 0, z = fx.actor_xf.z - 0.667 * 0.05, h = 0 }
+		tick()
+	end
+	local a = last_anim()
+	eq(a.phase, "pull")
+	ok(a.speed and math.abs(a.speed - 1) < 0.1, "speed ~1 at authored pace, got " .. tostring(a.speed))
+end)
+
+T("npc kept at the paired root while pulling", function()
+	local _, f04 = boot({ ["zm/f04/grip_z"] = 0 })
+	local a = npc(5, { wounded = true })
+	ok(f04.grab(a))
+	run_ms(f04.GRAB_MS + 50)
+	fx.actor_xf = { x = 2, y = 0, z = 3, h = 0 }
+	tick()
+	local p = fx.placed[5]
+	ok(math.abs(p.x - (2 + f04.PAIR_X)) < 1e-6 and math.abs(p.z - (3 + f04.PAIR_Z)) < 1e-6, "placed at actor + pair")
 end)
 
 T("no target under crosshair: nothing happens", function()
@@ -128,7 +182,7 @@ T("no target under crosshair: nothing happens", function()
 	eq(fx.proxies, 0)
 end)
 
-T("release on target death restores npc", function()
+T("release on target death restores npc immediately", function()
 	local _, f04 = boot()
 	local a = npc(5, { wounded = true })
 	ok(f04.grab(a))
@@ -158,7 +212,7 @@ T("release when target is revived (no longer wounded)", function()
 	assert_restored(5)
 end)
 
-T("save releases first", function()
+T("save releases first, with no release motion", function()
 	local _, f04 = boot()
 	ok(f04.grab(npc(5, { wounded = true })))
 	local t = {}
@@ -193,25 +247,27 @@ T("hit above threshold releases, small hit does not", function()
 	ok(not f04.is_dragging(), "0.3 lost releases")
 end)
 
-T("snag: npc far from the hand releases", function()
+T("snag: npc can't follow (no navmesh) releases", function()
 	local _, f04 = boot()
-	local a = npc(5, { wounded = true })
-	ok(f04.grab(a))
-	fx.grip = vec(9, 0, 0) -- placement can't follow (e.g. no navmesh)
-	fx.hand = vec(1, 0, 0)
-	tick()
+	ok(f04.grab(npc(5, { wounded = true })))
+	run_ms(f04.GRAB_MS + 50)
+	fx.snap = vec(20, 0, 20)
+	tick() ; tick()
 	ok(not f04.is_dragging())
 	assert_restored(5)
 end)
 
-T("fallback without animations: no proxy, never hidden, follows hand", function()
+T("fallback without animations: no proxy, never hidden, no motions, follows", function()
 	local _, f04 = boot(nil, { anim_ok = false })
 	ok(f04.grab(npc(5, { wounded = true })))
 	eq(fx.proxies, 0, "no proxy")
 	ok(not fx.hidden[5], "visible")
+	eq(f04.phase(), "pull", "straight to pulling")
 	tick()
-	ok(fx.placed[5] ~= nil, "placed behind hand")
-	f04.release("key")
+	ok(fx.placed[5] ~= nil, "placed in front")
+	eq(#fx.anims, 0, "no custom motions")
+	H.fire("on_key_press", 36)
+	ok(not f04.is_dragging(), "key releases at once")
 	assert_restored(5)
 end)
 
