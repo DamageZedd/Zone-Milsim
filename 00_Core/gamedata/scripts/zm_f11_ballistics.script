@@ -126,12 +126,28 @@ local function cfg(key, def)
 	return v
 end
 
+local FALLBACK = {
+	ui_st_zm_f11_left = "left",
+	ui_st_zm_f11_right = "right",
+	ui_st_zm_f11_wind_calm = "Dead calm (smoke rises straight)",
+	ui_st_zm_f11_wind_light = "Light air (faint leaf stir)",
+	ui_st_zm_f11_wind_leaves = "Light breeze (leaves rustle, grass tips sway)",
+	ui_st_zm_f11_wind_grass = "Moderate breeze (tall grass bends, light dust)",
+	ui_st_zm_f11_wind_dust = "Fresh wind (brush sways, dust and debris lift)",
+	ui_st_zm_f11_wind_strong = "Strong wind (trees bend, heavy dust and grit)",
+	ui_st_zm_f11_mirage_calm = "Mirage: flat / minimal shimmer",
+	ui_st_zm_f11_mirage_boil = "Mirage: vertical boil (head/tail wind)",
+	ui_st_zm_f11_mirage_drift = "Mirage: drifting %s (~%d deg)",
+	ui_st_zm_f11_mirage_streak = "Mirage: flat streaking %s",
+	ui_st_zm_f11_wind_cue_msg = "%s | %d o'clock | %s",
+}
+
 local function gt(id)
 	if type(game) == "table" and type(game.translate_string) == "function" then
 		local ok, s = pcall(game.translate_string, id)
-		if ok and type(s) == "string" then return s end
+		if ok and type(s) == "string" and s ~= id then return s end
 	end
-	return id
+	return FALLBACK[id] or id
 end
 
 local function hud_msg(text, secs)
@@ -166,12 +182,26 @@ local function active_det_sec()
 	return nil
 end
 
+local function safe_call(fn, ...)
+	if type(fn) ~= "function" then return nil end
+	local ok, res = pcall(fn, ...)
+	if ok then return res end
+	return nil
+end
+
+local function safe_method(obj, method, ...)
+	if not obj or type(obj[method]) ~= "function" then return nil end
+	local ok, res = pcall(obj[method], obj, ...)
+	if ok then return res end
+	return nil
+end
+
 function is_holding_kestrel() return active_det_sec() == "zm_kestrel" end
 function is_holding_solver()  return active_det_sec() == "zm_ballistic_calc" end
 function is_holding_lrf_pro()
 	local a = db and db.actor
-	local w = a and a.active_item and select(2, pcall(function() return a:active_item() end))
-	return w and type(w.section) == "function" and select(2, pcall(function() return w:section() end)) == "zm_f06_lrf_pro" or false
+	local w = safe_method(a, "active_item")
+	return safe_method(w, "section") == "zm_f06_lrf_pro"
 end
 
 -- ----------------------------------------------------------------- atmospherics & wind
@@ -266,8 +296,8 @@ function get_environment()
 end
 
 local function update_environment()
-	local wname = (level and type(level.get_weather) == "function") and select(2, pcall(level.get_weather)) or "clear"
-	local hour = (level and type(level.get_time_hours) == "function") and select(2, pcall(level.get_time_hours)) or 12
+	local wname = (level and safe_call(level.get_weather)) or "clear"
+	local hour = (level and safe_call(level.get_time_hours)) or 12
 	local bt, bp, bh, bw = weather_profile(wname, hour)
 	env.gust_phase = (env.gust_phase + 0.35) % (2 * PI)
 	local mult = tonumber(cfg("wind_mult", 1.0)) or 1.0
@@ -309,6 +339,87 @@ function wind_clock(shot_azim_deg, wind_from_deg)
 	local rel = (wind_from_deg - shot_azim_deg) % 360
 	local c = mfloor((rel + 15) / 30) % 12
 	return c == 0 and 12 or c
+end
+
+-- Pure visual wind cue & scoped mirage drift descriptor relative to shooter aim.
+function get_visual_wind_cue(wind_mps, wind_dir_deg, look_dir_deg)
+	wind_mps = mmax(0, tonumber(wind_mps) or env.wind_speed or 0)
+	wind_dir_deg = (tonumber(wind_dir_deg) or env.wind_dir_deg or 0) % 360
+	if look_dir_deg == nil then
+		local dev = type(device) == "function" and device() or nil
+		look_dir_deg = (dev and dev.cam_dir and dir_azimuth_deg(dev.cam_dir)) or 0
+	else
+		look_dir_deg = (tonumber(look_dir_deg) or 0) % 360
+	end
+
+	local clk = wind_clock(look_dir_deg, wind_dir_deg)
+	local cross_r, head_w = wind_components(look_dir_deg, wind_mps, wind_dir_deg)
+	local cross_abs = mabs(cross_r)
+	local cross_ratio = (wind_mps > 0.05) and (cross_abs / wind_mps) or 0
+	local wind_value = (cross_ratio < 0.25 and "zero") or (cross_ratio < 0.75 and "half") or "full"
+
+	local beaufort, field_key
+	if wind_mps < 0.5 then
+		beaufort, field_key = 0, "ui_st_zm_f11_wind_calm"
+	elseif wind_mps < 1.6 then
+		beaufort, field_key = 1, "ui_st_zm_f11_wind_light"
+	elseif wind_mps < 3.4 then
+		beaufort, field_key = 2, "ui_st_zm_f11_wind_leaves"
+	elseif wind_mps < 5.5 then
+		beaufort, field_key = 3, "ui_st_zm_f11_wind_grass"
+	elseif wind_mps < 8.0 then
+		beaufort, field_key = 4, "ui_st_zm_f11_wind_dust"
+	else
+		beaufort = (wind_mps < 10.8) and 5 or 6
+		field_key = "ui_st_zm_f11_wind_strong"
+	end
+
+	local drift_dir, mirage_angle_deg, mirage_key, mirage_desc
+	if wind_mps < 0.5 then
+		drift_dir = "none"
+		mirage_angle_deg = 0
+		mirage_key = "ui_st_zm_f11_mirage_calm"
+		mirage_desc = gt(mirage_key)
+	elseif cross_abs < 0.35 then
+		drift_dir = "none"
+		mirage_angle_deg = 0
+		mirage_key = "ui_st_zm_f11_mirage_boil"
+		mirage_desc = gt(mirage_key)
+	else
+		drift_dir = (cross_r > 0) and "right" or "left"
+		local dir_word = gt("ui_st_zm_f11_" .. drift_dir)
+		if cross_abs >= 8.5 then
+			mirage_angle_deg = 80
+			mirage_key = "ui_st_zm_f11_mirage_streak"
+			mirage_desc = sformat(gt(mirage_key), dir_word)
+		else
+			mirage_angle_deg = mmax(10, mmin(75, mfloor(cross_abs * 9 + 0.5)))
+			mirage_key = "ui_st_zm_f11_mirage_drift"
+			mirage_desc = sformat(gt(mirage_key), dir_word, mirage_angle_deg)
+		end
+	end
+
+	local field_desc = gt(field_key)
+	local text = sformat(gt("ui_st_zm_f11_wind_cue_msg"), field_desc, clk, mirage_desc)
+	local cue = {
+		wind_mps = wind_mps,
+		wind_dir_deg = wind_dir_deg,
+		look_dir_deg = look_dir_deg,
+		clock = clk,
+		cross_mps = cross_r,
+		head_mps = head_w,
+		cross_abs_mps = cross_abs,
+		wind_value = wind_value,
+		beaufort = beaufort,
+		field_key = field_key,
+		field_desc = field_desc,
+		drift_dir = drift_dir,
+		mirage_angle_deg = mirage_angle_deg,
+		mirage_key = mirage_key,
+		mirage_desc = mirage_desc,
+		text = text,
+	}
+	return cue, text
 end
 
 -- Time of flight (s) and drop (m) for range_m using X-Ray drag model.
@@ -467,12 +578,13 @@ function read_kestrel()
 	local clk = wind_clock(azim, env.wind_dir_deg)
 	local cross_r = wind_components(azim, env.wind_speed, env.wind_dir_deg)
 	local pct = env.wind_speed > 0.05 and mfloor((mabs(cross_r) / env.wind_speed) * 100 + 0.5) or 0
+	local cue = get_visual_wind_cue(env.wind_speed, env.wind_dir_deg, azim)
 	local msg = sformat(gt("ui_st_zm_f11_kestrel_msg"), env.wind_speed, clk, pct, env.temp_c, env.pressure_hpa)
-	hud_msg(msg, 6)
+	hud_msg(msg .. " | " .. cue.mirage_desc, 6)
 	-- Refresh DOPE cache when Kestrel is consulted
 	last_dope = nil
 	zm_core.emit("f11_kestrel_read", get_environment())
-	return msg
+	return msg, cue
 end
 
 local function lookup_caliber(ammo_sec, wpn_sec)
@@ -490,8 +602,8 @@ local function is_firearm_obj(obj)
 		local ok, r = pcall(IsWeapon, obj)
 		if ok and not r then return false end
 	end
-	local sec = obj.section and select(2, pcall(function() return obj:section() end))
-	if not sec or sec == "zm_f06_lrf_pro" or sec == "wpn_binoc" or sec:find("knife") or sec:find("bolt") then
+	local sec = safe_method(obj, "section")
+	if type(sec) ~= "string" or sec == "zm_f06_lrf_pro" or sec == "wpn_binoc" or sec:find("knife") or sec:find("bolt") then
 		return false
 	end
 	return true
@@ -500,7 +612,7 @@ end
 local function find_equipped_firearm()
 	local a = db and db.actor
 	if not a then return nil end
-	local w = a.active_item and select(2, pcall(function() return a:active_item() end))
+	local w = safe_method(a, "active_item")
 	if is_firearm_obj(w) then return w end
 	-- Fall back to primary rifle slots (3 = second primary, 2 = first primary, 1 = sidearm)
 	if type(a.item_in_slot) == "function" then
@@ -513,6 +625,11 @@ local function find_equipped_firearm()
 end
 
 local function read_loaded_ammo_section(wpn, sec)
+	-- Mags Redux bridge (optional): reports exact chambered round in mixed magazines.
+	if wpn and type(_G.magazines) == "table" and type(_G.magazines.get_sec_chambered) == "function" then
+		local ok, ch = pcall(_G.magazines.get_sec_chambered, wpn)
+		if ok and type(ch) == "string" and ch ~= "" then return ch end
+	end
 	if not (sec and type(ini_sys) == "table") then return nil end
 	local list_str = nil
 	if type(ini_sys.r_string_ex) == "function" then
@@ -536,31 +653,50 @@ end
 -- Auto-detect right-hand / primary rifle & loaded ammo, returning complete milsim ballistic profile.
 function detect_weapon_profile(wpn_override)
 	local w = wpn_override or find_equipped_firearm()
-	local grav = (level and type(level.gravity) == "function" and select(2, pcall(level.gravity))) or DEFAULT_GRAVITY
+	local raw_grav = level and safe_call(level.gravity)
+	local grav = (type(raw_grav) == "number" and raw_grav > 0) and raw_grav or DEFAULT_GRAVITY
 	local base_air_k = DEFAULT_AIR_K
 	if type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
-		base_air_k = ini_sys:r_float_ex("bullet_manager", "air_resistance_k", DEFAULT_AIR_K) or DEFAULT_AIR_K
+		local ok_bk, bk = pcall(ini_sys.r_float_ex, ini_sys, "bullet_manager", "air_resistance_k", DEFAULT_AIR_K)
+		if ok_bk and type(bk) == "number" and bk >= 0 then base_air_k = bk end
 	end
 
-	local id = w and w.id and select(2, pcall(function() return w:id() end)) or 0
-	local sec = w and w.section and select(2, pcall(function() return w:section() end)) or "generic_rifle"
+	local raw_id = safe_method(w, "id")
+	local id = (type(raw_id) == "number") and raw_id or 0
+	local raw_sec = safe_method(w, "section")
+	local sec = (type(raw_sec) == "string" and raw_sec ~= "") and raw_sec or "generic_rifle"
 	local ammo_sec = read_loaded_ammo_section(w, sec)
 	local cal = lookup_caliber(ammo_sec, sec)
 
 	local speed = cal.std_mv
 	local name = sec
+	local k_air_res, k_ap, k_hit = nil, nil, nil
 	if sec and type(ini_sys) == "table" then
 		if type(ini_sys.r_float_ex) == "function" then
-			speed = ini_sys:r_float_ex(sec, "bullet_speed", cal.std_mv) or cal.std_mv
+			local ok_sp, sp = pcall(ini_sys.r_float_ex, ini_sys, sec, "bullet_speed", cal.std_mv)
+			speed = (ok_sp and type(sp) == "number" and sp > 0) and sp or cal.std_mv
 			if ammo_sec then
-				local kv = ini_sys:r_float_ex(ammo_sec, "k_bullet_speed")
-				if type(kv) == "number" and kv > 0.2 and kv < 3.0 then speed = speed * kv end
+				local ok_kv, kv = pcall(ini_sys.r_float_ex, ini_sys, ammo_sec, "k_bullet_speed")
+				if ok_kv and type(kv) == "number" and kv > 0.2 and kv < 3.0 then speed = speed * kv end
+				-- GBOOBS / Anomaly per-ammo ballistic coefficients (nil-safe when absent).
+				local ok_kar, kar = pcall(ini_sys.r_float_ex, ini_sys, ammo_sec, "k_air_resistance")
+				if ok_kar and type(kar) == "number" and kar > 0 then
+					k_air_res = mmin(5.0, mmax(0.01, kar))
+				end
+				local ok_kap, kap = pcall(ini_sys.r_float_ex, ini_sys, ammo_sec, "k_ap")
+				if ok_kap and type(kap) == "number" and kap >= 0 then k_ap = kap end
+				local ok_kh, kh = pcall(ini_sys.r_float_ex, ini_sys, ammo_sec, "k_hit")
+				if ok_kh and type(kh) == "number" and kh > 0 then k_hit = kh end
 			end
 		end
 		if type(ini_sys.r_string_ex) == "function" then
-			local inv_id = select(2, pcall(ini_sys.r_string_ex, ini_sys, sec, "inv_name_short"))
-				or select(2, pcall(ini_sys.r_string_ex, ini_sys, sec, "inv_name"))
-			if type(inv_id) == "string" and inv_id ~= "" then name = gt(inv_id) end
+			local ok_s1, inv1 = pcall(ini_sys.r_string_ex, ini_sys, sec, "inv_name_short")
+			local inv_id = (ok_s1 and type(inv1) == "string" and inv1 ~= "") and inv1 or nil
+			if not inv_id then
+				local ok_s2, inv2 = pcall(ini_sys.r_string_ex, ini_sys, sec, "inv_name")
+				if ok_s2 and type(inv2) == "string" and inv2 ~= "" then inv_id = inv2 end
+			end
+			if inv_id then name = gt(inv_id) end
 		end
 	end
 
@@ -592,7 +728,7 @@ function detect_weapon_profile(wpn_override)
 		if ok and type(z) == "number" and z > 0 then zero_m = z end
 	end
 
-	local air_k = base_air_k * cal.air_k_mult
+	local air_k = k_air_res and (base_air_k * k_air_res) or (base_air_k * cal.air_k_mult)
 	local prof = {
 		wpn_id     = id,
 		section    = sec,
@@ -607,6 +743,9 @@ function detect_weapon_profile(wpn_override)
 		zero_m     = zero_m,
 		dsf        = 1.000,
 		air_k      = air_k,
+		k_air_res  = k_air_res,
+		k_ap       = k_ap,
+		k_hit      = k_hit,
 		gravity    = grav,
 		suppressed = suppressed,
 		scoped     = scoped,
@@ -846,8 +985,8 @@ function apply_solution_to_turrets(pt)
 	if not pt then return false end
 	local w = find_equipped_firearm()
 	if not (w and type(zm_f05_zeroing) == "table") then return false end
-	local id = w.id and select(2, pcall(function() return w:id() end))
-	if not id then return false end
+	local id = safe_method(w, "id")
+	if type(id) ~= "number" then return false end
 	local cur_e, cur_w = 0, 0
 	if type(zm_f05_zeroing.get_turret) == "function" then
 		cur_e, cur_w = zm_f05_zeroing.get_turret(id)
@@ -962,6 +1101,7 @@ local function on_bullet_impact(bullet)
 end
 
 -- ----------------------------------------------------------------- weapon resting / bipod
+local down_vec = nil
 function check_weapon_rest()
 	if not cfg("weapon_resting", true) then rested = false; return false end
 	local a = db and db.actor
@@ -972,9 +1112,16 @@ function check_weapon_rest()
 	local dev = device()
 	if not (dev and dev.cam_pos and dev.cam_dir) then rested = false; return false end
 	local flags = (type(rq_target) == "table" and rq_target.rqtBoth) or 3
+	if not down_vec then
+		if type(vector) == "function" then
+			local ok_v, v = pcall(function() return vector():set(0, -1, 0) end)
+			down_vec = (ok_v and v) or { x = 0, y = -1, z = 0 }
+		else
+			down_vec = { x = 0, y = -1, z = 0 }
+		end
+	end
 	local ok, dist = pcall(function()
-		local down = vector and vector():set(0, -1, 0) or { x = 0, y = -1, z = 0 }
-		local pick = ray_pick(dev.cam_pos, down, 0.9, flags, a)
+		local pick = ray_pick(dev.cam_pos, down_vec, 0.9, flags, a)
 		return pick:get_distance()
 	end)
 	local was = rested
@@ -984,6 +1131,50 @@ function check_weapon_rest()
 		if rested then hud_msg(gt("ui_st_zm_f11_rested"), 2) end
 	end
 	return rested
+end
+
+-- ----------------------------------------------------------------- scoped mirage / wind cue
+local SCOPED_CUE_CD_MS = 12000
+local last_scoped_cue_t = nil
+
+local function is_actor_zoomed_optic()
+	local a = db and db.actor
+	if not a then return false end
+	local w = safe_method(a, "active_item")
+	if not w then return false end
+	local zoomed = (safe_method(w, "IsZoomed") == true)
+		or (axr_main and axr_main.weapon_is_zoomed == true)
+	if not zoomed then return false end
+	local raw_sec = safe_method(w, "section")
+	local sec = (type(raw_sec) == "string") and raw_sec or ""
+	if sec == "zm_f06_lrf_pro" or sec == "wpn_binoc" then return true end
+	if safe_method(w, "IsScopeAttached") == true then return true end
+	if sec ~= "" and type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
+		local ok_sc, st = pcall(ini_sys.r_float_ex, ini_sys, sec, "scope_status", 0)
+		if ok_sc and st == 1 then return true end
+	end
+	return false
+end
+
+function read_scoped_wind_cue(force)
+	if not zm_core.enabled(FID) then return nil end
+	if not cfg("wind", true) and not force then return nil end
+	if not force and not is_actor_zoomed_optic() then return nil end
+	local now = zm_core.now()
+	if not force and last_scoped_cue_t and (now - last_scoped_cue_t) < SCOPED_CUE_CD_MS then
+		return nil
+	end
+	local dev = type(device) == "function" and device() or nil
+	local look_deg = dev and dev.cam_dir and dir_azimuth_deg(dev.cam_dir) or 0
+	local cue = get_visual_wind_cue(env.wind_speed, env.wind_dir_deg, look_deg)
+	last_scoped_cue_t = now
+	hud_msg(cue.text, 4)
+	zm_core.emit("f11_wind_cue", cue)
+	return cue
+end
+
+local function on_weapon_zoom_in()
+	read_scoped_wind_cue(false)
 end
 
 -- ----------------------------------------------------------------- events & keys
@@ -1091,6 +1282,7 @@ zm_feature = {
 
 	on_disable = function()
 		rested = false
+		last_scoped_cue_t = nil
 		ui_call("close")
 		interactive_call("close_all")
 		zm_core.dbg(FID, "disabled")
@@ -1112,7 +1304,7 @@ zm_feature = {
 	end,
 
 	load = function(t)
-		rested, last_dope, last_range_ping = false, nil, nil
+		rested, last_dope, last_solution, last_range_ping, last_scoped_cue_t = false, nil, nil, nil, nil
 		gun_profiles = {}
 		if type(t) == "table" then
 			if tonumber(t.wind_dir_deg) then
@@ -1138,6 +1330,7 @@ zm_feature = {
 function on_game_start()
 	RegisterScriptCallback("on_key_press", on_key_press)
 	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
+	RegisterScriptCallback("actor_on_weapon_zoom_in", on_weapon_zoom_in)
 	zm_core.on("f06_range_called", on_range_called, FID)
 	zm_core.tick(FID, 5000, update_environment)
 	zm_core.tick(FID, 250, check_weapon_rest)

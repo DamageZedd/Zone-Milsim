@@ -25,6 +25,7 @@ local function gt(id) return game.translate_string(id) end
 local function T() return zm_f02_triage end
 
 local function ratio()
+	if type(utils_xml) ~= "table" or type(utils_xml.screen_ratio) ~= "function" then return 1 end
 	local ok, r = pcall(utils_xml.screen_ratio)
 	return (ok and type(r) == "number" and r > 0) and r or 1
 end
@@ -154,8 +155,12 @@ function ZmF02Triage:Refresh()
 	if self.target == 0 then
 		self.title:SetText(gt("ui_st_zm_f02_title_self"))
 	else
-		local obj = level.object_by_id(self.target)
-		local name = obj and obj:character_name() or tostring(self.target)
+		local obj = level and level.object_by_id and level.object_by_id(self.target)
+		local name = tostring(self.target)
+		if obj and type(obj.character_name) == "function" then
+			local ok_n, n = pcall(obj.character_name, obj)
+			if ok_n and n then name = n end
+		end
 		self.title:SetText(gt("ui_st_zm_f02_title_npc") .. name)
 	end
 	-- Limbs

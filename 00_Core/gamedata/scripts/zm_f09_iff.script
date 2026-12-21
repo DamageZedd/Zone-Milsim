@@ -50,7 +50,7 @@ end
 local function message(text)
 	if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
 		pcall(actor_menu.set_msg, 1, text, 4)
-	elseif db.actor and type(db.actor.give_game_news) == "function" then
+	elseif db and db.actor and type(db.actor.give_game_news) == "function" then
 		pcall(db.actor.give_game_news, db.actor, "", text, "ui_iconsTotal_grouping", 0, 5000)
 	end
 end
@@ -111,7 +111,7 @@ end
 
 local function npc_on_hit_callback(npc, amount, dir, who, bone)
 	if not zm_core.enabled(FID) or not cfg("ff") then return end
-	if not (npc and who and db.actor) then return end
+	if not (npc and who and db and db.actor) then return end
 	if safe(who, "id") ~= zm_core.ACTOR_ID then return end
 	if type(amount) ~= "number" or amount <= 0 or not safe(npc, "alive") then return end
 	local id = safe(npc, "id")
@@ -235,6 +235,7 @@ function update_strobes(now)
 		if light_n > 0 then clear_lights() end
 		return
 	end
+	if not (level and level.object_by_id) then return end
 	local period = math.max(200, cfg("blink_ms") or 1000)
 	local want = {}
 	for _, id in ipairs(zm_core.get_companions()) do

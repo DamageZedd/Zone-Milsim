@@ -45,7 +45,8 @@ function ZmF11CalcUI:__init() super()
 	self.page   = 1
 	self.next_t = 0
 	self.light  = make_screen_light()
-	self.sfx    = (type(sound_object) == "function") and select(2, pcall(sound_object, "device\\pda\\pda_btn_click")) or nil
+	local ok_sfx, sfx = (type(sound_object) == "function") and pcall(sound_object, "device\\pda\\pda_btn_click") or false
+	self.sfx    = (ok_sfx and sfx) or nil
 end
 
 function ZmF11CalcUI:__finalize()
@@ -61,7 +62,7 @@ end
 
 function ZmF11CalcUI:CyclePage()
 	self.page = (self.page % 2) + 1
-	if self.sfx then pcall(function() self.sfx:play(db.actor, 0, sound_object.s2d) end) end
+	if self.sfx and db and db.actor then pcall(function() self.sfx:play(db.actor, 0, sound_object.s2d) end) end
 	self.next_t = 0
 end
 
@@ -75,7 +76,8 @@ function ZmF11CalcUI:UpdateLight(active)
 	end
 	pcall(function()
 		local dev = device()
-		local pos = dev.cam_pos:add(dev.cam_dir:mul(0.28))
+		if not (dev and dev.cam_pos and dev.cam_dir) then return end
+		local pos = vector():set(dev.cam_pos):add(vector():set(dev.cam_dir):mul(0.28))
 		self.light.color = fcolor():set(0.32, 0.72, 0.42, 1.0)
 		self.light.range = 0.16
 		self.light:set_position(pos)

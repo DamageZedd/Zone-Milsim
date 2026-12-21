@@ -283,12 +283,20 @@ local function get_gravity()
 	return DEFAULT_GRAVITY
 end
 
-local function get_air_k()
+local function get_air_k(ammo_sect)
+	local base_k = DEFAULT_AIR_K
 	if type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
 		local ok, k = pcall(ini_sys.r_float_ex, ini_sys, "bullet_manager", "air_resistance_k", DEFAULT_AIR_K)
-		if ok and type(k) == "number" and k >= 0 then return k end
+		if ok and type(k) == "number" and k >= 0 then base_k = k end
+		if ammo_sect then
+			local ok_a, kar = pcall(ini_sys.r_float_ex, ini_sys, ammo_sect, "k_air_resistance")
+			if ok_a and type(kar) == "number" and kar > 0 then
+				kar = mmin(5.0, mmax(0.01, kar))
+				return base_k * kar
+			end
+		end
 	end
-	return DEFAULT_AIR_K
+	return base_k
 end
 
 local function get_bullet_power_impulse(wpn, ammo_sect)
@@ -342,14 +350,14 @@ local function on_bullet_init(bullet)
 	if type(level) ~= "table" or type(level.add_bullet) ~= "function" then return end
 	local actor_id = (type(AC_ID) == "number") and AC_ID or 0
 	if bullet.parent_id ~= actor_id or bullet.weapon_id ~= swap.id then return end
-	local wpn = level.object_by_id and level.object_by_id(swap.id)
+	local wpn = level and level.object_by_id and level.object_by_id(swap.id)
 	if not wpn then return end
 	local pos, dir = bullet.position, bullet.direction
 	local speed = tonumber(bullet.speed) or 0
 	if not (pos and dir and speed > 1) then return end
 
 	local zero_m = get_zero(swap.id)
-	local grav, air_k = get_gravity(), get_air_k()
+	local grav, air_k = get_gravity(), get_air_k(bullet.section)
 	local elev_mil, wind_mil = get_turret(swap.id)
 	local angle
 	if cfg("turret_mode", false) then

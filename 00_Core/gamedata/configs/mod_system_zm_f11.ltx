@@ -31,8 +31,14 @@ custom_ui_bone           = cover
 snd_draw                 = weapons\detector\detector_8_draw
 snd_holster              = weapons\detector\detector_8_holster
 battery                  = batteries_dead
+power_critical           = 0.05
+can_break                = false
+use_condition            = true
+condition_bar            = power_progess_bar
 use1_functor             = zm_f11_interactive_ui.menu_kestrel_prog
 use1_action_functor      = zm_f11_interactive_ui.open_kestrel
+use6_functor             = item_device.menu_battery
+use6_action_functor      = item_device.func_battery
 
 [zm_kestrel_hud]:detector_base_hud
 item_visual              = dynamics\zm\zm_kestrel_hud.ogf
@@ -90,8 +96,14 @@ custom_ui_bone           = cover
 snd_draw                 = weapons\detector\detector_8_draw
 snd_holster              = weapons\detector\detector_8_holster
 battery                  = batteries_dead
+power_critical           = 0.05
+can_break                = false
+use_condition            = true
+condition_bar            = power_progess_bar
 use1_functor             = zm_f11_interactive_ui.menu_nomad_prog
 use1_action_functor      = zm_f11_interactive_ui.open_nomad
+use6_functor             = item_device.menu_battery
+use6_action_functor      = item_device.func_battery
 
 [zm_ballistic_calc_hud]:detector_base_hud
 item_visual              = dynamics\zm\zm_ballistic_calc_hud.ogf
@@ -141,6 +153,10 @@ slot                     = 4
 animation_slot           = 13
 default_to_ruck          = true
 highlight_equipped       = true
+sprint_allowed           = true
+show_ammo                = false
+show_condition           = false
+can_be_lowered           = false
 
 [zm_f06_lrf_pro_hud]:hud_base
 item_visual              = dynamics\zm\zm_vector21_hud.ogf

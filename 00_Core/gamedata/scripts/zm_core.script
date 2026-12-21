@@ -300,7 +300,7 @@ function is_npc_downed(x)
 	local id = to_id(x)
 	if not id then return false end
 	if downed[id] then return true end
-	local obj = (type(x) ~= "number") and x or (level and level.object_by_id(id))
+	local obj = (type(x) ~= "number") and x or (level and level.object_by_id and level.object_by_id(id))
 	if obj and xr_wounded and xr_wounded.is_wounded then
 		local ok, w = pcall(xr_wounded.is_wounded, obj)
 		return ok and w == true

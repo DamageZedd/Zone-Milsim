@@ -53,8 +53,73 @@ local function active_weapon()
 	local a = db and db.actor
 	if not a then return nil end
 	local w = safe(a, "active_item")
-	if not w or type(w.GetAmmoElapsed) ~= "function" then return nil end
+	if not w or (type(w.GetAmmoElapsed) ~= "function" and type(w.get_ammo_in_magazine) ~= "function") then return nil end
 	return w
+end
+
+-- ----------------------------------------------------------------- Mags Redux bridge (optional)
+local function r_ini_num(sec, key)
+	if not sec then return nil end
+	if type(SYS_GetParam) == "function" then
+		local ok, v = pcall(SYS_GetParam, 2, sec, key)
+		if ok and type(v) == "number" and v > 0 then return v end
+	end
+	if type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
+		local ok, v = pcall(ini_sys.r_float_ex, ini_sys, sec, key)
+		if ok and type(v) == "number" and v > 0 then return v end
+	end
+	return nil
+end
+
+local function read_mags_redux_state(w)
+	local mb = _G.magazine_binder
+	if type(mb) ~= "table" then return nil end
+	if safe(w, "weapon_in_grenade_mode") == true then return nil end
+	local sec = safe(w, "section")
+	local id = safe(w, "id")
+	if not (sec and id) then return nil end
+	if type(mb.is_supported_weapon) == "function" then
+		local ok, sup = pcall(mb.is_supported_weapon, sec)
+		if not (ok and sup) then return nil end
+	else
+		return nil
+	end
+	local mag_data = nil
+	if type(mb.get_mag_loaded) == "function" then
+		local ok, d = pcall(mb.get_mag_loaded, id)
+		if ok then mag_data = d end
+	elseif type(mb.get_data) == "function" then
+		local ok, d = pcall(mb.get_data, id)
+		if ok and type(d) == "table" and d.section ~= "no_mag" then mag_data = d end
+	end
+	local jammed = false
+	if type(_G.magazines) == "table" and type(_G.magazines.is_jammed_weapon) == "function" then
+		local ok, j = pcall(_G.magazines.is_jammed_weapon, w)
+		jammed = ok and j == true
+	end
+	return { mag_data = mag_data, jammed = jammed }
+end
+
+function get_mag_state(w)
+	w = w or active_weapon()
+	if not w then return nil end
+	local el = safe(w, "GetAmmoElapsed")
+	if el == nil then el = safe(w, "get_ammo_in_magazine") end
+	local sz = safe(w, "GetAmmoMagSize") or 1
+	local mr = read_mags_redux_state(w)
+	if mr then
+		if mr.mag_data and type(mr.mag_data) == "table" then
+			local cap = r_ini_num(mr.mag_data.section, "max_mag_size")
+			if cap then sz = cap end
+			if el == nil and type(mr.mag_data.loaded) == "table" then
+				el = #mr.mag_data.loaded
+			end
+			return { elapsed = tonumber(el) or 0, mag_size = mmax(1, sz), mag_sec = mr.mag_data.section, no_mag = false, jammed = mr.jammed }
+		else
+			return { elapsed = tonumber(el) or 0, mag_size = mmax(1, sz), mag_sec = nil, no_mag = true, jammed = mr.jammed }
+		end
+	end
+	return { elapsed = tonumber(el) or 0, mag_size = mmax(1, sz), mag_sec = nil, no_mag = false, jammed = false }
 end
 
 -- ----------------------------------------------------------------- mag check
@@ -73,9 +138,15 @@ end
 function check_magazine()
 	local w = active_weapon()
 	if not w then return nil end
-	local el = safe(w, "GetAmmoElapsed") or 0
-	local sz = safe(w, "GetAmmoMagSize") or 1
-	local key = mag_feel_key(el, sz)
+	local st = get_mag_state(w)
+	local el = st and st.elapsed or 0
+	local sz = st and st.mag_size or 1
+	local key
+	if st and st.no_mag then
+		key = (el > 0) and "ui_st_zm_f12_mag_almost_empty" or "ui_st_zm_f12_mag_empty"
+	else
+		key = mag_feel_key(el, sz)
+	end
 	local text = gt(key)
 	hud_msg(text, 3)
 	zm_core.emit("f12_mag_checked", safe(w, "id"), key)
@@ -146,6 +217,7 @@ end
 local function cool_tick(now)
 	local dt = last_cool and ((now - last_cool) / 1000) or 0.5
 	last_cool = now
+	if not next(heat) and not mirage_on then return end
 	local rate = tonumber(cfg("cool_rate", 3.0)) or 3.0
 	local drop = rate * mmax(0, dt)
 	for id, v in pairs(heat) do

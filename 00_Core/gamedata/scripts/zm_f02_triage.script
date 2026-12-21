@@ -71,7 +71,7 @@ local function copy_pos(p)
 end
 
 local function obj_of(id)
-	if id == ACTOR then return db.actor end
+	if id == ACTOR then return db and db.actor end
 	return level and level.object_by_id and level.object_by_id(id) or nil
 end
 
@@ -106,18 +106,34 @@ local function bhs_persist(b, limb)
 	pcall(utils_obj.save_var, db.actor, "timedhp." .. limb, b.timedhp[limb])
 end
 
--- Adds up to `amount` HP to one BHS limb; temporary (blue) unless `permanent`.
+-- Adds up to `amount` integer HP to one BHS limb; temporary (blue) unless `permanent`.
 function bhs_heal(limb, amount, permanent)
 	local b = bhs()
 	amount = tonumber(amount) or 0
 	if not b or amount <= 0 then return 0 end
 	local h, m = tonumber(b.health[limb]) or 0, tonumber(b.maxhp[limb]) or 0
-	local add = mmin(amount, m - h)
+	if m <= 0 then return 0 end
+	local add = math.floor(mmin(amount, m - h))
 	if add <= 0 then return 0 end
-	b.health[limb] = h + add
-	if not permanent then b.timedhp[limb] = (tonumber(b.timedhp[limb]) or 0) + add end
+	local new_h = mmin(m, h + add)
+	b.health[limb] = new_h
+	local th = tonumber(b.timedhp[limb]) or 0
+	if not permanent then
+		th = th + add
+		if type(b.medkits) == "table" and b.medkits.lastregen ~= nil and type(time_global) == "function" then
+			b.medkits.lastregen = time_global()
+		end
+	end
+	b.timedhp[limb] = mmin(new_h, mmax(0, th))
 	bhs_persist(b, limb)
 	return add
+end
+
+-- Avoid clobbering an active FDDA (enhanced_animations) slot-2 HUD motion.
+local function fdda_busy()
+	local ok, ea = pcall(function() return enhanced_animations end)
+	if not (ok and type(ea) == "table") then return false end
+	return ea.used_item ~= nil or ea.anim_section ~= nil or ea.ea_flag == true
 end
 
 local function bhs_amount(section, limb, fallback)
@@ -218,7 +234,18 @@ function apply_treatment(id, limb, kind, section)
 	elseif kind == "splint" then
 		rec.fracture, rec.splinted = false, true
 		local b = id == ACTOR and bhs()
-		if b and (tonumber(b.health[limb]) or 0) <= 0 then bhs_heal(limb, 1, true) end
+		if b then
+			local bh = tonumber(b.health[limb]) or 0
+			if bh <= 0 then
+				bhs_heal(limb, 1, true)
+			else
+				local th = tonumber(b.timedhp[limb]) or 0
+				if th > 0 then
+					b.timedhp[limb] = mmin(bh, mmax(0, th - 1))
+					bhs_persist(b, limb)
+				end
+			end
+		end
 	elseif kind == "medkit" then
 		if rec.internal then rec.bleed = bleed * 0.4
 		elseif not rec.arterial then rec.bleed = 0 end
@@ -234,8 +261,16 @@ function apply_treatment(id, limb, kind, section)
 		if id == ACTOR then tq_warned[limb] = false end
 		npc_heal(id, NPC_SURGERY_HP)
 	elseif kind == "saline" then
+		if type(sound_object) == "function" and db and db.actor then
+			local ok, snd = pcall(sound_object, "zm\\zm_saline_prime")
+			if ok and snd then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
+		end
 		if id == ACTOR then
 			blood_vol = mmin(100, blood_vol + 35)
+			if bhs() then
+				bhs_heal("torso", 2, false)
+				bhs_heal("head", 2, false)
+			end
 		else
 			npc_heal(id, 0.25)
 		end
@@ -276,15 +311,23 @@ function start(id, limb, kind)
 	if not target_ok(id) then return false, "no_target" end
 	if not find_item(kind) then return false, "no_item" end
 	if cur then cancel("replaced") end
+	if not (db and db.actor) then return false, "no_target" end
+	local ok_pos, p = pcall(db.actor.position, db.actor)
 	local now = zm_core.now()
 	local mult = tonumber(cfg("time_mult", 1)) or 1
 	cur = { id = id, limb = limb, kind = kind, t0 = now,
 		t_end = now + TREATMENTS[kind].time * mult * 1000,
-		pos0 = copy_pos(db.actor:position()) }
+		pos0 = ok_pos and copy_pos(p) or nil }
 	hit_flag = false
 	last_status = "working"
-	if kind == "saline" and type(game) == "table" and type(game.play_hud_motion) == "function" then
-		pcall(game.play_hud_motion, 2, "zm_f02_saline_hud", "anm_show", false, 1)
+	if kind == "saline" then
+		if type(sound_object) == "function" and db and db.actor then
+			local ok, snd = pcall(sound_object, "zm\\zm_saline_cap")
+			if ok and snd then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
+		end
+		if not fdda_busy() and type(game) == "table" and type(game.play_hud_motion) == "function" then
+			pcall(game.play_hud_motion, 2, "zm_f02_saline_hud", "anm_show", false, 1)
+		end
 	end
 	return true
 end
@@ -310,7 +353,9 @@ local function update_action(now)
 	local obj, sec = find_item(job.kind)
 	if not obj then return cancel("no_item") end
 	cur = nil
-	pcall(utils_item.discharge, obj)
+	if type(utils_item) == "table" and type(utils_item.discharge) == "function" then
+		pcall(utils_item.discharge, obj)
+	end
 	apply_treatment(job.id, job.limb, job.kind, sec)
 	last_status = "done_" .. job.kind
 	ui_call("refresh")
@@ -431,8 +476,10 @@ local function bleed_player(mult)
 			rec.tq_s = (tonumber(rec.tq_s) or 0) + 1
 			if rec.tq_s >= 600 and not tq_warned[limb] then
 				tq_warned[limb] = true
-				if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
-					pcall(actor_menu.set_msg, 1, game.translate_string("ui_st_zm_f02_tq_warn"), 5)
+				if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function"
+					and type(game) == "table" and type(game.translate_string) == "function" then
+					local ok_s, s = pcall(game.translate_string, "ui_st_zm_f02_tq_warn")
+					if ok_s and s then pcall(actor_menu.set_msg, 1, s, 5) end
 				end
 				zm_core.emit("f02_tourniquet_overdue", ACTOR, limb, rec.tq_s)
 			end

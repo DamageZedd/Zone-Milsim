@@ -39,7 +39,8 @@ local comp = {}            -- id -> remaining ms (downed companions)
 local comp_last = nil
 local loaded_remaining = nil
 local lethal_until = -1    -- F02 lethal wound bypass window (time_global ms)
-local bhs_snap = nil       -- { health = {}, timedhp = {} } pre-downed BHS limb snapshot
+local bhs_snap = nil       -- { health = {}, timedhp = {} } pre-downed BHS limb snapshot (reused in place)
+local bhs_snap_t = -1e9
 local bhs_restore_pending = false
 local simulating_crawl = false
 
@@ -92,12 +93,15 @@ end
 local function snapshot_bhs()
 	local b = bhs()
 	if not b then return end
-	local h, th = {}, {}
-	for _, l in ipairs(zm_core.LIMBS) do
+	if not bhs_snap then
+		bhs_snap = { health = {}, timedhp = {} }
+	end
+	local h, th = bhs_snap.health, bhs_snap.timedhp
+	for i = 1, #zm_core.LIMBS do
+		local l = zm_core.LIMBS[i]
 		h[l] = tonumber(b.health[l])
 		th[l] = tonumber(b.timedhp[l]) or 0
 	end
-	bhs_snap = { health = h, timedhp = th }
 end
 
 local function restore_bhs()
@@ -264,10 +268,13 @@ local function actor_on_before_death(who_id, flags)
 end
 
 local function player_tick(t)
-	local a = db.actor
+	local a = db and db.actor
 	if not zm_core.is_actor_downed() or not a then
 		last_tick = nil
-		if a then snapshot_bhs() end
+		if a and t - bhs_snap_t >= 500 then
+			bhs_snap_t = t
+			snapshot_bhs()
+		end
 		return
 	end
 	if bhs_restore_pending then restore_bhs() end
@@ -460,7 +467,7 @@ zm_feature = {
 
 	load = function(t)
 		allow_death, applied, orig, last_tick, remaining = false, false, nil, nil, 0
-		lethal_until, bhs_snap, bhs_restore_pending = -1, nil, false
+		lethal_until, bhs_snap, bhs_snap_t, bhs_restore_pending = -1, nil, -1e9, false
 		loaded_remaining = tonumber(t.remaining_ms)
 		comp = {}
 		if type(t.comp) == "table" then
@@ -475,7 +482,7 @@ zm_feature = {
 -- Level change / quit: drop transient handles (on_enable re-applies).
 local function actor_on_net_destroy()
 	if applied then loaded_remaining = remaining end
-	applied, orig, last_tick, comp_last = false, nil, nil, nil
+	applied, orig, last_tick, comp_last, bhs_snap_t = false, nil, nil, nil, -1e9
 end
 
 local function on_f02_wound(id, wound)

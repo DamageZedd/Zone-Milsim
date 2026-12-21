@@ -79,7 +79,7 @@ local function clear_player()
 end
 
 local function weapon_in_hand()
-	local slot = db.actor and try(function() return db.actor:active_slot() end)
+	local slot = db and db.actor and try(function() return db.actor:active_slot() end)
 	return slot == 1 or slot == 2 or slot == 3
 end
 
@@ -171,7 +171,7 @@ local function tick(t)
 		else
 			injured[id] = ms
 			if id == ACTOR then
-				if db.actor and not zm_core.is_actor_downed() then apply_player() end
+				if db and db.actor and not zm_core.is_actor_downed() then apply_player() end
 			elseif cfg("companions") == true and not npc_applied[id] then
 				apply_npc(id)
 			end

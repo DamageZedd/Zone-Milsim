@@ -105,6 +105,7 @@
 			\n3. %c[pda_white]AZI Button (Left Index):%c[ui_gray_1] Reads magnetic compass azimuth (degrees / mils) and vertical inclination angle (%c[pda_white]H/V mode%c[ui_gray_1]) for uphill/downhill cosine compensation.
 			\n4. %c[pda_white]Point-to-Point (P2P):%c[ui_gray_1] Lase Target A then Target B to measure the exact distance, bearing, and elevation difference between two distant landmarks or patrols.
 			\n5. %c[pda_white]Automatic Solver Sync:%c[ui_gray_1] Every lased distance and azimuth is pushed straight into your Kestrel 5700X and Trimble Nomad target card.
+			\n6. %c[pda_white]Squad Radio Buddy Lasing:%c[ui_gray_1] When a companion carries a Tactical Radio, every Vector 21 laser ping automatically hands off target range and magnetic bearing over the squad net.
 		</text>
 	</string>
 	<string id="encyclopedia_zone_milsim_vector21_text2">
@@ -176,15 +177,15 @@
 			\n \n%c[pda_green]Step 1 - Protect Your Hearing%c[ui_gray_1]
 			\nPut on your %c[pda_white]ComTac V%c[ui_gray_1] (or Plug Mode for .338 Lapua / .50 BMG) before taking up your firing position.
 			\n \n%c[pda_green]Step 2 - Lase Target (Vector 21)%c[ui_gray_1]
-			\nDraw your %c[pda_white]Vector 21 Nite%c[ui_gray_1] (Slot 4), press %c[pda_white]DIST%c[ui_gray_1] to get exact range and %c[pda_white]AZI%c[ui_gray_1] to capture bearing and incline. Data syncs automatically to your ballistic devices.
+			\nDraw your %c[pda_white]Vector 21 Nite%c[ui_gray_1] (Slot 4), press %c[pda_white]DIST%c[ui_gray_1] to get exact range and %c[pda_white]AZI%c[ui_gray_1] to capture bearing and incline. Data syncs automatically to your ballistic devices and relays a %c[pda_white]Buddy Lasing%c[ui_gray_1] handoff to radio-equipped companions.
 			\n \n%c[pda_green]Step 3 - Read Wind &amp; Atmosphere (Kestrel 5700X)%c[ui_gray_1]
-			\nRaise your %c[pda_white]Kestrel 5700X%c[ui_gray_1] (Slot 8), face into the wind, and capture live wind velocity and density altitude.
+			\nRaise your %c[pda_white]Kestrel 5700X%c[ui_gray_1] (Slot 8), face into the wind, and capture live wind velocity and density altitude, or read %c[pda_white]Visual Wind Cues%c[ui_gray_1] (foliage, grass, dust, and crosswind clock direction) in the field.
 			\n \n%c[pda_green]Step 4 - Compute Solution (Trimble Nomad)%c[ui_gray_1]
 			\nCheck your %c[pda_white]Trimble Nomad (ATragMX)%c[ui_gray_1] for the exact Elevation (MIL/MOA) and Windage hold, plus Mach transonic status.
 			\n \n%c[pda_green]Step 5 - Dial Zero &amp; Rest Rifle%c[ui_gray_1]
 			\nDial your scope zero (F05) to match the range or hold the MIL value on your reticle. Rest your rifle on a low wall, sandbag, or window ledge while zoomed to engage %c[pda_white]Weapon Resting%c[ui_gray_1] stability.
 			\n \n%c[pda_green]Step 6 - Watch Mirage &amp; Spotter Calls%c[ui_gray_1]
-			\nRapid fire heats your barrel and creates optical %c[pda_white]Barrel Mirage%c[ui_gray_1] while zoomed. If you have a companion spotter, listen for splash corrections in MILs for immediate follow-up shots.
+			\nWatch %c[pda_white]Scoped Mirage Drift%c[ui_gray_1] (left/right optical wind-drift cues) and %c[pda_white]Barrel Mirage%c[ui_gray_1] while zoomed. If you have a companion spotter, listen for splash corrections in MILs for immediate follow-up shots.
 		</text>
 	</string>
 	<string id="encyclopedia_zone_milsim_sniper_chain_text2">
@@ -210,7 +211,7 @@
 			\n- %c[pda_white]Mag Check Key (MCM):%c[ui_gray_1] Feel magazine weight/fullness without HUD ammo counters (F12).
 			\n- %c[pda_white]Rangefind / Spotter Key (MCM):%c[ui_gray_1] Quick laser rangefind or request companion spotter callout (F06).
 			\n \n%c[pda_green]Squad &amp; Friendly Fire (F07 / F09)%c[ui_gray_1]
-			\n- Equip a %c[pda_white]Tactical Radio%c[ui_gray_1] to extend companion contact callouts beyond voice range.
+			\n- Equip a %c[pda_white]Tactical Radio%c[ui_gray_1] to extend companion contact callouts beyond voice range (with 3-digit magnetic %c[pda_white]BRG%c[ui_gray_1] when carrying a Vector 21 or Kestrel) and enable %c[pda_white]Buddy Lasing%c[ui_gray_1] target handoffs from Vector 21 pings.
 			\n- Place an %c[pda_white]IR Strobe%c[ui_gray_1] in a companion's inventory so they flash under NVGs, preventing friendly-fire goodwill penalties and squad strike-outs.
 		</text>
 	</string>

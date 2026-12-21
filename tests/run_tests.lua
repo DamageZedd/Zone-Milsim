@@ -396,5 +396,16 @@ for _, id in ipairs(IDS) do
 	end
 end
 
+for _, extra in ipairs({ "test_f07_buddy_lasing.lua", "test_f11_wind_cues.lua", "test_gamma_compat.lua" }) do
+	local p = TEST_DIR .. extra
+	if H.file_exists(p) then
+		local ok, err = pcall(dofile, p)
+		if not ok then
+			H.results.fail = H.results.fail + 1
+			print("FAIL " .. extra .. " did not run: " .. tostring(err))
+		end
+	end
+end
+
 print(string.format("\n%d passed, %d failed", H.results.pass, H.results.fail))
 os.exit(H.results.fail == 0 and 0 or 1)

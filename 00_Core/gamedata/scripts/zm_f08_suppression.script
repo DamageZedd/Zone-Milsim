@@ -36,9 +36,9 @@ end
 local function copy(p) return p and { x = p.x, y = p.y, z = p.z } or nil end
 
 -- ------------------------------------------------------------- geometry
-function seg_dist(p, a, b)
-	local abx, aby, abz = b.x - a.x, b.y - a.y, b.z - a.z
-	local apx, apy, apz = p.x - a.x, p.y - a.y, p.z - a.z
+local function seg_dist_xyz(px, py, pz, ax, ay, az, bx, by, bz)
+	local abx, aby, abz = bx - ax, by - ay, bz - az
+	local apx, apy, apz = px - ax, py - ay, pz - az
 	local len2 = abx * abx + aby * aby + abz * abz
 	local t = 0
 	if len2 > 1e-9 then
@@ -48,11 +48,16 @@ function seg_dist(p, a, b)
 	return sqrt(dx * dx + dy * dy + dz * dz)
 end
 
-local function head_pos(actor)
+function seg_dist(p, a, b)
+	return seg_dist_xyz(p.x, p.y, p.z, a.x, a.y, a.z, b.x, b.y, b.z)
+end
+
+local function head_pos_xyz(actor)
 	local p = safe(actor, "bone_position", "bip01_head")
-	if p then return copy(p) end
+	if p then return p.x, p.y, p.z end
 	p = safe(actor, "position")
-	return p and { x = p.x, y = p.y + 1.6, z = p.z } or nil
+	if p then return p.x, p.y + 1.6, p.z end
+	return nil
 end
 
 -- ------------------------------------------------------------- player state
@@ -126,7 +131,12 @@ end
 
 -- ------------------------------------------------------------- blur
 local function other_blur_present()
-	return _G.nms_main ~= nil
+	if _G.nms_main == nil then return false end
+	if type(ui_mcm) == "table" and type(ui_mcm.get) == "function" then
+		local ok, en = pcall(ui_mcm.get, "near_miss_suppression/enabled")
+		if ok and en == false then return false end
+	end
+	return true
 end
 
 local function set_blur(p)
@@ -150,23 +160,31 @@ local covered = {} -- [id] = { vid, until_ms }  (until_ms = 0: clean when online
 local cover_n = 0
 
 function refresh_npcs(now)
-	npcs = {}
-	local actor = db.actor
+	if not cfg("npc_cover") then
+		if #npcs > 0 then npcs = {} end
+		return
+	end
+	local actor = db and db.actor
 	local apos = actor and safe(actor, "position")
-	local list = db.OnlineStalkers
-	if not (apos and type(list) == "table") then return end
+	local list = db and db.OnlineStalkers
+	if not (apos and type(list) == "table" and level and level.object_by_id) then
+		if #npcs > 0 then npcs = {} end
+		return
+	end
+	local out = {}
 	for _, id in ipairs(list) do
-		if #npcs >= MAX_NPCS then break end
+		if #out >= MAX_NPCS then break end
 		if id ~= zm_core.ACTOR_ID and not zm_core.is_companion(id) then
 			local obj = level.object_by_id(id)
 			if obj and safe(obj, "alive") then
 				local p = safe(obj, "position")
 				if p and zm_core.dist(p, apos) <= NPC_SCAN_RADIUS then
-					npcs[#npcs + 1] = { id = id, pos = { x = p.x, y = p.y + 1, z = p.z } }
+					out[#out + 1] = { id = id, pos = { x = p.x, y = p.y + 1, z = p.z } }
 				end
 			end
 		end
 	end
+	npcs = out
 end
 
 local function suppress_npc(id, now)
@@ -207,21 +225,19 @@ local function release_all_online()
 	for id, c in pairs(covered) do release(id, c) end
 end
 
-local function check_npcs(shooter, px, py, pz, pos, now)
+local function check_npcs(shooter, px, py, pz, bx, by, bz, now)
 	if #npcs == 0 or not cfg("npc_cover") then return end
 	local r = cfg("npc_m") or 3
-	local sx, sy, sz = pos.x - px, pos.y - py, pos.z - pz
+	local sx, sy, sz = bx - px, by - py, bz - pz
 	local reach = r + sqrt(sx * sx + sy * sy + sz * sz)
 	local reach2 = reach * reach
-	local a = nil
 	for i = 1, #npcs do
 		local n = npcs[i]
 		if n.id ~= shooter then
 			local q = n.pos
-			local dx, dy, dz = q.x - pos.x, q.y - pos.y, q.z - pos.z
+			local dx, dy, dz = q.x - bx, q.y - by, q.z - bz
 			if dx * dx + dy * dy + dz * dz <= reach2 then -- cheap prefilter
-				a = a or { x = px, y = py, z = pz }
-				if seg_dist(q, a, pos) <= r then suppress_npc(n.id, now) end
+				if seg_dist_xyz(q.x, q.y, q.z, px, py, pz, bx, by, bz) <= r then suppress_npc(n.id, now) end
 			end
 		end
 	end
@@ -244,23 +260,24 @@ local function new_bullet(bullet, pos)
 	return rec
 end
 
-local function player_check(bullet, rec, kind, has_prev, px, py, pz, pos)
+local function player_check(bullet, rec, kind, has_prev, px, py, pz, bx, by, bz)
 	if rec.ign or rec.done then return end
-	local actor = db.actor
-	local head = actor and head_pos(actor)
-	if not head then return end
-	local a = has_prev and { x = px, y = py, z = pz } or nil
+	local actor = db and db.actor
+	if not actor then return end
+	local hx, hy, hz = head_pos_xyz(actor)
+	if not hx then return end
 	local r, d, base, scale
 	if kind == "update" then
-		if not a then return end
+		if not has_prev then return end
 		r = cfg("flyby_m") or 2
-		d = seg_dist(head, a, pos)
+		d = seg_dist_xyz(hx, hy, hz, px, py, pz, bx, by, bz)
 		base, scale = 0.15, 0.35
 	else -- impact
 		if bullet.target_id == zm_core.ACTOR_ID then return end -- direct hit: hit callback
 		r = cfg("impact_m") or 3
-		d = zm_core.dist(head, pos)
-		if a then d = min(d, seg_dist(head, a, pos)) end
+		local dx, dy, dz = hx - bx, hy - by, hz - bz
+		d = sqrt(dx * dx + dy * dy + dz * dz)
+		if has_prev then d = min(d, seg_dist_xyz(hx, hy, hz, px, py, pz, bx, by, bz)) end
 		base, scale = 0.1, 0.25
 	end
 	if d <= r then
@@ -282,11 +299,11 @@ local function on_bullet(bullet, kind)
 	if not rec then rec = new_bullet(bullet, p) end
 	if kind == "update" and rec.t and now - rec.t < BULLET_MS then return end -- throttle
 	local px, py, pz = rec.x, rec.y, rec.z
-	local pos = { x = p.x, y = p.y, z = p.z }
-	rec.x, rec.y, rec.z, rec.t = pos.x, pos.y, pos.z, now
+	local bx, by, bz = p.x, p.y, p.z
+	rec.x, rec.y, rec.z, rec.t = bx, by, bz, now
 
-	check_npcs(bullet.parent_id, px, py, pz, pos, now) -- NPCs react to everyone's fire
-	player_check(bullet, rec, kind, has_prev, px, py, pz, pos)
+	check_npcs(bullet.parent_id, px, py, pz, bx, by, bz, now) -- NPCs react to everyone's fire
+	player_check(bullet, rec, kind, has_prev, px, py, pz, bx, by, bz)
 end
 
 local function bullet_on_init(b) on_bullet(b, "init") end
@@ -307,6 +324,10 @@ end
 -- ------------------------------------------------------------- tick
 function update(now)
 	now = now or zm_core.now()
+	if power_v <= 0 and not recoil and not blur_on and cover_n == 0 then
+		last_update = now
+		return
+	end
 	if power_v > 0 then
 		local from = max(last_update or now, last_event + HOLD_MS)
 		if now > from then
@@ -314,7 +335,7 @@ function update(now)
 		end
 	end
 	last_update = now
-	local actor = db.actor
+	local actor = db and db.actor
 	if actor then apply_recoil(actor) end
 	set_blur(power_v)
 	update_cover(now)

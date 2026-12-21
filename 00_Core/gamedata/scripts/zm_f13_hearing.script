@@ -69,13 +69,23 @@ function protection_mult()
 end
 
 function menu_comtac_wear(obj)
-	if not (obj and obj:section() == "zm_comtac") then return nil end
+	if not (obj and type(obj.section) == "function") then return nil end
+	local ok, sec = pcall(obj.section, obj)
+	if not (ok and sec == "zm_comtac") then return nil end
 	return gt(comtac_on and "ui_st_zm_f13_comtac_doff" or "ui_st_zm_f13_comtac_don")
 end
 
 function menu_comtac_vol(obj)
-	if not (obj and obj:section() == "zm_comtac") then return nil end
+	if not (obj and type(obj.section) == "function") then return nil end
+	local ok, sec = pcall(obj.section, obj)
+	if not (ok and sec == "zm_comtac") then return nil end
 	return string.format("%s (LVL %d)", gt("ui_st_zm_f13_comtac_vol"), comtac_vol)
+end
+
+local function play_zm_sound(name)
+	if type(sound_object) ~= "function" or not (db and db.actor) then return end
+	local ok, snd = pcall(sound_object, "zm\\" .. name)
+	if ok and snd then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
 end
 
 local function play_comtac_anim(hud_sec)
@@ -88,10 +98,7 @@ function cycle_comtac_vol()
 	if not has_comtac() then return 0 end
 	comtac_vol = (comtac_vol + 1) % 5
 	play_comtac_anim("zm_comtac_hud_btn")
-	if type(sound_object) == "function" then
-		local ok, snd = pcall(sound_object, "device\\pda\\pda_btn_click")
-		if ok and snd and db and db.actor then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
-	end
+	play_zm_sound("zm_comtac_vol")
 	local mode_lbl = is_plug_mode() and " [PLUG MODE]" or ""
 	hud_msg(string.format("ComTac V Ambient Gain: %s%s", comtac_vol == 0 and "MUTED" or ("LVL " .. comtac_vol), mode_lbl), 2)
 	zm_core.emit("f13_comtac_vol_changed", comtac_vol)
@@ -105,10 +112,7 @@ function toggle_comtac()
 	end
 	comtac_on = not comtac_on
 	play_comtac_anim(comtac_on and "zm_comtac_hud_wear" or "zm_comtac_hud_remove")
-	if type(sound_object) == "function" then
-		local ok, snd = pcall(sound_object, "device\\pda\\pda_btn_click")
-		if ok and snd and db and db.actor then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
-	end
+	play_zm_sound(comtac_on and "zm_comtac_power" or "zm_comtac_vol")
 	hud_msg(gt(comtac_on and "ui_st_zm_f13_comtac_on" or "ui_st_zm_f13_comtac_off"), 2)
 	zm_core.emit("f13_comtac_toggled", comtac_on)
 	return comtac_on
@@ -172,6 +176,9 @@ function toggle_earplugs()
 		return false
 	end
 	plugs_in = not plugs_in
+	if is_plug_mode() then
+		play_zm_sound("zm_comtac_plug")
+	end
 	hud_msg(gt(plugs_in and "ui_st_zm_f13_plugs_in" or "ui_st_zm_f13_plugs_out"), 2)
 	zm_core.emit("f13_earplugs_toggled", plugs_in)
 	return plugs_in
@@ -179,7 +186,11 @@ end
 
 local function on_weapon_fired(obj, wpn)
 	if not zm_core.enabled(FID) then return end
-	local w = wpn or (db and db.actor and db.actor.active_item and db.actor:active_item())
+	local w = wpn
+	if not w and db and db.actor and type(db.actor.active_item) == "function" then
+		local ok_w, aw = pcall(db.actor.active_item, db.actor)
+		if ok_w then w = aw end
+	end
 	if not w then return end
 	local ok_s, sil = pcall(function() return w:IsSilencerAttached() end)
 	if ok_s and sil == true then return end

@@ -309,12 +309,24 @@ function request_range()
 				v21_state.led_right = sformat("%04d m", rounded)
 				v21_state.sub_line  = sformat("SLANT %dm | HORIZ %dm | INCL %+.0fd | LINKED", rounded, horiz, incl_deg)
 			end
+			local hit_pos = nil
+			if dev and dev.cam_pos and dev.cam_dir then
+				hit_pos = {
+					x = (dev.cam_pos.x or 0) + (dev.cam_dir.x or 0) * true_d,
+					y = (dev.cam_pos.y or 0) + (dev.cam_dir.y or 0) * true_d,
+					z = (dev.cam_pos.z or 0) + (dev.cam_dir.z or 0) * true_d,
+				}
+			end
 			refresh_v21_hud()
 			local msg = sformat(gt("ui_st_zm_f06_lrf_pro"), rounded, incl_deg, horiz, az_i)
 			hud_msg(msg)
 			zm_core.emit("f06_range_called", {
 				dist_m = horiz, slant_m = rounded, incl_deg = incl_deg, azim_deg = azim_deg,
 				by_id = 0, source = "rangefinder_pro",
+			})
+			zm_core.emit("vector21_lased", {
+				range = horiz, slant_m = rounded, azimuth = az_i, azim_deg = azim_deg,
+				incline = incl_deg, pos = hit_pos, mode = v21_state.mode_name,
 			})
 			return "rangefinder_pro", horiz
 		end

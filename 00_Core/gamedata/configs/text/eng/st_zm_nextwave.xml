@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f11_wind_calm">
+		<text>Dead calm (smoke rises straight)</text>
+	</string>
+	<string id="ui_st_zm_f11_wind_light">
+		<text>Light air (faint leaf stir)</text>
+	</string>
+	<string id="ui_st_zm_f11_wind_leaves">
+		<text>Light breeze (leaves rustle, grass tips sway)</text>
+	</string>
+	<string id="ui_st_zm_f11_wind_grass">
+		<text>Moderate breeze (tall grass bends, light dust)</text>
+	</string>
+	<string id="ui_st_zm_f11_wind_dust">
+		<text>Fresh wind (brush sways, dust and debris lift)</text>
+	</string>
+	<string id="ui_st_zm_f11_wind_strong">
+		<text>Strong wind (trees bend, heavy dust and grit)</text>
+	</string>
+	<string id="ui_st_zm_f11_mirage_calm">
+		<text>Mirage: flat / minimal shimmer</text>
+	</string>
+	<string id="ui_st_zm_f11_mirage_boil">
+		<text>Mirage: vertical boil (head/tail wind)</text>
+	</string>
+	<string id="ui_st_zm_f11_mirage_drift">
+		<text>Mirage: drifting %s (~%d deg)</text>
+	</string>
+	<string id="ui_st_zm_f11_mirage_streak">
+		<text>Mirage: flat streaking %s</text>
+	</string>
+	<string id="ui_st_zm_f11_wind_cue_msg">
+		<text>%s | %d o'clock | %s</text>
+	</string>
+	<string id="ui_st_zm_f07_brg_fmt">
+		<text> (BRG %03d)</text>
+	</string>
+	<string id="ui_st_zm_f07_lase_ack">
+		<text>[Radio] Copy target, BRG %03d, %d meters. Eyes on.</text>
+	</string>
+</string_table>

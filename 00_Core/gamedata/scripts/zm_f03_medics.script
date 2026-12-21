@@ -57,7 +57,7 @@ local function msg(id, secs)
 end
 
 local function obj_by_id(id)
-	if id == ACTOR then return db.actor end
+	if id == ACTOR then return db and db.actor end
 	return level and level.object_by_id and level.object_by_id(id) or nil
 end
 
@@ -93,7 +93,8 @@ end
 
 local function eligible(npc)
 	if not usable_medic(npc) then return false end
-	if blacklisted(npc:id()) then return false end
+	local id = try(function() return npc:id() end)
+	if not id or blacklisted(id) then return false end
 	local range = num("range_m", 40)
 	if not in_range(npc, range) then return false end
 	if zm_core.is_companion(npc) then return true end
@@ -145,7 +146,7 @@ local function wrap_vanilla()
 	local orig_help = hw.help_wounded
 	hw.help_wounded = function(npc, ...)
 		local id = npc and try(function() return npc:id() end)
-		local st = id and db.storage[id] and db.storage[id].help_wounded
+		local st = id and db and db.storage and db.storage[id] and db.storage[id].help_wounded
 		if st and st.selected_id == ACTOR then
 			st.selected_id, st.vertex_id, st.vertex_position = nil, nil, nil
 			return

@@ -10,6 +10,14 @@
 
 local HUD = nil
 local SHOWN = false
+local last_mode = nil
+local last_night = nil
+
+local function play_zm_sound(name)
+	if type(sound_object) ~= "function" or not (db and db.actor) then return end
+	local ok, snd = pcall(sound_object, "zm\\" .. name)
+	if ok and snd then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
+end
 
 local function set_led_color(wnd, night)
 	if not (wnd and type(wnd.SetTextColor) == "function" and type(GetARGB) == "function") then return end
@@ -42,6 +50,11 @@ end
 function ZmVector21HUD:Refresh()
 	if not (zm_f06_rangefinding and type(zm_f06_rangefinding.get_vector21_state) == "function") then return end
 	local st = zm_f06_rangefinding.get_vector21_state()
+	if not st then return end
+	if last_mode == nil then
+		last_mode = st.mode
+		last_night = st.night_led == true
+	end
 	local nv = st.night_led == true
 	set_led_color(self.circle, nv)
 	set_led_color(self.left, nv)
@@ -82,6 +95,19 @@ function hide()
 end
 
 function refresh()
+	if zm_f06_rangefinding and type(zm_f06_rangefinding.get_vector21_state) == "function" then
+		local st = zm_f06_rangefinding.get_vector21_state()
+		local nv = st and st.night_led == true
+		if st and last_mode ~= nil and (st.mode ~= last_mode or nv ~= last_night) then
+			play_zm_sound("zm_vector21_mode")
+		else
+			play_zm_sound("zm_vector21_laser")
+		end
+		if st then
+			last_mode = st.mode
+			last_night = nv
+		end
+	end
 	if HUD and SHOWN then HUD:Refresh() end
 end
 

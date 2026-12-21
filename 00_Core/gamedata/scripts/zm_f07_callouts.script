@@ -8,8 +8,11 @@
 
 local FID = "f07"
 local RADIO = "zm_f07_radio"
+local LRF_PRO = "zm_f06_lrf_pro"
+local KESTREL = "zm_kestrel"
 local SCAN_MS = 1500
 local MAX_COOLDOWNS = 64
+local BUDDY_LASE_CD_S = 8
 
 local floor, atan2, deg = math.floor, math.atan2, math.deg
 
@@ -21,6 +24,8 @@ local FALLBACK = {
 	ui_st_zm_f07_close = "Contact, %s, close!",
 	ui_st_zm_f07_clock = "%s o'clock",
 	ui_st_zm_f07_radio = "[Radio] ",
+	ui_st_zm_f07_brg_fmt = " (BRG %03d)",
+	ui_st_zm_f07_lase_ack = "[Radio] Copy target, BRG %03d, %d meters. Eyes on.",
 	ui_st_zm_f07_dir_n = "north", ui_st_zm_f07_dir_ne = "northeast",
 	ui_st_zm_f07_dir_e = "east", ui_st_zm_f07_dir_se = "southeast",
 	ui_st_zm_f07_dir_s = "south", ui_st_zm_f07_dir_sw = "southwest",
@@ -77,9 +82,10 @@ end
 local last_contact = {} -- [enemy_id] = time (ms) of the last callout
 local cd_count = 0
 local last_any = nil
+local last_lase_ack = nil
 
 local function reset_state()
-	last_contact, cd_count, last_any = {}, 0, nil
+	last_contact, cd_count, last_any, last_lase_ack = {}, 0, nil, nil
 end
 
 local function prune(now, cd_ms)
@@ -93,6 +99,14 @@ end
 
 local function has_radio(actor)
 	return safe(actor, "object", RADIO) ~= nil
+end
+
+local function has_nav_device(actor)
+	return safe(actor, "object", LRF_PRO) ~= nil or safe(actor, "object", KESTREL) ~= nil
+end
+
+local function npc_has_radio(npc)
+	return safe(npc, "object", RADIO) ~= nil
 end
 
 local function direction_text(b, actor)
@@ -130,6 +144,10 @@ local function consider(npc, enemy, actor, apos, now, via_radio)
 	local b = bearing(epos.x - apos.x, epos.z - apos.z)
 	local rd = round_dist(d)
 	local dir_text = direction_text(b, actor)
+	local has_brg = via_radio and has_nav_device(actor)
+	if has_brg then
+		dir_text = dir_text .. string.format(tr("ui_st_zm_f07_brg_fmt"), b)
+	end
 	local text = rd and string.format(tr("ui_st_zm_f07_callout"), dir_text, tostring(rd))
 		or string.format(tr("ui_st_zm_f07_close"), dir_text)
 	if via_radio then text = tr("ui_st_zm_f07_radio") .. text end
@@ -139,14 +157,14 @@ local function consider(npc, enemy, actor, apos, now, via_radio)
 	last_any = now
 	prune(now, cd_ms)
 	announce(npc, actor, text)
-	zm_core.emit("contact_spotted", { npc_id = eid, dir_deg = b, dist_m = d, by_id = npc:id() })
+	zm_core.emit("contact_spotted", { npc_id = eid, dir_deg = b, dist_m = d, by_id = npc:id(), via_radio = via_radio, has_brg = has_brg })
 	return true
 end
 
 -- Core tick: at most one callout per call.
 function scan(now)
-	local actor = db.actor
-	if not actor then return end
+	local actor = db and db.actor
+	if not (actor and level and level.object_by_id) then return end
 	now = now or zm_core.now()
 	if last_any and now - last_any < (cfg("global_cd_s") or 4) * 1000 then return end
 	local apos = safe(actor, "position")
@@ -195,6 +213,7 @@ function order_suppressive_fire(target_pos)
 	local voice_m = cfg("voice_m") or 60
 	local range = has_radio(actor) and math.max(voice_m, cfg("radio_m") or 1000) or voice_m
 	local responder, count = nil, 0
+	if not (level and level.object_by_id) then return 0 end
 	for _, id in ipairs(zm_core.get_companions()) do
 		local npc = level.object_by_id(id)
 		if npc and safe(npc, "alive") and not zm_core.is_npc_downed(id) then
@@ -207,7 +226,8 @@ function order_suppressive_fire(target_pos)
 	end
 	if count == 0 then return 0 end
 	local name = (responder and safe(responder, "character_name")) or "Squad"
-	local msg = game and game.translate_string and game.translate_string("ui_st_zm_f07_suppress_ack") or "Suppressing target area!"
+	local msg = tr("ui_st_zm_f07_suppress_ack")
+	if msg == "ui_st_zm_f07_suppress_ack" then msg = "Suppressing target area!" end
 	if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
 		pcall(actor_menu.set_msg, 1, name .. ": " .. msg, 4)
 	elseif type(actor.give_game_news) == "function" then
@@ -215,6 +235,65 @@ function order_suppressive_fire(target_pos)
 	end
 	zm_core.emit("f07_suppress_order", { pos = target_pos, count = count, by_id = responder and safe(responder, "id") })
 	return count
+end
+
+-- Find nearest alive companion on the squad radio net (preferring explicit zm_f07_radio carrier).
+local function find_radio_buddy(actor, apos)
+	if not (has_radio(actor) and level and level.object_by_id) then return nil end
+	local voice_m = cfg("voice_m") or 60
+	local max_range = math.max(voice_m, cfg("radio_m") or 1000)
+	local best_radio, best_radio_d = nil, max_range + 1
+	local best_any, best_any_d = nil, max_range + 1
+	for _, id in ipairs(zm_core.get_companions()) do
+		local npc = level.object_by_id(id)
+		if npc and safe(npc, "alive") and not zm_core.is_npc_downed(id) then
+			local d = zm_core.dist(safe(npc, "position"), apos)
+			if d and d <= max_range then
+				if npc_has_radio(npc) and d < best_radio_d then
+					best_radio, best_radio_d = npc, d
+				end
+				if d < best_any_d then
+					best_any, best_any_d = npc, d
+				end
+			end
+		end
+	end
+	return best_radio or best_any
+end
+
+function on_vector21_lased(e)
+	if not zm_core.enabled(FID) then return false end
+	if type(e) ~= "table" then return false end
+	local range_m = tonumber(e.range) or tonumber(e.dist_m) or tonumber(e.slant_m)
+	if not range_m or range_m <= 0 then return false end
+
+	local actor = db and db.actor
+	if not actor then return false end
+	local apos = safe(actor, "position")
+	if not apos then return false end
+
+	local now = tonumber(e.now) or zm_core.now()
+	local cd_ms = (cfg("buddy_lase_cd_s") or BUDDY_LASE_CD_S) * 1000
+	if last_lase_ack and (now - last_lase_ack) < cd_ms then return false end
+
+	local buddy = find_radio_buddy(actor, apos)
+	if not buddy then return false end
+
+	local azim = tonumber(e.azimuth) or tonumber(e.azim_deg) or 0
+	local brg = floor(azim + 0.5) % 360
+	local rng = floor(range_m + 0.5)
+	local text = string.format(tr("ui_st_zm_f07_lase_ack"), brg, rng)
+
+	last_lase_ack = now
+	announce(buddy, actor, text)
+	zm_core.emit("f07_buddy_lase_ack", {
+		by_id = buddy:id(),
+		range = rng,
+		azimuth = brg,
+		incline = e.incline,
+		pos = e.pos,
+	})
+	return true
 end
 
 local function on_key_press(dik)
@@ -268,5 +347,6 @@ zm_feature = {
 
 function on_game_start()
 	RegisterScriptCallback("on_key_press", on_key_press)
+	zm_core.on("vector21_lased", on_vector21_lased, FID)
 	zm_core.tick(FID, SCAN_MS, scan)
 end

@@ -118,12 +118,34 @@ All devices are injected via safe DLTX trader profiles (`@[supplies_1..3]`) and 
 
 ---
 
+### 3.6 Custom Tactile Device Audio
+All 5 physical milsim devices feature custom 44.1 kHz mono tactile `.ogg` audio feedback (`gamedata/sounds/zm/`):
+* **Kestrel 5700X:** Tactile rubber-dome button clicks, piezo wind-capture double-beep, and power chirp.
+* **Trimble Nomad (ATragMX):** Rugged keypad/stylus tap and WinCE boot chime.
+* **Vector 21 Nite LRF:** Quiet mode-cycle tick and Class-1 laser fire + confirmation tick.
+* **3M Peltor ComTac V:** Active electronics startup chime, ambient gain step beep, and dual-tone **Plug Mode** confirmation.
+* **Baxter IV Saline:** Twist-off port cap plastic snap and bag squeeze prime.
+
+---
+
+### 3.7 Visual Wind Cues & Scoped Mirage Drift (F11)
+* **Field Wind Cues:** Read live wind conditions naturally from environmental cues (calm air, leaves rustling, grass bending, dust & mirage drift) paired with crosswind clock direction relative to your aim.
+* **Scoped Mirage Drift:** Looking through a zoomed optic surfaces directional left/right optical mirage drift cues so you can read wind direction and holdover drift without breaking sight picture.
+
+---
+
+### 3.8 Squad Radio Net & Buddy Lasing (F06 / F07)
+* **Buddy Lasing (Target Handoff):** When you lase a target with the **Vector 21 Nite** (`zm_f06_lrf_pro`), your nearest alive companion carrying a **Tactical Radio** (`zm_f07_radio`) automatically acknowledges on the squad net with the lased range and magnetic bearing (cooldown-gated to prevent radio spam).
+* **Bearing-Enhanced Contact Callouts:** When you carry a **Vector 21 Nite** or **Kestrel 5700X**, companion Tactical Radio contact callouts include an exact 3-digit magnetic bearing (`BRG 045`) alongside cardinal/clock direction.
+
+---
+
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
-1. **Recon & Lase:** Equip your **Vector 21 Nite** (Slot 4), aim at the target, and press **`[Home]`** (`Dist`) + **`[End]`** (`Azi`). Range, inclination, and azimuth automatically sync via RS-232.
+1. **Recon & Lase:** Equip your **Vector 21 Nite** (Slot 4), aim at the target, and press **`[Home]`** (`Dist`) + **`[End]`** (`Azi`). Range, inclination, and azimuth automatically sync via RS-232—and any radio-equipped companion acknowledges the **Buddy Lasing** handoff on the squad net.
 2. **Capture Atmospherics:** Switch to your sniper rifle in your right hand and draw your **Kestrel 5700X** (Slot 8) in your left hand. Press **`[H]`**, click **Red Capture** (top-center) to sample live wind & barometric pressure, and click **`5700X`** to confirm your rifle/ammo profile.
 3. **Compute & Dial:** Review your `E` (Elevation MIL) and `W1/W2` (Wind gust bracket) on the Kestrel—or pull into your **Trimble Nomad ATragMX** for moving-target `Lead` and transonic `Mach` checks—then press **Enter** to dial your **F05 0.1-MIL scope turrets** (or dial manually click-by-click).
-4. **Brace & Engage:** Rest your weapon against cover (`Weapon braced` indicator), hold windage on your reticle, and send it. If you have a companion spotter, listen for their **splash correction** (*"Impact 0.4 mil low, 0.2 mil left"*) and refine on the fly.
+4. **Brace & Engage:** Rest your weapon against cover (`Weapon braced` indicator), read **Scoped Mirage Drift** and field wind cues through your optic, hold windage on your reticle, and send it. If you have a companion spotter, listen for their **splash correction** (*"Impact 0.4 mil low, 0.2 mil left"*) and refine on the fly.
 
 ---
 

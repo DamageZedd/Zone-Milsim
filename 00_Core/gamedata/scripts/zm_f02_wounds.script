@@ -189,10 +189,18 @@ local SPINE_BONE, HEAD_BONE = 11, 15
 
 -- Plate/helmet class like GAMMA ADB: (1 - hit_fraction_actor) * condition.
 local function slot_class(slot)
-	local a = db.actor
-	local obj = a and a:item_in_slot(slot)
-	if not obj then return nil end
-	local frac = ini_sys:r_float_ex(obj:section(), "hit_fraction_actor") or 1
+	local a = db and db.actor
+	if not a or type(a.item_in_slot) ~= "function" then return nil end
+	local ok_o, obj = pcall(a.item_in_slot, a, slot)
+	if not (ok_o and obj) then return nil end
+	local frac = 1
+	if type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
+		local ok_s, sec = pcall(obj.section, obj)
+		if ok_s and sec then
+			local ok_f, f = pcall(ini_sys.r_float_ex, ini_sys, sec, "hit_fraction_actor")
+			if ok_f and type(f) == "number" then frac = f end
+		end
+	end
 	local ok, cond = pcall(function() return obj:condition() end)
 	cond = ok and tonumber(cond) or 1
 	return mmax(0, 1 - frac) * cond, obj
@@ -229,7 +237,9 @@ function actor_armor(bone_id, zone)
 end
 
 function ammo_ap(ammo_section)
-	return ammo_section and ((ini_sys:r_float_ex(ammo_section, "k_ap") or 0) * 10) or 0
+	if not (ammo_section and type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function") then return 0 end
+	local ok, ap = pcall(ini_sys.r_float_ex, ini_sys, ammo_section, "k_ap")
+	return (ok and type(ap) == "number" and ap or 0) * 10
 end
 
 function actor_penetrated(ammo_section, bone_id, zone)
