@@ -1,7 +1,7 @@
 # F04 drag animations (`zm_f04_drag.omf`)
 
 File: `00_Core/gamedata/meshes/actors/modded_stalker_animations/zm_f04_drag.omf`.
-Source: `assets/blend/zm_f04_drag_v1.blend` (skeleton only plus the four actions; no meshes).
+Source: `assets/blend/zm_f04_drag_v2.blend` (skeleton only plus the four actions; no meshes).
 
 Modded Exes loads every `*.omf` in `modded_stalker_animations/` for any model whose motion refs
 include `stalker_animation.omf`, actors included (xray-monolith PR #457). No existing `.omf` is touched,
@@ -23,7 +23,7 @@ Accrue and falloff are both 2.0. In each loop, the last key repeats the first.
   `wounded_heavy_1`) to the loop's frame 0, with smoothstep easing.
 - `zm_dragged_loop`: the body lies on its back with the upper torso raised steeply toward the grip.
   - Head lolls back and side to side.
-  - Both hands reach up to the dragger's forearms.
+  - Both hands clutch the dragger's forearms. In the paired placement, the NPC wrists stay within 1-4 cm of the actor's forearm axis and at least 0.38 m from the actor's spine.
   - Legs are extended with the heels on the ground and alternate small knee flexes.
   - The spine chain is static, so the grab point does not move.
 - `zm_dragged_end`: from the loop's frame 0, slumping back to the same lying wounded pose. It eases in, so the fall speeds up at the end.
@@ -44,10 +44,12 @@ converts between them with `game = (bx, bz, by)`, which was checked in the addon
 | Actor root -> NPC root when paired (grab point on the hand origin) | (-0.005, 1.0835, 0.0) | (-0.005, 0.0, 1.0835) |
 | Grab point at `zm_dragged_start` frame 0 (lying), NPC root space | (-0.075, -0.8997, 0.1421) | (-0.075, 0.1421, -0.8997) |
 
-- The grab point stays within 0.001 mm of its position over all 37 frames of the loop. The start's last
-  frame and the end's first frame land on the same point.
-- In the pull loop, the `bip01_l_hand` origin moves less than 0.001 mm and its rotation changes by
-  0.0°. A body attached to that bone therefore does not swing with the steps.
+Measured on the re-imported `.omf`, which is what the engine plays:
+
+- The grab point does not drift measurably over the loop's 37 frames.
+- The start's last frame and the end's first frame are 0.0 mm from loop frame 0.
+- In the pull loop, the `bip01_l_hand` origin drifts 0.07 mm and its rotation changes by 0°. A body
+  attached to that bone therefore does not swing with the steps.
 - The NPC root's orientation is the same as the actor root's. The NPC's head points toward the actor (NPC
   model -Z, game axes) and its feet point away, so the body lies in front of the player.
 - The right hand grips 0.20 m to the right of the left hand, at the same height.
@@ -82,6 +84,12 @@ during the loop, so the hand-local offset is constant.
   - To avoid that, play the start motion with the actor stationary, or blend the hand offset in over 0.6 s.
 - `zm_dragged_end` finishes in the lying wounded pose of `wounded_heavy_1` (`wounded_idle_0_new`), so
   the real NPC can be unhidden and take over seamlessly in that wounded state.
+- The grab point is the `bip01_l_hand` **origin (wrist joint)**, and it sits on the NPC's spine axis.
+  - With the default pairing, the actor's hand mesh is therefore inside the NPC's upper back/collar.
+  - Suggested starting MCM grip offset (untested): move the NPC about +0.08 m forward (game +Z), so the
+    wrist sits at the top of the collar and the fingers, which point down and forward, hook the vest.
+  - The NPC torso axis runs from the grab point toward its pelvis along game (y, z) = (-0.83, +0.55) per
+    unit, measured in actor space as down and away.
 - Bone parts in the `.omf` are legs (13), torso (30) and head (4), the same as `stalker_animation.omf`.
   All 47 stalker bones are keyed.
 
