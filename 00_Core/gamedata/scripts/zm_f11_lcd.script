@@ -1,0 +1,87 @@
+--[[
+	Zone Milsim - F11 on-device LCD text (zm_f11_lcd)
+	Fonts do not draw on world-space (custom_ui_func) device screens, so text is
+	built from glyph textures with the hud\p3d shader, the same way the vanilla
+	dosimeter draws its digits. One static per character cell.
+	Glyph ids: zm_lcd_<ink>_<ascii code> (configs/ui/textures_descr/ui_zm_lcd_font.xml),
+	inks: "ink" (dark, for the Kestrel's tan LCD) and "lit" (green, for the Nomad).
+--]]
+
+-- Pure helper: clip/pad lines to the grid (offline-testable).
+function fit(lines, rows, cols)
+	local out = {}
+	for r = 1, rows do
+		local s = tostring((lines and lines[r]) or "")
+		if #s > cols then s = s:sub(1, cols) end
+		out[r] = s .. string.rep(" ", cols - #s)
+	end
+	return out
+end
+
+-- Pure helper: the glyph id for one character, or nil for a blank cell.
+function glyph(ink, ch)
+	local b = type(ch) == "string" and ch:byte(1) or 32
+	if not b or b == 32 then return nil end
+	if b < 32 or b > 126 then b = 63 end
+	return "zm_lcd_" .. ink .. "_" .. b
+end
+
+-- Splits a "\\n"-joined UI string into lines.
+function split(s)
+	local t = {}
+	s = tostring(s or "")
+	local i = 1
+	while true do
+		local a, b = s:find("\\n", i, true)
+		if not a then t[#t + 1] = s:sub(i) ; break end
+		t[#t + 1] = s:sub(i, a - 1)
+		i = b + 1
+	end
+	return t
+end
+
+-- Builds a rows x cols grid inside `parent`, covering (x, y, w, h) in meters.
+-- `tpl` is an xml static node used as the cell template.
+function new_grid(parent, xml, tpl, x, y, w, h, rows, cols, ink)
+	local g = { rows = rows, cols = cols, ink = ink or "ink", cells = {}, cur = {} }
+	local cw, ch = w / cols, h / rows
+	for r = 1, rows do
+		g.cells[r], g.cur[r] = {}, {}
+		for c = 1, cols do
+			local st = xml:InitStatic(tpl, parent)
+			st:SetWndPos(vector2():set(x + (c - 1) * cw, y + (r - 1) * ch))
+			st:SetWndSize(vector2():set(cw, ch))
+			st:Show(false)
+			g.cells[r][c] = st
+		end
+	end
+	return g
+end
+
+function set_ink(g, ink)
+	if g.ink == ink then return end
+	g.ink = ink
+	for r = 1, g.rows do g.cur[r] = {} end
+end
+
+function set_lines(g, lines)
+	local fitted = fit(lines, g.rows, g.cols)
+	for r = 1, g.rows do
+		local s, cur, row = fitted[r], g.cur[r], g.cells[r]
+		for c = 1, g.cols do
+			local id = glyph(g.ink, s:sub(c, c)) or false
+			if cur[c] ~= id then
+				cur[c] = id
+				local st = row[c]
+				if id then
+					st:InitTextureEx(id, "hud\\p3d")
+					st:Show(true)
+				else
+					st:Show(false)
+				end
+			end
+		end
+	end
+end
+
+function clear(g) set_lines(g, {}) end

@@ -214,3 +214,132 @@ test("f11 real firmware systems: Target Card A-J, W1/W2, AeroJump, Mach, Cal MV/
 	ok(p2p.azim_deg > 35 and p2p.azim_deg < 38, "P2P azimuth ~36.9 deg")
 	done()
 end)
+
+-- ---------------------------------------------------------------------------
+-- F11 device programming on the held device (zm_f11_program) + 3D LCD text
+-- ---------------------------------------------------------------------------
+local function prog_setup(o)
+	o = o or {}
+	setup()
+	local keys = DIK_keys
+	keys.DIK_H, keys.DIK_W, keys.DIK_S, keys.DIK_ESCAPE, keys.DIK_SPACE, keys.DIK_1 = 35, 17, 31, 1, 57, 2
+	H.load_script("zm_f11_lcd")
+	H.load_script("zm_f11_interactive_ui")
+	local P = H.load_script("zm_f11_program")
+	P.on_game_start()
+	local fx = { input = false, steady = false, closed_menus = 0, drawn = 0, msgs = {} }
+	local function item(id, sec) return { id = function() return id end, section = function() return sec end } end
+	fx.slot = o.slot ~= false and item(70, o.sec or "zm_kestrel") or nil
+	fx.held = o.held
+	P.E.slot_item = function() return fx.slot end
+	P.E.held_section = function() return fx.held end
+	P.E.close_menus = function() fx.closed_menus = fx.closed_menus + 1 end
+	P.E.draw = function() fx.drawn = fx.drawn + 1 end
+	P.E.input = function(on) fx.input = on end
+	P.E.steady = function(on) fx.steady = on end
+	P.E.msg = function(id) fx.msgs[#fx.msgs + 1] = id end
+	P.E.sound = function() end
+	return P, fx, item
+end
+
+local function tickp(ms) H.clock = H.clock + (ms or 150) ; H.fire("actor_on_update") end
+
+test("f11 lcd: lines are clipped and padded to the grid; glyph ids per ascii code", function()
+	setup()
+	local L = H.load_script("zm_f11_lcd")
+	local f = L.fit({ "ABCDEFG", "x" }, 3, 4)
+	eq(f[1], "ABCD") ; eq(f[2], "x   ") ; eq(f[3], "    ")
+	eq(L.glyph("ink", "A"), "zm_lcd_ink_65")
+	eq(L.glyph("lit", " "), nil)
+	eq(L.glyph("ink", "\200"), "zm_lcd_ink_63")
+	local s = L.split("a\\nbb\\n")
+	eq(#s, 3) ; eq(s[1], "a") ; eq(s[2], "bb") ; eq(s[3], "")
+	done()
+end)
+
+test("f11 program: only the item in the detector slot can be programmed", function()
+	local P, fx, item = prog_setup({ held = "zm_kestrel" })
+	ok(P.can_program(item(70, "zm_kestrel")), "equipped one")
+	ok(not P.can_program(item(71, "zm_kestrel")), "spare in backpack")
+	ok(not P.can_program(item(70, "wpn_svd")), "not a device")
+	eq(zm_f11_interactive_ui.menu_kestrel_prog(item(71, "zm_kestrel")), nil, "no Program entry in backpack")
+	ok(zm_f11_interactive_ui.menu_kestrel_prog(item(70, "zm_kestrel")) ~= nil, "Program entry when equipped")
+	eq(zm_f11_interactive_ui.menu_nomad_prog(item(70, "zm_kestrel")), nil, "wrong device label")
+	done()
+end)
+
+test("f11 program: not equipped -> refuses with a message, nothing opens", function()
+	local P, fx = prog_setup({ slot = false })
+	ok(not P.open(), "refused")
+	ok(not P.is_open())
+	eq(fx.msgs[1], "st_zm_f11_prog_equip")
+	eq(fx.input, false) ; eq(fx.closed_menus, 0)
+	done()
+end)
+
+test("f11 program: held device -> closes menus, takes input, steadies the HUD", function()
+	local P, fx = prog_setup({ held = "zm_kestrel" })
+	ok(P.open())
+	ok(P.is_active())
+	eq(fx.closed_menus, 1) ; eq(fx.input, true) ; eq(fx.steady, true)
+	eq(fx.drawn, 0, "already in hand")
+	ok(P.toggle() == true and not P.is_open(), "program key exits")
+	eq(fx.input, false) ; eq(fx.steady, false)
+	done()
+end)
+
+test("f11 program: holstered device is drawn first, then programming starts", function()
+	local P, fx = prog_setup({ held = nil })
+	ok(P.open())
+	eq(fx.drawn, 1) ; eq(fx.closed_menus, 1)
+	ok(not P.is_active(), "waits for the draw")
+	eq(fx.input, false)
+	fx.held = "zm_kestrel" ; tickp()
+	ok(P.is_active()) ; eq(fx.input, true)
+	done()
+end)
+
+test("f11 program: draw that never happens times out cleanly", function()
+	local P, fx = prog_setup({ held = nil })
+	ok(P.open())
+	for _ = 1, 25 do tickp() end
+	ok(not P.is_open()) ; eq(fx.input, false)
+	done()
+end)
+
+test("f11 program: holstering or unequipping ends programming", function()
+	local P, fx = prog_setup({ held = "zm_kestrel" })
+	ok(P.open()) ; fx.held = nil ; tickp()
+	ok(not P.is_open(), "holstered") ; eq(fx.input, false) ; eq(fx.steady, false)
+	fx.held = "zm_kestrel"
+	ok(P.open()) ; fx.slot = nil ; tickp()
+	ok(not P.is_open(), "unequipped")
+	done()
+end)
+
+test("f11 program: keys drive the device model; Esc exits", function()
+	local P, fx = prog_setup({ held = "zm_kestrel" })
+	ok(P.open())
+	local m = zm_f11_interactive_ui.model("kestrel")
+	local calls = {}
+	m.OnDown = function() calls[#calls + 1] = "down" end
+	m.OnGear = function() calls[#calls + 1] = "gear" end
+	ok(P.handle_key(31)) ; ok(P.handle_key(2))
+	eq(calls[1], "down") ; eq(calls[2], "gear")
+	ok(not P.handle_key(999), "unmapped key ignored")
+	ok(P.handle_key(1)) ; ok(not P.is_open(), "Esc exits")
+	done()
+end)
+
+test("f11 screens: Kestrel and Nomad models produce screen lines", function()
+	prog_setup({ held = "zm_kestrel" })
+	local k = zm_f11_interactive_ui.screen_lines("kestrel")
+	ok(#k >= 5, "kestrel lines: " .. #k)
+	ok(k[1]:find("E ") ~= nil, "main screen header shows elevation: " .. tostring(k[1]))
+	local n = zm_f11_interactive_ui.screen_lines("nomad")
+	ok(#n >= 10, "nomad lines: " .. #n)
+	ok(n[1]:find("%[Tgt%]") ~= nil, "tab bar marks the open tab: " .. tostring(n[1]))
+	for _, l in ipairs(n) do ok(#l <= 28, "nomad line fits 28 cols: " .. l) end
+	for _, l in ipairs(k) do ok(#l <= 22, "kestrel line fits 22 cols: " .. l) end
+	done()
+end)

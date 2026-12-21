@@ -1,0 +1,37 @@
+--[[
+	Zone Milsim - F11 programming input catcher (zm_f11_program_input)
+	An invisible full-screen dialog shown while a device is being programmed
+	(zm_f11_program). It draws nothing: the device's own 3D screen is the UI.
+	It only takes keyboard and mouse so the player stops moving/shooting and
+	every key goes to the device, the same way the 3D PDA takes input.
+--]]
+
+local GUI = nil
+
+class "ZmF11ProgramInput" (CUIScriptWnd)
+
+function ZmF11ProgramInput:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self:SetAutoDelete(true)
+end
+
+function ZmF11ProgramInput:__finalize()
+	GUI = nil
+end
+
+function ZmF11ProgramInput:OnKeyboard(dik, keyboard_action)
+	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+		zm_f11_program.handle_key(dik)
+	end
+	return true
+end
+
+function show(on)
+	if on then
+		if not GUI then GUI = ZmF11ProgramInput() end
+		if not GUI:IsShown() then GUI:ShowDialog(true) end
+	elseif GUI and GUI:IsShown() then
+		GUI:HideDialog()
+	end
+end

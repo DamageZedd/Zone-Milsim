@@ -22,8 +22,39 @@
 	     Reset, Fn x5 step, 0-9/D-Pad, Power, Enter)!
 --]]
 
+--[[
+	These are now plain device MODELS, not 2D dialogs: their text goes to sinks
+	that the 3D screens (zm_f11_kestrel_ui / zm_f11_calc_ui) read and draw on the
+	held device, and their buttons are driven by zm_f11_program (3D PDA style).
+--]]
 local KESTREL_GUI = nil
 local NOMAD_GUI   = nil
+
+local function plain_class()
+	local cls = {}
+	cls.__index = cls
+	return setmetatable(cls, { __call = function(c, ...)
+		local o = setmetatable({}, c)
+		o:__init(...)
+		return o
+	end })
+end
+
+-- Text sink standing in for a UI text window.
+local function sink()
+	return {
+		text = "", shown = true,
+		SetText = function(s, t) s.text = tostring(t or "") end,
+		SetTextColor = function(s, c) s.color = c end,
+		Show = function(s, b) s.shown = (b ~= false) end,
+		IsShown = function(s) return s.shown end,
+		TextControl = function(s) return s end,
+	}
+end
+
+local function close_program()
+	if type(zm_f11_program) == "table" then zm_f11_program.close("device") end
+end
 local sformat     = string.format
 local mfloor      = math.floor
 local mabs        = math.abs
@@ -99,7 +130,7 @@ end
 --   7 = Cal MV / Cal DSF Truing Wizard
 --   8 = Target Edit Submenu (Rng, DoF, Ideg, Wind1, Wind2, Tgt Spd)
 --   9 = System Settings (Units MIL/MOA, m/yd, Rng Inc, Backlight)
-class "ZmKestrelProgramUI" (CUIScriptWnd)
+ZmKestrelProgramUI = plain_class()
 
 local K_BACKLIGHTS = { "OFF", "WHT", "RED" }
 local K_GEAR_ITEMS = {
@@ -113,69 +144,19 @@ local K_GEAR_ITEMS = {
 	"Dial Scope Turrets",
 }
 
-function ZmKestrelProgramUI:__init() super()
+function ZmKestrelProgramUI:__init()
 	self.sel_row = 1
-	self.status_msg = "[Gear]Menu/Exit [Red]Capture [Bulb]Light [5700X]AutoWpn"
-	self:InitControls()
+	self.status_msg = ""
+	self.lcd_hdr  = sink()
+	self.lcd_body = sink()
+	self.hint_txt = sink()
 end
 
-function ZmKestrelProgramUI:__finalize()
-	KESTREL_GUI = nil
-end
-
-function ZmKestrelProgramUI:PlaceNorm(wnd, nx, ny, nw, nh)
-	wnd:SetWndPos(vector2():set(self.px + nx * self.pw, self.py + ny * self.ph))
-	wnd:SetWndSize(vector2():set(nw * self.pw, nh * self.ph))
-end
-
-function ZmKestrelProgramUI:AddHitBtn(xml, name, nx, ny, nw, nh, cb)
-	local b = xml:Init3tButton("btn_hit", self)
-	self:PlaceNorm(b, nx, ny, nw, nh)
-	self:Register(b, name)
-	self:AddCallback(name, ui_events.BUTTON_CLICKED, cb, self)
-	return b
-end
-
-function ZmKestrelProgramUI:InitControls()
-	self:SetWndRect(Frect():set(0, 0, 1024, 768))
-	self:SetAutoDelete(true)
-	local r = ratio()
-	self.ph = 640
-	self.pw = 320 * r
-	self.px = 512 - self.pw * 0.5
-	self.py = 36
-
-	local xml = CScriptXmlInit()
-	xml:ParseFile("ui_zm_f11_kestrel_prog.xml")
-
-	self.panel = xml:InitStatic("panel", self)
-	self:PlaceNorm(self.panel, 0, 0, 1, 1)
-
-	self.lcd_hdr  = xml:InitTextWnd("lcd_hdr", self)
-	self:PlaceNorm(self.lcd_hdr, 0.150, 0.383, 0.700, 0.028)
-
-	self.lcd_body = xml:InitTextWnd("lcd_body", self)
-	self:PlaceNorm(self.lcd_body, 0.150, 0.412, 0.700, 0.145)
-
-	self.hint_bg = xml:InitStatic("hint_bg", self)
-	self.hint_bg:SetWndPos(vector2():set(self.px - 24 * r, self.py + self.ph + 8))
-	self.hint_bg:SetWndSize(vector2():set(self.pw + 48 * r, 46))
-
-	self.hint_txt = xml:InitTextWnd("hint_txt", self)
-	self.hint_txt:SetWndPos(vector2():set(self.px - 18 * r, self.py + self.ph + 11))
-	self.hint_txt:SetWndSize(vector2():set(self.pw + 36 * r, 40))
-
-	-- Physical clickable Kestrel 5700X buttons aligned 1:1 to rendered buttons on ui_zm_kestrel_panel.dds
-	self:AddHitBtn(xml, "k_gear",    0.18, 0.62, 0.21, 0.09, self.OnGear)
-	self:AddHitBtn(xml, "k_capture", 0.40, 0.63, 0.20, 0.06, self.OnCapture)
-	self:AddHitBtn(xml, "k_light",   0.61, 0.62, 0.21, 0.09, self.OnBacklight)
-	self:AddHitBtn(xml, "k_up",      0.38, 0.69, 0.24, 0.06, self.OnUp)
-	self:AddHitBtn(xml, "k_left",    0.26, 0.74, 0.14, 0.09, self.OnLeft)
-	self:AddHitBtn(xml, "k_enter",   0.40, 0.75, 0.20, 0.07, self.OnEnter)
-	self:AddHitBtn(xml, "k_right",   0.60, 0.74, 0.14, 0.09, self.OnRight)
-	self:AddHitBtn(xml, "k_down",    0.38, 0.82, 0.24, 0.06, self.OnDown)
-	self:AddHitBtn(xml, "k_power",   0.21, 0.85, 0.16, 0.07, self.OnPower)
-	self:AddHitBtn(xml, "k_5700x",   0.62, 0.85, 0.19, 0.07, self.OnAutoDetect)
+-- Lines for the 3D screen: header + body.
+function ZmKestrelProgramUI:Lines()
+	local t = { self.lcd_hdr.text }
+	for _, l in ipairs(zm_f11_lcd.split(self.lcd_body.text)) do t[#t + 1] = l end
+	return t
 end
 
 function ZmKestrelProgramUI:MaxRows(mode)
@@ -598,132 +579,46 @@ function ZmKestrelProgramUI:Refresh()
 	self.hint_txt:SetText(sformat("%s\\n[Gear]Menu/Back [Red]Cap [Bulb]Light [5700X]AutoWpn [ESC]Close", self.status_msg))
 end
 
-function ZmKestrelProgramUI:OnKeyboard(dik, keyboard_action)
-	local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
-	if res == false and keyboard_action == ui_events.WINDOW_KEY_PRESSED then
-		if dik == DIK_keys.DIK_ESCAPE or dik == DIK_keys.MOUSE_2 or dik == tonumber(zm_core.cfg("f11", "key_program")) then
-			self:Close()
-		elseif dik == DIK_keys.DIK_UP then self:OnUp()
-		elseif dik == DIK_keys.DIK_DOWN then self:OnDown()
-		elseif dik == DIK_keys.DIK_LEFT then self:OnLeft()
-		elseif dik == DIK_keys.DIK_RIGHT then self:OnRight()
-		elseif dik == DIK_keys.DIK_RETURN then self:OnEnter()
-		end
-	end
-	return res
-end
-
-function ZmKestrelProgramUI:Close()
-	if self:IsShown() then self:HideDialog() end
-end
+function ZmKestrelProgramUI:Close() close_program() end
 
 -- =====================================================================
 -- 2. REAL-LIFE HORUS ATragMX v4 SPLIT-SCREEN ON TRIMBLE NOMAD
 -- =====================================================================
-class "ZmNomadProgramUI" (CUIScriptWnd)
+ZmNomadProgramUI = plain_class()
 
 local N_TABS = { "Gun", "Atmos", "Tgt", "RCard", "True" }
 
-function ZmNomadProgramUI:__init() super()
+function ZmNomadProgramUI:__init()
 	self.sel_row = 1
 	self.coarse  = false
-	self.status_msg = "ATragMX Ready | Click Top Tabs or Nomad Keypad"
-	self:InitControls()
+	self.status_msg = ""
+	self.vga_hdr   = sink()
+	self.vga_left  = sink()
+	self.vga_right = sink()
+	self.vga_body  = sink()
+	self.vga_foot  = sink()
+	self.hint_txt  = sink()
 end
 
-function ZmNomadProgramUI:__finalize()
-	NOMAD_GUI = nil
-end
-
-function ZmNomadProgramUI:PlaceNorm(wnd, nx, ny, nw, nh)
-	wnd:SetWndPos(vector2():set(self.px + nx * self.pw, self.py + ny * self.ph))
-	wnd:SetWndSize(vector2():set(nw * self.pw, nh * self.ph))
-end
-
-function ZmNomadProgramUI:AddHitBtn(xml, name, nx, ny, nw, nh, cb, tpl)
-	local b = xml:Init3tButton(tpl or "btn_hit", self)
-	self:PlaceNorm(b, nx, ny, nw, nh)
-	self:Register(b, name)
-	self:AddCallback(name, ui_events.BUTTON_CLICKED, cb, self)
-	return b
-end
-
-function ZmNomadProgramUI:InitControls()
-	self:SetWndRect(Frect():set(0, 0, 1024, 768))
-	self:SetAutoDelete(true)
-	local r = ratio()
-	self.ph = 676
-	self.pw = 342 * r
-	self.px = 512 - self.pw * 0.5
-	self.py = 20
-
-	local xml = CScriptXmlInit()
-	xml:ParseFile("ui_zm_f11_nomad_prog.xml")
-
-	self.panel = xml:InitStatic("panel", self)
-	self:PlaceNorm(self.panel, 0, 0, 1, 1)
-
-	-- 5 Real Horus ATragMX Top Menu Buttons across the Nomad VGA header (Gun | Atmos | Tgt | RCard | True)
-	for idx, lbl in ipairs(N_TABS) do
-		local b = self:AddHitBtn(xml, "n_tab_" .. idx, 0.220 + (idx - 1) * 0.112, 0.180, 0.109, 0.028, function(self_u)
-			play_nomad_click()
-			zm_f11_ballistics.get_device_state().nomad_tab = idx
-			self_u.sel_row = 1
-			self_u.status_msg = "ATragMX: " .. lbl
-			self_u:Refresh()
-		end, "tab_btn")
-		b:TextControl():SetText(lbl)
+-- Lines for the 3D screen: tab bar, header, body (split view side by side), footer.
+function ZmNomadProgramUI:Lines()
+	local ds = zm_f11_ballistics.get_device_state()
+	local tabs = {}
+	for i, lbl in ipairs(N_TABS) do
+		tabs[#tabs + 1] = (ds.nomad_tab == i) and ("[" .. lbl .. "]") or lbl
 	end
-
-	-- Top sub-header + Dual Split-Screen Panes (for Tgt main view) + Full-width body (for Gun/Atmos/RCard/True)
-	self.vga_hdr   = xml:InitTextWnd("vga_hdr", self)
-	self:PlaceNorm(self.vga_hdr, 0.226, 0.213, 0.548, 0.025)
-
-	self.vga_left  = xml:InitTextWnd("vga_left", self)
-	self:PlaceNorm(self.vga_left, 0.226, 0.240, 0.278, 0.254)
-
-	self.vga_right = xml:InitTextWnd("vga_right", self)
-	self:PlaceNorm(self.vga_right, 0.506, 0.240, 0.268, 0.254)
-
-	self.vga_body  = xml:InitTextWnd("vga_body", self)
-	self:PlaceNorm(self.vga_body, 0.226, 0.240, 0.548, 0.254)
-
-	self.vga_foot  = xml:InitTextWnd("vga_foot", self)
-	self:PlaceNorm(self.vga_foot, 0.226, 0.496, 0.548, 0.026)
-
-	self.hint_bg = xml:InitStatic("hint_bg", self)
-	self.hint_bg:SetWndPos(vector2():set(self.px - 26 * r, self.py + self.ph + 6))
-	self.hint_bg:SetWndSize(vector2():set(self.pw + 52 * r, 46))
-
-	self.hint_txt = xml:InitTextWnd("hint_txt", self)
-	self.hint_txt:SetWndPos(vector2():set(self.px - 20 * r, self.py + self.ph + 9))
-	self.hint_txt:SetWndSize(vector2():set(self.pw + 40 * r, 40))
-
-	-- Physical Clickable Trimble Nomad Keypad Buttons (aligned 1:1 to rendered keys!)
-	self:AddHitBtn(xml, "n_menu",   0.23, 0.590, 0.11, 0.032, self.OnNextTab)
-	self:AddHitBtn(xml, "n_kest",   0.36, 0.590, 0.11, 0.032, self.OnSyncKestrel)
-	self:AddHitBtn(xml, "n_lrf",    0.53, 0.590, 0.11, 0.032, self.OnSyncLRF)
-	self:AddHitBtn(xml, "n_ok",     0.66, 0.590, 0.11, 0.032, self.OnConfirmAction)
-
-	self:AddHitBtn(xml, "n_detect", 0.23, 0.630, 0.11, 0.032, self.OnAutoDetect)
-	self:AddHitBtn(xml, "n_7",      0.37, 0.636, 0.08, 0.028, self.OnPrevTab)
-	self:AddHitBtn(xml, "n_8",      0.46, 0.625, 0.08, 0.038, self.OnUp)
-	self:AddHitBtn(xml, "n_9",      0.55, 0.636, 0.08, 0.028, self.OnNextTab)
-	self:AddHitBtn(xml, "n_reset",  0.66, 0.630, 0.11, 0.032, self.OnResetTruing)
-
-	self:AddHitBtn(xml, "n_4",      0.35, 0.668, 0.10, 0.028, self.OnLeft)
-	self:AddHitBtn(xml, "n_5",      0.46, 0.668, 0.08, 0.028, self.OnSecondaryAction)
-	self:AddHitBtn(xml, "n_6",      0.55, 0.668, 0.10, 0.028, self.OnRight)
-	self:AddHitBtn(xml, "n_dope",   0.66, 0.668, 0.11, 0.032, self.OnOpenDope)
-
-	self:AddHitBtn(xml, "n_fn",     0.23, 0.695, 0.11, 0.032, self.OnToggleFn)
-	self:AddHitBtn(xml, "n_1",      0.37, 0.698, 0.08, 0.028, function(s) s:QuickRange(-100) end)
-	self:AddHitBtn(xml, "n_2",      0.46, 0.698, 0.08, 0.038, self.OnDown)
-	self:AddHitBtn(xml, "n_3",      0.55, 0.698, 0.08, 0.028, function(s) s:QuickRange(100) end)
-
-	self:AddHitBtn(xml, "n_power",  0.23, 0.733, 0.11, 0.032, self.Close)
-	self:AddHitBtn(xml, "n_0",      0.46, 0.736, 0.08, 0.028, self.OnZeroWindLead)
-	self:AddHitBtn(xml, "n_enter",  0.66, 0.733, 0.11, 0.032, self.OnConfirmAction)
+	local t = { table.concat(tabs, " "), self.vga_hdr.text }
+	if self.vga_left.shown then
+		local l, r = zm_f11_lcd.split(self.vga_left.text), zm_f11_lcd.split(self.vga_right.text)
+		for i = 1, mmax(#l, #r) do
+			local a = l[i] or ""
+			t[#t + 1] = a .. string.rep(" ", mmax(1, 14 - #a)) .. (r[i] or "")
+		end
+	else
+		for _, s in ipairs(zm_f11_lcd.split(self.vga_body.text)) do t[#t + 1] = s end
+	end
+	t[#t + 1] = self.vga_foot.text
+	return t
 end
 
 function ZmNomadProgramUI:MaxRows(tab)
@@ -980,7 +875,7 @@ function ZmNomadProgramUI:Refresh()
 	local ld, _  = fmt_ang(pt.lead_mil or 0, ds)
 	local wd     = (pt.wind1_mil or 0) >= 0 and "R" or "L"
 
-	self.vga_hdr:SetText(sformat("ATragMX v4 | %s %s", prof.caliber:sub(1, 11), self.coarse and "[x5]" or "[x1]"))
+	self.vga_hdr:SetText(sformat("ATragMX %s %s", prof.caliber:sub(1, 14), self.coarse and "x5" or "x1"))
 
 	if tab == 3 then
 		-- AUTHENTIC REAL-LIFE HORUS ATragMX TWO-COLUMN SPLIT SCREEN!
@@ -1045,7 +940,7 @@ function ZmNomadProgramUI:Refresh()
 			}
 			self.vga_body:SetText(table.concat(lines, "\\n"))
 		elseif tab == 4 then
-			local lines = { sformat(" RNG   ELV  W1   VEL  TOF (%s)", au) }
+			local lines = { sformat(" RNG  ELV  W1  VEL TOF %s", au) }
 			for i = 1, 9 do
 				local rm = i * ds.range_card_step
 				local p = B.solve_ballistic_point(rm, prof.mv, prof.gravity, prof.air_k, {
@@ -1083,91 +978,57 @@ function ZmNomadProgramUI:Refresh()
 	self.hint_txt:SetText(sformat("%s\\n[-L]Kest [-R]LRF [Arrows]AutoWpn [Fn]x5 [OK]Accept/Dial", self.status_msg))
 end
 
-function ZmNomadProgramUI:OnKeyboard(dik, keyboard_action)
-	local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
-	if res == false and keyboard_action == ui_events.WINDOW_KEY_PRESSED then
-		if dik == DIK_keys.DIK_ESCAPE or dik == DIK_keys.MOUSE_2 or dik == tonumber(zm_core.cfg("f11", "key_program")) then
-			self:Close()
-		elseif dik == DIK_keys.DIK_UP then self:OnUp()
-		elseif dik == DIK_keys.DIK_DOWN then self:OnDown()
-		elseif dik == DIK_keys.DIK_LEFT then self:OnLeft()
-		elseif dik == DIK_keys.DIK_RIGHT then self:OnRight()
-		elseif dik == DIK_keys.DIK_RETURN then self:OnConfirmAction()
-		elseif dik == DIK_keys.DIK_TAB then self:OnNextTab()
-		end
-	end
-	return res
-end
-
-function ZmNomadProgramUI:Close()
-	if self:IsShown() then self:HideDialog() end
-end
+function ZmNomadProgramUI:Close() close_program() end
 
 -- =====================================================================
 -- PUBLIC ENTRY POINTS & INVENTORY CONTEXT-MENU FUNCTORS
 -- =====================================================================
-function open_kestrel()
-	if NOMAD_GUI and NOMAD_GUI:IsShown() then NOMAD_GUI:Close() end
-	if not KESTREL_GUI then KESTREL_GUI = ZmKestrelProgramUI() end
-	KESTREL_GUI:Refresh()
-	if not KESTREL_GUI:IsShown() then
-		KESTREL_GUI:ShowDialog(true)
-		play_kestrel_power()
+-- The live model for one device ("kestrel" | "nomad"), refreshed.
+function model(kind)
+	local m
+	if kind == "kestrel" then
+		if not KESTREL_GUI then KESTREL_GUI = ZmKestrelProgramUI() end
+		m = KESTREL_GUI
+	elseif kind == "nomad" then
+		if not NOMAD_GUI then NOMAD_GUI = ZmNomadProgramUI() end
+		m = NOMAD_GUI
 	end
+	if m then pcall(m.Refresh, m) end
+	return m
 end
 
-function open_nomad()
-	if KESTREL_GUI and KESTREL_GUI:IsShown() then KESTREL_GUI:Close() end
-	if not NOMAD_GUI then NOMAD_GUI = ZmNomadProgramUI() end
-	NOMAD_GUI:Refresh()
-	if not NOMAD_GUI:IsShown() then
-		NOMAD_GUI:ShowDialog(true)
-		play_nomad_power()
-	end
+-- Screen lines for the 3D LCD of one device.
+function screen_lines(kind)
+	local m = model(kind)
+	if not m then return {} end
+	local ok, t = pcall(m.Lines, m)
+	return ok and t or {}
 end
 
-function menu_kestrel_prog(obj)
-	if obj and type(obj.section) == "function" then
-		local ok, sec = pcall(obj.section, obj)
-		if ok and sec == "zm_kestrel" then
-			return gt("ui_st_zm_f11_menu_prog_kestrel")
-		end
-	end
-	return nil
+function power_sound(kind)
+	if kind == "nomad" then play_nomad_power() else play_kestrel_power() end
 end
 
-function menu_nomad_prog(obj)
-	if obj and type(obj.section) == "function" then
-		local ok, sec = pcall(obj.section, obj)
-		if ok and sec == "zm_ballistic_calc" then
-			return gt("ui_st_zm_f11_menu_prog_nomad")
-		end
+-- Inventory "Program" entry: only for the device in the equipped (detector) slot.
+local function prog_menu(obj, sec, label)
+	if zm_f11_program.section_of(obj) == sec and zm_f11_program.can_program(obj) then
+		return gt(label)
 	end
 	return nil
 end
 
-function toggle_active_device()
-	if KESTREL_GUI and KESTREL_GUI:IsShown() then KESTREL_GUI:Close(); return end
-	if NOMAD_GUI and NOMAD_GUI:IsShown() then NOMAD_GUI:Close(); return end
-	if not zm_f11_ballistics then return end
-	if zm_f11_ballistics.is_holding_solver() then
-		open_nomad()
-	elseif zm_f11_ballistics.is_holding_kestrel() then
-		open_kestrel()
-	elseif zm_f11_ballistics.has_solver() then
-		open_nomad()
-	elseif zm_f11_ballistics.has_kestrel() then
-		open_kestrel()
-	end
-end
+function menu_kestrel_prog(obj) return prog_menu(obj, "zm_kestrel", "ui_st_zm_f11_menu_prog_kestrel") end
+function menu_nomad_prog(obj) return prog_menu(obj, "zm_ballistic_calc", "ui_st_zm_f11_menu_prog_nomad") end
 
-function close_all()
-	if KESTREL_GUI and KESTREL_GUI:IsShown() then KESTREL_GUI:Close() end
-	if NOMAD_GUI and NOMAD_GUI:IsShown() then NOMAD_GUI:Close() end
-end
+function open_kestrel() return zm_f11_program.open("zm_kestrel") end
+function open_nomad() return zm_f11_program.open("zm_ballistic_calc") end
+
+-- Program key: programs the equipped device (drawing it if needed), or exits.
+function toggle_active_device() return zm_f11_program.toggle() end
+
+function close_all() zm_f11_program.close("close_all") end
 
 local function on_net_destroy()
-	close_all()
 	KESTREL_GUI = nil
 	NOMAD_GUI   = nil
 end

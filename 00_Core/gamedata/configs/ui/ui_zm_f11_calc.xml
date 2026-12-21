@@ -1,18 +1,8 @@
 <?xml version="1.0" encoding="windows-1251"?>
-<!-- Zone Milsim F11 Ballistic Calculator 3D world-space LCD screen (meters, matches D_CUSTOM) -->
+<!-- Zone Milsim F11 ballistic calculator (Nomad) 3D world-space LCD (meters).
+     Size is set by script (zm_f11_calc_ui SCREEN_W/H) to match custom_ui_pos/rot.
+     Text is glyph textures (hud\p3d); fonts do not draw on 3D device screens. -->
 <w>
-	<calc x="0" y="0" width="0.06" height="0.05">
-		<bg x="0" y="0" width="0.06" height="0.05" stretch="1">
-			<texture>ui_inGame2_pda_buttons_background</texture>
-		</bg>
-		<line1 x="0.004" y="0.005" width="0.052" height="0.013">
-			<text font="letterica16" r="240" g="200" b="100" align="l" vert_align="c"/>
-		</line1>
-		<line2 x="0.004" y="0.019" width="0.052" height="0.013">
-			<text font="letterica16" r="140" g="240" b="140" align="l" vert_align="c"/>
-		</line2>
-		<line3 x="0.004" y="0.033" width="0.052" height="0.013">
-			<text font="letterica16" r="140" g="240" b="140" align="l" vert_align="c"/>
-		</line3>
-	</calc>
+	<calc x="0" y="0" width="0.04" height="0.06"/>
+	<cell x="0" y="0" width="0.001" height="0.001" stretch="1"/>
 </w>

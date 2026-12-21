@@ -1,0 +1,242 @@
+--[[
+	Zone Milsim - F11 device programming mode (zm_f11_program)
+
+	Works like the 3D PDA: you program the device you are holding, on its own
+	3D screen. There is no 2D panel.
+
+	- Only the Kestrel / ballistic calculator in the DETECTOR slot can be
+	  programmed (inventory "Program" entry or the program key).
+	- Opening closes the inventory and every other menu, draws the device if it
+	  is holstered, then hands keyboard and mouse to the device (an invisible
+	  input dialog) and steadies the HUD so the screen is readable.
+	- Unequipping or holstering the device, or Esc / the program key, ends it.
+
+	Controls while programming:
+	  W/S or Up/Down = select   A/D or Left/Right = adjust
+	  Space / Enter / LMB = enter   Backspace / RMB = back (Kestrel gear)
+	  Tab / E = next tab, Q = previous tab (ATragMX)
+	  1-5 = the device's own function keys   Esc / program key = exit
+
+	The screen text itself is drawn by zm_f11_kestrel_ui / zm_f11_calc_ui from
+	the device models in zm_f11_interactive_ui.
+--]]
+
+local FID = "f11"
+
+SLOT = 9                 -- Lua item_in_slot index of the detector slot (ltx slot = 8)
+DRAW_TIMEOUT_MS = 3000
+DEVICES = { zm_kestrel = "kestrel", zm_ballistic_calc = "nomad" }
+
+-- Model method per action, per device.
+DISPATCH = {
+	kestrel = { up = "OnUp", down = "OnDown", left = "OnLeft", right = "OnRight",
+		enter = "OnEnter", back = "OnGear",
+		b1 = "OnGear", b2 = "OnCapture", b3 = "OnBacklight", b4 = "OnPower", b5 = "OnAutoDetect" },
+	nomad = { up = "OnUp", down = "OnDown", left = "OnLeft", right = "OnRight",
+		enter = "OnConfirmAction", back = "OnPrevTab", next = "OnNextTab", prev = "OnPrevTab",
+		b1 = "OnSyncKestrel", b2 = "OnSyncLRF", b3 = "OnAutoDetect", b4 = "OnToggleFn", b5 = "OnZeroWindLead" },
+}
+
+local KEYS = {
+	up = { "DIK_UP", "DIK_W" }, down = { "DIK_DOWN", "DIK_S" },
+	left = { "DIK_LEFT", "DIK_A" }, right = { "DIK_RIGHT", "DIK_D" },
+	enter = { "DIK_RETURN", "DIK_SPACE", "DIK_NUMPADENTER", "MOUSE_1" },
+	back = { "DIK_BACK", "MOUSE_2" },
+	next = { "DIK_TAB", "DIK_E" }, prev = { "DIK_Q" },
+	b1 = { "DIK_1" }, b2 = { "DIK_2" }, b3 = { "DIK_3" }, b4 = { "DIK_4" }, b5 = { "DIK_5" },
+	exit = { "DIK_ESCAPE" },
+}
+
+local st = nil -- { sec, phase = "drawing" | "active", t }
+
+local function now() return zm_core.now() end
+
+-- ----------------------------------------------------------------- engine adapter
+E = {}
+
+function E.slot_item()
+	local a = db and db.actor
+	if not (a and type(a.item_in_slot) == "function") then return nil end
+	local ok, it = pcall(a.item_in_slot, a, SLOT)
+	return ok and it or nil
+end
+
+function E.held_section()
+	local a = db and db.actor
+	if not (a and type(a.active_detector) == "function") then return nil end
+	local ok, det = pcall(a.active_detector, a)
+	if not (ok and det) then return nil end
+	local ok2, s = pcall(det.section, det)
+	return ok2 and s or nil
+end
+
+function E.close_menus()
+	if type(hide_hud_inventory) == "function" then pcall(hide_hud_inventory) end
+	local d = rawget(_G, "zm_f11_dope_ui")
+	if type(d) == "table" and type(d.close) == "function" then pcall(d.close) end
+end
+
+function E.draw()
+	local a = db and db.actor
+	if a and type(a.show_detector) == "function" then pcall(a.show_detector, a, true) end
+end
+
+function E.input(on)
+	local m = rawget(_G, "zm_f11_program_input")
+	if type(m) == "table" and type(m.show) == "function" then pcall(m.show, on) end
+end
+
+-- Locks the HUD to the camera (no sway or bob) so the small screen stays readable.
+function E.steady(on)
+	if type(game) == "table" and type(game.set_hud_motion_lock) == "function" then
+		pcall(game.set_hud_motion_lock, on and 1 or 0, 0.25)
+	end
+end
+
+function E.model(sec)
+	local m = rawget(_G, "zm_f11_interactive_ui")
+	if type(m) == "table" and type(m.model) == "function" then return m.model(DEVICES[sec]) end
+	return nil
+end
+
+function E.msg(id)
+	pcall(function() actor_menu.set_msg(1, game.translate_string(id), 6) end)
+end
+
+function E.sound(sec)
+	local m = rawget(_G, "zm_f11_interactive_ui")
+	if type(m) == "table" and type(m.power_sound) == "function" then pcall(m.power_sound, DEVICES[sec]) end
+end
+
+-- ----------------------------------------------------------------- queries
+function section_of(obj)
+	if not obj or type(obj.section) ~= "function" then return nil end
+	local ok, s = pcall(obj.section, obj)
+	return ok and s or nil
+end
+
+local function id_of(obj)
+	if not obj or type(obj.id) ~= "function" then return nil end
+	local ok, i = pcall(obj.id, obj)
+	return ok and i or nil
+end
+
+-- Section of the programmable device in the detector slot, or nil.
+function equipped_section()
+	local s = section_of(E.slot_item())
+	return (s and DEVICES[s]) and s or nil
+end
+
+-- True only for the very item sitting in the detector slot.
+function can_program(obj)
+	local s = section_of(obj)
+	if not (s and DEVICES[s]) then return false end
+	local slot = E.slot_item()
+	return slot ~= nil and id_of(slot) ~= nil and id_of(slot) == id_of(obj)
+end
+
+function is_active() return st ~= nil and st.phase == "active" end
+function is_open() return st ~= nil end
+function active_section() return st and st.sec end
+
+-- ----------------------------------------------------------------- open / close
+local function activate()
+	st.phase = "active"
+	E.input(true)
+	E.steady(true)
+	E.sound(st.sec)
+	E.msg("st_zm_f11_prog_hint")
+	zm_core.dbg(FID, "program mode on (%s)", st.sec)
+end
+
+function open(sec)
+	if not zm_core.enabled(FID) then return false end
+	local eq = equipped_section()
+	sec = sec or eq
+	if not sec or eq ~= sec then
+		E.msg("st_zm_f11_prog_equip")
+		return false
+	end
+	if st then return true end
+	E.close_menus()
+	st = { sec = sec, t = now(), phase = "drawing" }
+	if E.held_section() == sec then
+		activate()
+	else
+		E.draw()
+	end
+	return true
+end
+
+function close(reason)
+	if not st then return false end
+	local was_active = st.phase == "active"
+	st = nil
+	if was_active then
+		E.input(false)
+		E.steady(false)
+	end
+	zm_core.dbg(FID, "program mode off: %s", tostring(reason))
+	return true
+end
+
+function toggle()
+	if st then return close("key") end
+	return open()
+end
+
+-- ----------------------------------------------------------------- input
+function action_for(dik)
+	if dik == nil then return nil end
+	if dik == tonumber(zm_core.cfg(FID, "key_program")) then return "exit" end
+	if type(DIK_keys) ~= "table" then return nil end
+	for act, names in pairs(KEYS) do
+		for i = 1, #names do
+			if DIK_keys[names[i]] ~= nil and DIK_keys[names[i]] == dik then return act end
+		end
+	end
+	return nil
+end
+
+-- Returns true when the key was used.
+function handle_key(dik)
+	if not is_active() then return false end
+	local act = action_for(dik)
+	if not act then return false end
+	if act == "exit" then close("key") ; return true end
+	local fn = DISPATCH[DEVICES[st.sec]][act]
+	local m = fn and E.model(st.sec)
+	if m and type(m[fn]) == "function" then
+		local ok, err = pcall(m[fn], m)
+		if not ok then zm_core.dbg(FID, "program %s failed: %s", fn, tostring(err)) end
+	end
+	return true
+end
+
+-- ----------------------------------------------------------------- upkeep
+local next_t = 0
+local function update()
+	if not st then return end
+	local t = now()
+	if t < next_t then return end
+	next_t = t + 100
+	if not zm_core.enabled(FID) then return close("disabled") end
+	if equipped_section() ~= st.sec then return close("unequipped") end
+	local held = E.held_section() == st.sec
+	if st.phase == "drawing" then
+		if held then
+			activate()
+		elseif t - st.t > DRAW_TIMEOUT_MS then
+			close("draw_timeout")
+		end
+	elseif not held then
+		close("holstered")
+	end
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", update)
+	RegisterScriptCallback("actor_on_net_destroy", function() close("level") end)
+	RegisterScriptCallback("actor_on_before_death", function() close("death") end)
+	zm_core.on("actor_downed", function() close("actor_downed") end, "f11_prog")
+end

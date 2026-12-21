@@ -1,14 +1,20 @@
 --[[
-	Zone Milsim - F11 Kestrel 5700 Handheld 3D Screen UI (zm_f11_kestrel_ui)
-	Western Goods + Living Devices standard:
-	  - Rendered directly onto the handheld D_CUSTOM device via custom_ui_func
-	  - Multi-page cycling (Wind / Atmospherics / Ballistics) with click SFX
-	  - Dynamic script_light() screen glow casting realistic LCD light onto the
-	    player's hands in the dark (Living Devices style), auto-dimmed for NVG
+	Zone Milsim - F11 Kestrel 5700X on-device 3D screen (zm_f11_kestrel_ui)
+	Drawn on the held D_CUSTOM device through custom_ui_func (cover bone,
+	custom_ui_pos/rot in mod_system_zm_f11.ltx). Shows the live Kestrel screen
+	from the device model (zm_f11_interactive_ui), the same screen you program
+	in zm_f11_program mode. Text is glyph textures (zm_f11_lcd), because fonts
+	do not draw on 3D device screens. Living Devices style screen light kept.
 --]]
 
 local GUI = nil
-local UPDATE_MS = 220
+local UPDATE_MS = 200
+
+-- LCD face size in meters (matches custom_ui_pos/rot) and the text area inside
+-- the tan LCD box of zm_kestrel_lcd_full (fractions of the face).
+SCREEN_W, SCREEN_H = 0.040, 0.040
+TEXT_X, TEXT_Y, TEXT_W, TEXT_H = 0.06, 0.28, 0.88, 0.55
+ROWS, COLS = 6, 22
 
 function get_ui()
 	if not GUI then GUI = ZmF11KestrelUI() end
@@ -46,16 +52,11 @@ function ZmF11KestrelUI:__init() super()
 	local xml = CScriptXmlInit()
 	xml:ParseFile("ui_zm_f11_kestrel.xml")
 	xml:InitWindow("kestrel", 0, self)
-
-	self.bg     = xml:InitStatic("kestrel:bg", self)
-	self.line1  = xml:InitTextWnd("kestrel:line1", self)
-	self.line2  = xml:InitTextWnd("kestrel:line2", self)
-	self.line3  = xml:InitTextWnd("kestrel:line3", self)
-	self.page   = 1
+	self:SetWndSize(vector2():set(SCREEN_W, SCREEN_H))
+	self.grid = zm_f11_lcd.new_grid(self, xml, "cell",
+		TEXT_X * SCREEN_W, TEXT_Y * SCREEN_H, TEXT_W * SCREEN_W, TEXT_H * SCREEN_H, ROWS, COLS, "ink")
 	self.next_t = 0
 	self.light  = make_screen_light()
-	local ok_sfx, sfx = (type(sound_object) == "function") and pcall(sound_object, "device\\pda\\pda_btn_click") or false
-	self.sfx    = (ok_sfx and sfx) or nil
 end
 
 function ZmF11KestrelUI:__finalize()
@@ -67,12 +68,6 @@ function ZmF11KestrelUI:KillLight()
 	if self.light then
 		pcall(function() self.light.enabled = false ; self.light:update() end)
 	end
-end
-
-function ZmF11KestrelUI:CyclePage()
-	self.page = (self.page % 3) + 1
-	if self.sfx and db and db.actor then pcall(function() self.sfx:play(db.actor, 0, sound_object.s2d) end) end
-	self.next_t = 0
 end
 
 function ZmF11KestrelUI:UpdateLight(active)
@@ -92,7 +87,6 @@ function ZmF11KestrelUI:UpdateLight(active)
 		local pos = vector():set(dev.cam_pos):add(vector():set(dev.cam_dir):mul(0.28))
 		local nv = nvg_active()
 		if bl_mode == 2 then
-			-- Tactical Red Night-Vision-Safe Kestrel Backlight!
 			self.light.color = fcolor():set(0.68, 0.14, 0.10, 1.0)
 			self.light.range = nv and 0.10 or 0.15
 		elseif nv then
@@ -112,54 +106,20 @@ function ZmF11KestrelUI:Update()
 	CUIScriptWnd.Update(self)
 	local tg = time_global()
 	if tg < self.next_t then return end
-	self.next_t = tg + UPDATE_MS
-	local holding = zm_f11_ballistics and zm_core and zm_core.enabled("f11") and zm_f11_ballistics.is_holding_kestrel()
-	self:UpdateLight(holding)
-	if not (zm_f11_ballistics and zm_core and zm_core.enabled("f11")) then return end
-
-	local ds = zm_f11_ballistics.get_device_state and zm_f11_ballistics.get_device_state()
-	if ds and ds.kestrel_power == false then
-		self.line1:SetText("KESTREL 5700X")
-		self.line2:SetText("POWER OFF")
-		self.line3:SetText("[H] PROGRAM")
+	-- Faster refresh while programming so key presses show at once.
+	local programming = zm_f11_program and zm_f11_program.is_active() and zm_f11_program.active_section() == "zm_kestrel"
+	self.next_t = tg + (programming and 50 or UPDATE_MS)
+	local on = zm_f11_ballistics and zm_core and zm_core.enabled("f11")
+	self:UpdateLight(on and zm_f11_ballistics.is_holding_kestrel())
+	if not on then
+		zm_f11_lcd.clear(self.grid)
 		return
 	end
-
-	local e = zm_f11_ballistics.get_environment()
-	local dev = type(device) == "function" and device() or nil
-	local azim = dev and zm_f11_ballistics.dir_azimuth_deg(dev.cam_dir) or 0
-	local clk = zm_f11_ballistics.wind_clock(azim, e.wind_dir_deg)
-	local cross = zm_f11_ballistics.wind_components(azim, e.wind_speed, e.wind_dir_deg)
-
-	if self.page == 1 then
-		self.line1:SetText(string.format("WIND %.1fm/s", e.wind_speed))
-		self.line2:SetText(string.format("DIR %dH X%.1f", clk, math.abs(cross)))
-		self.line3:SetText(string.format("AZ %03d [H]PGM", math.floor(azim + 0.5)))
-	elseif self.page == 2 then
-		self.line1:SetText(string.format("TEMP %.1f C", e.temp_c))
-		self.line2:SetText(string.format("PRES %.0fhPa", e.pressure_hpa))
-		self.line3:SetText(string.format("DA %.2fx RH%d%%", e.density_ratio, math.floor(e.humidity * 100)))
-	else
-		local pt = zm_f11_ballistics.get_last_solution()
-		if not pt and zm_f11_ballistics.solve_programmed_target then
-			pt = zm_f11_ballistics.solve_programmed_target()
-		end
-		if pt then
-			local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
-			self.line1:SetText(string.format("TGT %dm", math.floor((pt.range_m or 0) + 0.5)))
-			self.line2:SetText(string.format("E %+.1fM", pt.elev_mil or 0))
-			self.line3:SetText(string.format("W %.1f%s %.2fs", math.abs(tw), tw >= 0 and "R" or "L", pt.tof or 0))
-		else
-			self.line1:SetText("5700X ELITE")
-			self.line2:SetText("[H] PROGRAM")
-			self.line3:SetText("COR 51.4 N")
-		end
-	end
+	zm_f11_lcd.set_lines(self.grid, zm_f11_interactive_ui.screen_lines("kestrel"))
 end
 
-function cycle_page()
-	if GUI then GUI:CyclePage() end
-end
+-- Kept for older callers; the screen now follows the device's own pages.
+function cycle_page() end
 
 local function on_net_destroy()
 	if GUI then GUI:KillLight() ; GUI = nil end

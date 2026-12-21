@@ -1,13 +1,19 @@
 --[[
-	Zone Milsim - F11 Ballistic Calculator Handheld 3D Screen UI (zm_f11_calc_ui)
-	Western Goods + Living Devices standard:
-	  - Rendered directly onto the handheld D_CUSTOM device via custom_ui_func
-	  - Cycles between Live Firing Solution and Quick DOPE Matrix with click SFX
-	  - Dynamic script_light() screen glow onto the player's hands (Living Devices)
+	Zone Milsim - F11 ballistic calculator (Trimble Nomad / ATragMX) on-device
+	3D screen (zm_f11_calc_ui). Drawn on the held D_CUSTOM device through
+	custom_ui_func (cover bone, custom_ui_pos/rot in mod_system_zm_f11.ltx).
+	Shows the live ATragMX screen from the device model (zm_f11_interactive_ui),
+	the same screen you program in zm_f11_program mode. Text is glyph textures
+	(zm_f11_lcd), because fonts do not draw on 3D device screens.
 --]]
 
 local GUI = nil
-local UPDATE_MS = 220
+local UPDATE_MS = 200
+
+-- LCD face size in meters (matches custom_ui_pos/rot) and the text area (fractions).
+SCREEN_W, SCREEN_H = 0.040, 0.060
+TEXT_X, TEXT_Y, TEXT_W, TEXT_H = 0.04, 0.04, 0.92, 0.92
+ROWS, COLS = 13, 28
 
 function get_ui()
 	if not GUI then GUI = ZmF11CalcUI() end
@@ -37,16 +43,11 @@ function ZmF11CalcUI:__init() super()
 	local xml = CScriptXmlInit()
 	xml:ParseFile("ui_zm_f11_calc.xml")
 	xml:InitWindow("calc", 0, self)
-
-	self.bg     = xml:InitStatic("calc:bg", self)
-	self.line1  = xml:InitTextWnd("calc:line1", self)
-	self.line2  = xml:InitTextWnd("calc:line2", self)
-	self.line3  = xml:InitTextWnd("calc:line3", self)
-	self.page   = 1
+	self:SetWndSize(vector2():set(SCREEN_W, SCREEN_H))
+	self.grid = zm_f11_lcd.new_grid(self, xml, "cell",
+		TEXT_X * SCREEN_W, TEXT_Y * SCREEN_H, TEXT_W * SCREEN_W, TEXT_H * SCREEN_H, ROWS, COLS, "lit")
 	self.next_t = 0
 	self.light  = make_screen_light()
-	local ok_sfx, sfx = (type(sound_object) == "function") and pcall(sound_object, "device\\pda\\pda_btn_click") or false
-	self.sfx    = (ok_sfx and sfx) or nil
 end
 
 function ZmF11CalcUI:__finalize()
@@ -58,12 +59,6 @@ function ZmF11CalcUI:KillLight()
 	if self.light then
 		pcall(function() self.light.enabled = false ; self.light:update() end)
 	end
-end
-
-function ZmF11CalcUI:CyclePage()
-	self.page = (self.page % 2) + 1
-	if self.sfx and db and db.actor then pcall(function() self.sfx:play(db.actor, 0, sound_object.s2d) end) end
-	self.next_t = 0
 end
 
 function ZmF11CalcUI:UpdateLight(active)
@@ -90,41 +85,19 @@ function ZmF11CalcUI:Update()
 	CUIScriptWnd.Update(self)
 	local tg = time_global()
 	if tg < self.next_t then return end
-	self.next_t = tg + UPDATE_MS
-	local holding = zm_f11_ballistics and zm_core and zm_core.enabled("f11") and zm_f11_ballistics.is_holding_solver()
-	self:UpdateLight(holding)
-	if not (zm_f11_ballistics and zm_core and zm_core.enabled("f11")) then return end
-
-	if self.page == 2 then
-		local rows = zm_f11_ballistics.get_dope_rows()
-		if rows and #rows >= 8 then
-			self.line1:SetText(string.format("2:%0.1f 4:%0.1f", rows[2].elev_mil, rows[4].elev_mil))
-			self.line2:SetText(string.format("6:%0.1f 8:%0.1f", rows[6].elev_mil, rows[8].elev_mil))
-			self.line3:SetText("DOPE (MIL)")
-			return
-		end
-	end
-
-	local pt = zm_f11_ballistics.get_last_solution()
-	if not pt and zm_f11_ballistics.solve_programmed_target then
-		pt = zm_f11_ballistics.solve_programmed_target()
-	end
-	if not pt then
-		self.line1:SetText("ATragMX READY")
-		self.line2:SetText("[H] PROGRAM")
-		self.line3:SetText("[U] SOLVE")
+	local programming = zm_f11_program and zm_f11_program.is_active() and zm_f11_program.active_section() == "zm_ballistic_calc"
+	self.next_t = tg + (programming and 50 or UPDATE_MS)
+	local on = zm_f11_ballistics and zm_core and zm_core.enabled("f11")
+	self:UpdateLight(on and zm_f11_ballistics.is_holding_solver())
+	if not on then
+		zm_f11_lcd.clear(self.grid)
 		return
 	end
-	local tw = (pt.wind_mil or 0) + (pt.drift_mil or 0)
-	local wdir = tw >= 0 and "R" or "L"
-	self.line1:SetText(string.format("RNG %dm", math.floor((pt.range_m or 0) + 0.5)))
-	self.line2:SetText(string.format("E %+.1fM (%dc)", pt.elev_mil or 0, math.floor((pt.elev_mil or 0) * 10 + 0.5)))
-	self.line3:SetText(string.format("W %.1f%s [H]PGM", math.abs(tw), wdir))
+	zm_f11_lcd.set_lines(self.grid, zm_f11_interactive_ui.screen_lines("nomad"))
 end
 
-function cycle_page()
-	if GUI then GUI:CyclePage() end
-end
+-- Kept for older callers; the screen now follows the device's own tabs.
+function cycle_page() end
 
 local function on_net_destroy()
 	if GUI then GUI:KillLight() ; GUI = nil end
