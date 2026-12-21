@@ -1,62 +1,340 @@
 --[[
-	Zone Milsim - F04 Drag Wounded (stub)
-	Drag a downed companion to cover.
+	Zone Milsim - F04 Drag Wounded
+	Grab any downed or wounded stalker (companion, neutral or enemy) and drag it.
 
-	Owner: G1 casualty session. This feature owns ONLY its own files:
-	  scripts/zm_f04_*.script, scripts/modxml_zm_f04*.script,
-	  configs/**/mod_*_zm_f04*.ltx, configs/ui/ui_zm_f04*.xml,
-	  configs/text/eng/ui_st_zm_f04*.xml, textures/ui/zm/f04/**,
-	  sounds/zm/f04/**, anims/zm_f04*, docs/features/f04.md
+	Proxy mode (drag animations present, Modded Exes >= 20260316):
+	  a script attachment using the NPC's own visual is pinned to the actor's hand
+	  bone and plays zm_dragged_loop, while the actor body plays zm_drag_pull_loop.
+	  The real NPC is hidden, collision off, movement held, and kept at the proxy's
+	  pelvis so AI and saves stay consistent. Release swaps back in one frame.
+	Fallback mode: no proxy; the visible NPC is placed behind the hand each update
+	  in its own wounded pose.
+
+	Animations: gamedata/meshes/actors/modded_stalker_animations/zm_f04_drag.omf
+	(loaded by Modded Exes for every model using stalker_animation.omf).
+
+	Owner: F04. This feature owns ONLY its own files:
+	  scripts/zm_f04_*.script, configs/text/eng/ui_st_zm_f04*.xml,
+	  meshes/actors/modded_stalker_animations/zm_f04_*.omf, docs/features/f04*.md
 	Do not edit zm_core.script / zm_mcm.script / ui_st_zm_core.xml.
 	Contract + core API: docs/ARCHITECTURE.md
+	Events: f04_drag_start(id), f04_drag_end(id, reason)
 --]]
 
 local FID = "f04"
 
--- Feature contract read by zm_core / zm_mcm. Keep the table name and fields.
+ANIM_FILE = "actors\\modded_stalker_animations\\zm_f04_drag.omf"
+MIN_EXES = 20260316
+NPC_START, NPC_LOOP, NPC_END = "zm_dragged_start", "zm_dragged_loop", "zm_dragged_end"
+ACTOR_LOOP = "zm_drag_pull_loop"
+ACTOR_LOOP_MS = 1200
+HAND_BONE = "bip01_l_hand"
+PELVIS_BONE = "bip01_pelvis"
+ATT_NAME = "zm_f04_drag_proxy"
+SPEED_RUN, SPEED_SPRINT = "zm_f04_run", "zm_f04_sprint"
+SNAG_M = 3
+
+local type, tonumber, tostring, pcall = type, tonumber, tostring, pcall
+
+-- ----------------------------------------------------------------- state
+local cur = nil  -- { id, proxy, proxy_mode, start_hp, next_actor_anim, looped }
+
+local function cfg(k) return zm_core.cfg(FID, k) end
+local function num(k, d) return tonumber(cfg(k)) or d end
+
+local function try(fn, ...)
+	local ok, r = pcall(fn, ...)
+	if ok then return r end
+	zm_core.dbg(FID, "engine call failed: %s", tostring(r))
+	return nil
+end
+
+local function vec3(x, y, z)
+	if type(vector) == "function" then return vector():set(x, y, z) end
+	return { x = x, y = y, z = z }
+end
+
+-- ----------------------------------------------------------------- engine adapter
+-- Every engine touch goes through E so the offline tests can replace it.
+E = {}
+
+function E.exes_ok()
+	local v = rawget(_G, "MODDED_EXES_VERSION")
+	if not v and type(get_modded_exes_version) == "function" then v = try(get_modded_exes_version) end
+	return (tonumber(v) or 0) >= MIN_EXES
+end
+
+function E.anim_ok()
+	if not E.exes_ok() then return false end
+	return try(function() return getFS():exist("$game_meshes$", ANIM_FILE) ~= nil end) == true
+end
+
+local function root_bone(npc)
+	return try(function() return npc:bone_name(0) end) or "root_stalker"
+end
+
+function E.hide(npc, hidden)
+	try(function() npc:set_bone_visible(root_bone(npc), not hidden, true, false) end)
+end
+
+function E.collide(npc, on)
+	try(function() npc:set_enable_movement_collision(on) end)
+end
+
+function E.hold(npc, on)
+	try(function() npc:set_movement_hold(on) end)
+end
+
+function E.proxy_create(npc)
+	local a = db.actor
+	local visual = try(function() return npc:get_visual_name() end)
+	if not (a and visual and visual ~= "") then return nil end
+	local att = try(function() return a:add_attachment(ATT_NAME, visual) end)
+	if not att then return nil end
+	local ok = pcall(function()
+		att:set_type(script_attachment_type.World)
+		att:set_parent_bone(HAND_BONE)
+		att:set_position(num("grip_x", 0), num("grip_y", -0.35), num("grip_z", 0.1))
+		att:set_rotation(0, math.pi, 0)
+		att:play_motion(NPC_START, false, 1)
+	end)
+	if not ok then E.proxy_remove(att) ; return nil end
+	return att
+end
+
+function E.proxy_loop(att)
+	try(function() att:play_motion(NPC_LOOP, true, 1) end)
+end
+
+function E.proxy_remove(att)
+	if not att then return end
+	try(function() db.actor:remove_attachment(att) end)
+end
+
+function E.proxy_grip_pos(att)
+	return try(function() return att:bone_position(PELVIS_BONE) end)
+end
+
+function E.hand_pos()
+	local a = db.actor
+	if not a then return nil end
+	return try(function() return a:bone_position(HAND_BONE) end) or try(function() return a:position() end)
+end
+
+-- Snap to the AI mesh so the NPC never ends up inside geometry.
+function E.place(npc, pos)
+	if not pos then return end
+	try(function()
+		local p = pos
+		local vid = level.vertex_id(pos)
+		if vid and vid < 4294967295 then p = level.vertex_position(vid) end
+		npc:set_npc_position(p)
+	end)
+end
+
+function E.npc_end_anim(npc)
+	try(function() npc:play_cycle(NPC_END) end)
+end
+
+function E.actor_effects(on)
+	local a = db.actor
+	if not a then return end
+	local s = rawget(_G, "speed")
+	if on then
+		try(function() a:hide_weapon() end)
+		if type(s) == "table" and type(s.add_speed) == "function" then
+			local m = num("speed_mult", 0.4)
+			pcall(s.add_speed, SPEED_RUN, m, false, true)
+			pcall(s.add_speed, SPEED_SPRINT, m, true, true)
+		end
+	else
+		try(function() a:restore_weapon() end)
+		if type(s) == "table" and type(s.remove_speed) == "function" then
+			pcall(s.remove_speed, SPEED_RUN)
+			pcall(s.remove_speed, SPEED_SPRINT)
+		end
+	end
+end
+
+function E.actor_anim()
+	try(function() db.actor:play_cycle(ACTOR_LOOP) end)
+end
+
+function E.is_enemy(npc)
+	return try(function() return npc:relation(db.actor) == game_object.enemy end) == true
+end
+
+function E.msg(id)
+	pcall(function() actor_menu.set_msg(1, game.translate_string(id), 3) end)
+end
+
+-- ----------------------------------------------------------------- queries
+local function alive(obj) return try(function() return obj:alive() end) == true end
+local function pos_of(obj) return try(function() return obj:position() end) end
+
+local function is_wounded(npc)
+	if zm_core.is_npc_downed(npc) then return true end
+	local w = rawget(_G, "xr_wounded")
+	return type(w) == "table" and type(w.is_wounded) == "function" and try(w.is_wounded, npc) == true
+end
+
+function is_dragging() return cur ~= nil end
+function target_id() return cur and cur.id end
+
+function can_drag(npc)
+	if not (npc and db.actor) then return false, "none" end
+	local id = try(function() return npc:id() end)
+	if id == nil or id == db.actor:id() then return false, "actor" end
+	if not alive(npc) then return false, "dead" end
+	if not is_wounded(npc) then return false, "not_wounded" end
+	local d = zm_core.dist(pos_of(npc), pos_of(db.actor))
+	if not d or d > num("range_m", 2) then return false, "range" end
+	if cfg("friendly_only") == true and E.is_enemy(npc) then return false, "enemy" end
+	return true
+end
+
+-- ----------------------------------------------------------------- grab / release
+function grab(npc)
+	if cur or not can_drag(npc) then return false end
+	local id = npc:id()
+	local proxy_mode = E.anim_ok()
+	local proxy = proxy_mode and E.proxy_create(npc) or nil
+	if proxy_mode and not proxy then proxy_mode = false end
+	cur = { id = id, proxy = proxy, proxy_mode = proxy_mode,
+		start_hp = tonumber(db.actor.health) or 1, next_actor_anim = 0, looped = false }
+	E.collide(npc, false)
+	E.hold(npc, true)
+	if proxy_mode then E.hide(npc, true) end
+	E.actor_effects(true)
+	E.msg("st_zm_f04_grab")
+	zm_core.emit("f04_drag_start", id)
+	zm_core.dbg(FID, "grab %s (%s)", tostring(id), proxy_mode and "proxy" or "slide")
+	return true
+end
+
+function release(reason)
+	local c = cur
+	if not c then return false end
+	cur = nil
+	local npc = level.object_by_id(c.id)
+	if npc then
+		if c.proxy then E.place(npc, E.proxy_grip_pos(c.proxy)) end
+		E.hide(npc, false)
+		E.collide(npc, true)
+		E.hold(npc, false)
+		if c.proxy_mode and alive(npc) then E.npc_end_anim(npc) end
+	end
+	E.proxy_remove(c.proxy)
+	E.actor_effects(false)
+	if reason == "key" then E.msg("st_zm_f04_release") end
+	zm_core.emit("f04_drag_end", c.id, reason)
+	zm_core.dbg(FID, "release %s: %s", tostring(c.id), tostring(reason))
+	return true
+end
+
+-- Behind the hand, away from the actor, for slide mode.
+local function behind_hand()
+	local h, a = E.hand_pos(), pos_of(db.actor)
+	if not (h and a) then return h end
+	local dx, dz = h.x - a.x, h.z - a.z
+	local l = math.sqrt(dx * dx + dz * dz)
+	if l < 1e-3 then return h end
+	return vec3(h.x + dx / l * 0.6, a.y, h.z + dz / l * 0.6)
+end
+
+local function update(t_now)
+	local c = cur
+	if not c then return end
+	local npc = level.object_by_id(c.id)
+	if not npc then return release("despawn") end
+	if not alive(npc) then return release("dead") end
+	if not is_wounded(npc) then return release("revived") end
+	local lost = c.start_hp - (tonumber(db.actor.health) or c.start_hp)
+	if lost > num("release_on_hit", 0.15) then return release("hit") end
+
+	local target = c.proxy and E.proxy_grip_pos(c.proxy) or behind_hand()
+	if not target then return release("lost") end
+	local d = zm_core.dist(target, E.hand_pos())
+	if d and d > SNAG_M then return release("snag") end
+	E.place(npc, target)
+
+	if c.proxy and not c.looped then
+		E.proxy_loop(c.proxy)
+		c.looped = true
+	end
+	if c.proxy_mode and t_now >= (c.next_actor_anim or 0) then
+		E.actor_anim()
+		c.next_actor_anim = t_now + ACTOR_LOOP_MS
+	end
+end
+
+-- ----------------------------------------------------------------- input
+local function on_key_press(dik)
+	if not zm_core.enabled(FID) or dik ~= tonumber(cfg("key")) then return end
+	if cur then return release("key") end
+	if zm_core.is_actor_downed() then return end
+	local obj = try(function() return level.get_target_obj and level.get_target_obj() end)
+	if obj and can_drag(obj) then
+		grab(obj)
+	else
+		E.msg("st_zm_f04_no_target")
+	end
+end
+
+local BLOCK = { "kJUMP", "kWPN_1", "kWPN_2", "kWPN_3", "kWPN_4", "kWPN_5", "kWPN_6",
+	"kWPN_NEXT", "kWPN_FIRE", "kWPN_ZOOM", "kWPN_RELOAD" }
+
+local function on_before_key_press(dik, bind, dis, flags)
+	if not cur or type(flags) ~= "table" or type(key_bindings) ~= "table" then return end
+	for i = 1, #BLOCK do
+		if key_bindings[BLOCK[i]] == bind then flags.ret_value = false ; return end
+	end
+end
+
+-- ----------------------------------------------------------------- feature contract
+local DEFAULT_KEY = (type(DIK_keys) == "table" and DIK_keys.DIK_J) or 36
+
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f04",
+	defaults = { key = DEFAULT_KEY, range_m = 2, friendly_only = false, speed_mult = 0.4,
+		release_on_hit = 0.15, grip_x = 0, grip_y = -0.35, grip_z = 0.1 },
 
-	-- Defaults used when MCM is absent (also merged with MCM row `def`s).
-	-- Read values with zm_core.cfg(FID, "key").
-	defaults = {},
-
-	-- MCM rows for this feature's subpage (zm/f04/<id>). zm_mcm sets
-	-- hint = "zm_f04_<id>", so captions are ui_mcm_zm_f04_<id> (+ "_desc").
 	mcm_options = function()
 		return {
-			{ id = "stub_desc", type = "desc", text = "ui_mcm_zm_f04_stub_desc" },
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f04_desc" },
+			{ id = "key", type = "key_bind", val = 2, def = DEFAULT_KEY },
+			{ id = "range_m", type = "track", val = 2, min = 1, max = 4, step = 0.5, def = 2 },
+			{ id = "friendly_only", type = "check", val = 1, def = false },
+			{ id = "speed_mult", type = "track", val = 2, min = 0.2, max = 0.8, step = 0.05, def = 0.4 },
+			{ id = "release_on_hit", type = "track", val = 2, min = 0.05, max = 1, step = 0.05, def = 0.15 },
+			{ id = "line_grip", type = "line" },
+			{ id = "grip_x", type = "track", val = 2, min = -0.5, max = 0.5, step = 0.01, def = 0 },
+			{ id = "grip_y", type = "track", val = 2, min = -1, max = 0.5, step = 0.01, def = -0.35 },
+			{ id = "grip_z", type = "track", val = 2, min = -0.5, max = 0.5, step = 0.01, def = 0.1 },
 		}
 	end,
 
-	-- Player toggled the feature on, or first update of a level with it on.
-	-- Apply effects here. Called again after every level change / load.
-	on_enable = function()
-		zm_core.dbg(FID, "enabled")
-	end,
+	on_enable = function() zm_core.dbg(FID, "enabled") end,
 
-	-- Player toggled the feature off: undo every effect immediately.
 	on_disable = function()
+		release("disabled")
 		zm_core.dbg(FID, "disabled")
 	end,
 
-	-- Persist plain data only (numbers, strings, booleans, tables of those).
+	-- Never persist a drag: release before the save is written.
 	save = function(t)
-		t.stub_v = 1
+		release("save")
+		t.v = 1
 	end,
 
-	-- t is {} on new games, old saves or saves made without this feature.
-	load = function(t)
-	end,
+	load = function(t) cur = nil end,
 }
 
 function on_game_start()
-	-- Register raw engine callbacks HERE (never later: axr_main drops unused
-	-- intercepts at on_game_load). Gate every handler:
-	--   local function handler(...) if not zm_core.enabled(FID) then return end ... end
-	--   RegisterScriptCallback("some_callback", handler)
-	-- Core events / ticks are registered once here too and gated automatically:
-	--   zm_core.on("actor_downed", fn, FID)
-	--   zm_core.tick(FID, 250, fn)
+	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("on_before_key_press", on_before_key_press)
+	RegisterScriptCallback("actor_on_net_destroy", function() release("level") end)
+	zm_core.on("actor_downed", function() release("actor_downed") end, FID)
+	zm_core.tick(FID, 0, update)
 end

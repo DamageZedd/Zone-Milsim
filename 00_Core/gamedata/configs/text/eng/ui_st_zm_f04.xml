@@ -3,10 +3,67 @@
 	<string id="ui_mcm_menu_zm_f04">
 		<text>F04 Drag Wounded</text>
 	</string>
-	<string id="ui_mcm_zm_f04_stub_desc">
-		<text>Drag a downed companion to cover. (Not implemented yet.)</text>
-	</string>
 	<string id="ui_st_zm_f04_name">
 		<text>Drag Wounded</text>
+	</string>
+	<string id="ui_mcm_zm_f04_desc">
+		<text>Look at a downed or wounded stalker and press the drag key to grab them by the vest and pull them to cover. Press again to let go.</text>
+	</string>
+	<string id="ui_mcm_zm_f04_key">
+		<text>Drag key</text>
+	</string>
+	<string id="ui_mcm_zm_f04_key_desc">
+		<text>Grab or release the downed stalker under your crosshair.</text>
+	</string>
+	<string id="ui_mcm_zm_f04_range_m">
+		<text>Grab range (m)</text>
+	</string>
+	<string id="ui_mcm_zm_f04_range_m_desc">
+		<text>How close you must be to grab someone.</text>
+	</string>
+	<string id="ui_mcm_zm_f04_friendly_only">
+		<text>Friendlies only</text>
+	</string>
+	<string id="ui_mcm_zm_f04_friendly_only_desc">
+		<text>When on, wounded enemies cannot be dragged.</text>
+	</string>
+	<string id="ui_mcm_zm_f04_speed_mult">
+		<text>Movement speed while dragging</text>
+	</string>
+	<string id="ui_mcm_zm_f04_speed_mult_desc">
+		<text>Fraction of your normal speed while pulling a body.</text>
+	</string>
+	<string id="ui_mcm_zm_f04_release_on_hit">
+		<text>Let go when hit for</text>
+	</string>
+	<string id="ui_mcm_zm_f04_release_on_hit_desc">
+		<text>You drop the body after losing this much health during the drag.</text>
+	</string>
+	<string id="ui_mcm_zm_f04_grip_x">
+		<text>Grip offset X</text>
+	</string>
+	<string id="ui_mcm_zm_f04_grip_x_desc">
+		<text>Fine-tune where the body hangs from your hand (sideways).</text>
+	</string>
+	<string id="ui_mcm_zm_f04_grip_y">
+		<text>Grip offset Y</text>
+	</string>
+	<string id="ui_mcm_zm_f04_grip_y_desc">
+		<text>Fine-tune where the body hangs from your hand (up and down).</text>
+	</string>
+	<string id="ui_mcm_zm_f04_grip_z">
+		<text>Grip offset Z</text>
+	</string>
+	<string id="ui_mcm_zm_f04_grip_z_desc">
+		<text>Fine-tune where the body hangs from your hand (forward and back).</text>
+	</string>
+	<string id="st_zm_f04_grab">
+		<text>Dragging. Press the drag key to let go.</text>
+	</string>
+	<string id="st_zm_f04_release">
+		<text>Let go.</text>
+	</string>
+	<string id="st_zm_f04_no_target">
+		<text>Nobody wounded within reach to drag.</text>
 	</string>
 </string_table>
