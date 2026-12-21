@@ -7,7 +7,7 @@ discovery_dependency     =
 $spawn                   = "devices\zm_earplugs"
 $prefetch                = 16
 class                    = II_ATTCH
-kind                     = i_tool
+kind                     = i_device
 cform                    = skeleton
 visual                   = dynamics\equipments\trade\battery.ogf
 inv_name                 = st_zm_earplugs
@@ -45,3 +45,20 @@ use1_functor             = zm_f13_hearing.menu_comtac_wear
 use1_action_functor      = zm_f13_hearing.toggle_comtac
 use2_functor             = zm_f13_hearing.menu_comtac_vol
 use2_action_functor      = zm_f13_hearing.cycle_comtac_vol
+
+[zm_comtac_hud_wear]:hud_base
+item_visual              = dynamics\zm\zm_comtac_hud.ogf
+attach_place_idx         = 0
+hands_position           = 0, 0, 0
+hands_position_16x9      = 0, 0, 0
+hands_orientation        = 0, 0, 0
+hands_orientation_16x9   = 0, 0, 0
+item_position            = 0, 0, 0
+item_orientation         = 0, 0, 0
+anm_show                 = zm_comtac_wear, idle
+
+[zm_comtac_hud_remove]:zm_comtac_hud_wear
+anm_show                 = zm_comtac_remove, idle
+
+[zm_comtac_hud_btn]:zm_comtac_hud_wear
+anm_show                 = zm_comtac_btn, idle

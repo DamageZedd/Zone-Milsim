@@ -1,0 +1,145 @@
+# Zone Milsim — Operator's Field Guide & Getting Started
+
+Welcome to **Zone Milsim**, a modular tactical military simulation overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**  
+This guide covers installation, how to acquire every device in the Zone (or via the Debug Spawner), inventory slot rules, and step-by-step operating instructions for every piece of milsim equipment.
+
+> **In-Game PDA Field Guide:** This entire Field Guide is also built directly into your in-game PDA under **PDA → Guide → Zone Milsim: Field Guide** (all 8 chapters are unlocked automatically on both new games and existing saves).
+
+---
+
+## 1. Getting Started
+
+### Installation (Mod Organizer 2 / G.A.M.M.A.)
+1. Install **Zone Milsim** via MO2's FOMOD installer (or enable `00_Core` directly).
+2. Place **Zone Milsim** near the bottom of your MO2 load order (after *Western Goods*, *Living Devices*, *Wearable Devices*, *BHS*, and *MCM*). All edits are non-destructive DLTX/DXML and safe to add mid-save.
+3. Launch the game and open **ESC → Mod Configuration Menu (MCM) → Zone Milsim**.
+   - Every module (**F01–F13**) can be toggled independently and every hotkey can be rebound.
+
+### Testing Immediately via the Debug Spawner
+If you want to try the gear right away (with Debug Mode enabled in Anomaly Launcher):
+1. Press **F7** in-game to open the Debug Menu → **Item Spawner**.
+2. Open **Items (Device)** to spawn:
+   - `zm_kestrel` — **Kestrel 5700X Elite Ballistics**
+   - `zm_ballistic_calc` — **Trimble Nomad (Horus ATragMX v4)**
+   - `zm_f06_lrf_pro` — **Safran Vectronix Vector 21 Nite LRF**
+   - `zm_comtac` — **3M Peltor ComTac V Active Tactical Headset**
+   - `zm_earplugs` — **Foam Earplugs**
+   - `zm_f06_rangefinder` — **Compact Rangefinder**
+   - `zm_f07_radio` — **Field Tactical Radio**
+   - `zm_f09_ir_strobe` — **IR IFF Strobe**
+3. Open **Items (Medical)** to spawn:
+   - `zm_f02_saline` — **Baxter Viaflex 500 mL IV Saline Bag**
+   - `zm_f02_splint` — **Field Splint**
+
+---
+
+## 2. Where to Buy Devices in the Zone
+
+All devices are injected via safe DLTX trader profiles (`@[supplies_1..3]`) and unlock progressively with faction goodwill:
+
+| Device | Inventory Slot | Base Cost | Primary Traders (Goodwill Tier) |
+| :--- | :--- | ---: | :--- |
+| **Foam Earplugs** (`zm_earplugs`) | Inventory | 250 RU | All Faction Traders & Medics (Tier 1) |
+| **3M Peltor ComTac V** (`zm_comtac`) | Wearable (Right-Click) | 8,500 RU | Mercenaries, Military, ISG, Freedom, Duty, Clear Sky, Sidorovich, Barkeep, Hawaiian, Beard (Tier 1) |
+| **Kestrel 5700X Elite** (`zm_kestrel`) | **Slot 8 (Detector)** | 7,500 RU | Mercenaries, Military, Ecologists, Clear Sky, ISG, Barman, Hawaiian, Beard (Tier 1); Freedom, Duty, Loners, Sidorovich, Barkeep (Tier 2) |
+| **Vector 21 Nite LRF** (`zm_f06_lrf_pro`) | **Slot 4 (Binocular)** | 14,000 RU | ISG (Tier 1); Mercenaries, Military, Freedom, Duty, Ecologists, Clear Sky, Loners, Hub Traders (Tier 2) |
+| **Trimble Nomad ATragMX** (`zm_ballistic_calc`) | **Slot 8 (Detector)** | 12,000 RU | ISG (Tier 1); Mercenaries, Military, Ecologists, Clear Sky, Barkeep, Hawaiian, Beard (Tier 2); Freedom, Duty, Loners, Sidorovich (Tier 3) |
+| **Baxter 500 mL IV Saline** (`zm_f02_saline`) | Inventory (F02 Triage) | 1,800 RU | All Medics, Sakharov, Hermann (Tier 1) |
+| **Field Splint** (`zm_f02_splint`) | Inventory (F02 Triage) | 650 RU | All Medics, Sakharov, Hermann (Tier 1) |
+
+---
+
+## 3. Device Operating Manuals
+
+### 3.1 Kestrel 5700X Elite Ballistics (`zm_kestrel`)
+**Slot:** **Detector Slot (`Slot 8`)** — held in your **left hand** while keeping your rifle or pistol ready in your right hand (`lh_lead_gun = true`). Drawing powers it on with a thumb press on the Power button; stowing powers it off.
+
+* **Quick-Read / Cycle 3D LCD:** Press **`[J]`** (configurable in MCM → F11) to read live wind & atmospherics or cycle the handheld 3D LCD pages.
+* **Interactive PDA-Style Programming:** Press **`[H]`** while holding the Kestrel (or **Right-Click → Program Kestrel 5700X** in inventory) to release your mouse cursor onto the clickable Kestrel faceplate:
+  * **Main Screen:** Shows Elevation (`E <val>U/D MIL/MOA`), Active Target Slot (`[A]`–`[J]`), Windage Gust Bracket (`W <W1>/<W2>L/R`), Target Azimuth/Range (`Tgt...`), and live Wind clock/speed (`Wind...`).
+  * **Gear Button (top-left):** Opens/exits the real Applied Ballistics menu tree:
+    1. `Target Card (A–J)` — Manage up to 10 pre-ranged engagement targets.
+    2. `Range Card` — Full 100 m – 1000 m DOPE elevation/windage table.
+    3. `Gun Profile` — Inspect/edit Muzzle Velocity, Ballistic Coefficient (G7/G1), Sight Height, and Zero Range.
+    4. `Cal MV` & `Cal DSF` — True muzzle velocity (supersonic) and Drop Scale Factor (transonic) from observed impacts.
+    5. `Environment` — Live Temperature, Station Pressure, Humidity, ISA Density Altitude, and Speed of Sound.
+    6. `LiNK Vector 21` — Pull the latest laser range, inclination, and azimuth from your Vector 21 Nite.
+    7. `System` — Toggle `MIL / MOA` and `Metric (m/m/s/°C) / Imperial (yd/mph/°F)`.
+  * **Red Dash Button (top-center):** Live-captures current W1/W2 wind speed, wind clock direction, temperature, and barometric pressure.
+  * **Bulb Button (top-right):** Cycles screen backlight **OFF → White → Red NV-Safe** (synced live to the 3D hand glow).
+  * **D-Pad & Enter:** Navigate menus, switch Target Slots `A–J`, adjust values, or press **Enter** on the Main Screen to auto-dial your F05 0.1-MIL scope turrets.
+  * **`5700X` Badge (bottom-right):** Auto-detects your right-hand rifle, loaded ammo, suppressor velocity factor, barrel wear, optic bore height, and current F05 zero.
+
+---
+
+### 3.2 Trimble Nomad — Horus ATragMX v4 (`zm_ballistic_calc`)
+**Slot:** **Detector Slot (`Slot 8`)** — left-hand rugged ballistic computer compatible with right-hand weapons.
+
+* **Quick-Solve:** Press **`[U]`** to compute an instant firing solution for your last ranged target.
+* **Interactive ATragMX Programming:** Press **`[H]`** while holding the Nomad (or **Right-Click → Program Trimble Nomad**) to release your mouse onto the full touchscreen + physical Nomad keypad:
+  * **5 Top Tabs:** `Gun` (weapon/ammo profile) | `Atmos` (temperature, pressure, humidity) | `Tgt` (Target `A–D`, latitude, azimuth, `WS1/WS2` wind speeds, `WD` wind clock, `IA` inclination, `TS` target speed, `TR` target range) | `RCard` (range card) | `True` (`Cal MV` / `Cal DSF` drop truing).
+  * **Split-Screen Solution Panel:** Live `Elev` (MIL + exact 0.1-MIL clicks), `W1 / W2` gust windage, moving-target `Lead`, `ToF` (Time of Flight), remaining `Vel`, `Mach` (with **`!` transonic warning below `1.2 M`**), and impact `Energy (J)`.
+  * **Physical Keypad Shortcuts:**
+    * **Yellow `Fn`:** Toggles ×5 coarse stepping for rapid range/wind entry.
+    * **Kestrel BT Sync / Vector 21 RS-232 Sync:** Pulls live weather from your Kestrel and live range/inclination/azimuth from your Vector 21.
+    * **Auto-Detect Rifle:** Syncs your equipped right-hand firearm and loaded ammo.
+    * **Enter:** Applies the computed elevation & windage clicks directly to your F05 scope turrets.
+
+---
+
+### 3.3 Safran Vectronix Vector 21 Nite LRF (`zm_f06_lrf_pro`)
+**Slot:** **Binocular Slot (`Slot 4`)** — two-handed military Class 1M eye-safe laser rangefinder binocular with internal red-LED reticle HUD.
+
+1. Equip in **Slot 4**, draw (`5` by default), and **Right-Click (Aim)** to look through the optics and activate the glowing red-LED reticle `( + )`.
+2. **Authentic Dual-Button Controls:**
+   * **`[Home]` (Right Index — `Dist` Button):** Fires the laser to measure **Slope Distance**, **H/V (Horizontal distance + Height delta)**, or **P2P (`1 -> 2`)** 3D distance & bearing between two separate targets.
+   * **`[End]` (Left Index — `Azi` Button):** Reads instant digital magnetic compass **Azimuth (degrees & 6400 NATO MIL)** + **Inclination angle**.
+   * **`[Insert]` (`Dist + Azi` Mode):** Cycles operating modes (`DIST → H/V → AZI+INCL → P2P 1->2`) and toggles **`niGT`** dimmed night-vision-safe LED brightness.
+3. **RS-232 Auto-Link:** Every laser ping automatically pushes exact Range, Inclination, and Azimuth straight into your **Kestrel 5700X** and **Trimble Nomad ATragMX**.
+
+---
+
+### 3.4 3M Peltor ComTac V (`zm_comtac`) & Foam Earplugs (`zm_earplugs`)
+**Role:** Active & passive hearing protection against unsuppressed gunfire and indoor blast trauma (F13).
+
+* **Wear / Take Off ComTac V:** **Right-Click → Wear / Take Off ComTac V** in inventory (triggers first-person two-handed put-on/take-off animation). Does not occupy your helmet or detector slot.
+* **Cycle Ambient Gain:** **Right-Click → Cycle Ambient Gain** (triggers left-temple button tap animation) to step through **`MUTED`**, **`LVL 1`**, **`LVL 2`**, **`LVL 3`**, **`LVL 4`**.
+* **Double-Hearing Plug Mode:** Wearing **ComTac V** over inserted **Foam Earplugs** automatically engages **Plug Mode** (**97% blast attenuation** — essential for indoor CQB and heavy calibers).
+
+---
+
+### 3.5 Baxter Viaflex 500 mL IV Saline Bag (`zm_f02_saline`) & Limb Triage (F02)
+**Role:** Tactical Combat Casualty Care (TCCC) for blood loss, arterial bleeds, and limb fractures.
+
+1. Open the **Limb Triage UI** (F02 hotkey in MCM) to inspect each limb (Head, Torso, Left/Right Arm, Left/Right Leg) for **Minor**, **Arterial**, or **Internal** bleeding and fractures.
+2. **Stop Arterial Bleeds First:** Apply a **Tourniquet** to bleeding limbs (watch the tourniquet timer—prolonged restriction causes secondary damage until treated with medkit/surgery).
+3. **Restore Blood Volume:** Select **IV Saline** in Triage to administer a **500 mL Baxter 0.9% NaCl** transfusion (triggers first-person port-twist & bag-prime animation; stay still during treatment so you don't interrupt the IV line).
+4. **Stabilize Fractures:** Apply a **Field Splint** (`zm_f02_splint`) to restore mobility on broken limbs.
+
+---
+
+## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
+
+1. **Recon & Lase:** Equip your **Vector 21 Nite** (Slot 4), aim at the target, and press **`[Home]`** (`Dist`) + **`[End]`** (`Azi`). Range, inclination, and azimuth automatically sync via RS-232.
+2. **Capture Atmospherics:** Switch to your sniper rifle in your right hand and draw your **Kestrel 5700X** (Slot 8) in your left hand. Press **`[H]`**, click **Red Capture** (top-center) to sample live wind & barometric pressure, and click **`5700X`** to confirm your rifle/ammo profile.
+3. **Compute & Dial:** Review your `E` (Elevation MIL) and `W1/W2` (Wind gust bracket) on the Kestrel—or pull into your **Trimble Nomad ATragMX** for moving-target `Lead` and transonic `Mach` checks—then press **Enter** to dial your **F05 0.1-MIL scope turrets** (or dial manually click-by-click).
+4. **Brace & Engage:** Rest your weapon against cover (`Weapon braced` indicator), hold windage on your reticle, and send it. If you have a companion spotter, listen for their **splash correction** (*"Impact 0.4 mil low, 0.2 mil left"*) and refine on the fly.
+
+---
+
+## 5. Default Controls Quick Reference
+
+All keybinds can be customized anytime in **MCM → Zone Milsim**:
+
+| Action | Default Key | Module |
+| :--- | :--- | :--- |
+| Program Kestrel 5700X / Trimble Nomad (Release Mouse) | **`H`** | F11 |
+| Quick-Read Kestrel / Cycle 3D LCD | **`J`** | F11 |
+| Quick-Solve Ballistic Solution | **`U`** | F11 |
+| Wrist DOPE Card | MCM configurable | F11 |
+| Vector 21 — `Dist` Laser Fire | **`Home`** | F06 |
+| Vector 21 — `Azi` Compass + Inclinometer | **`End`** | F06 |
+| Vector 21 — Cycle Mode (`DIST / H/V / AZI / P2P / niGT`) | **`Insert`** | F06 |
+| Scope Zeroing (0.1-MIL Turrets) | MCM configurable | F05 |
+| Limb Triage & IV Saline Menu | MCM configurable | F02 |
+| ComTac V Wear / Gain Cycle | Right-Click Item (or MCM hotkey) | F13 |

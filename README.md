@@ -42,7 +42,9 @@ All 5 high-detail close-up first-person Blender source models (`assets/blend/` +
 |---|
 | ![Baxter Viaflex 500 mL IV Saline Bag](docs/previews/compare_saline_side_by_side.png) |
 
-See [docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md](docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md) for the full design spec. All 5 models are now exported as X-Ray OGF v4 meshes (`00_Core/gamedata/meshes/dynamics/zm/`) with baked PBR `.dds` textures, custom 3D inventory icons (`ui_icon_zm_devices.dds`), left-hand wearable-device rigs (`lh_lead_gun = true`), PDA-style mouse-release clickable programming UIs (`[H]`), automatic right-hand weapon/ammo ballistic detection, Living Devices OFF/White/Red-NV backlight sync, and field-manual item tooltips.
+See the **[Operator's Field Guide & Getting Started](docs/FIELD_GUIDE.md)** for full step-by-step instructions on buying/spawning devices, inventory slots (`Slot 8` Detector / `Slot 4` Binocular), PDA-style mouse-release programming (`[H]`), and executing a 600 m+ sniper kill-chain.
+
+All 5 models are exported as un-baked, full-quality X-Ray OGF v4 HUD & World meshes (`00_Core/gamedata/meshes/dynamics/zm/`) backed by 23 lossless dedicated high-res `.dds` textures, custom 30-phalanx finger-mapped `.omf` animations (`hud_animation/` & `hud_hands_animation/`), custom 3D inventory icons (`ui_icon_zm_devices.dds`), left-hand wearable-device rigs (`lh_lead_gun = true`), Zone-wide DLTX trader supplies, Debug Spawner `Items (Device)` / `Items (Medical)` integration, and field-manual item tooltips. See [docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md](docs/superpowers/specs/2026-12-18-interactive-devices-and-export-spec.md) for the technical spec.
 
 ## Requirements
 - S.T.A.L.K.E.R. Anomaly 1.5.3 with **Modded Exes** (included in G.A.M.M.A.)

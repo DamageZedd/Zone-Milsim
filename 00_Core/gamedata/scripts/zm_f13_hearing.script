@@ -78,9 +78,16 @@ function menu_comtac_vol(obj)
 	return string.format("%s (LVL %d)", gt("ui_st_zm_f13_comtac_vol"), comtac_vol)
 end
 
+local function play_comtac_anim(hud_sec)
+	if type(game) == "table" and type(game.play_hud_motion) == "function" then
+		pcall(game.play_hud_motion, 2, hud_sec, "anm_show", false, 1)
+	end
+end
+
 function cycle_comtac_vol()
 	if not has_comtac() then return 0 end
 	comtac_vol = (comtac_vol + 1) % 5
+	play_comtac_anim("zm_comtac_hud_btn")
 	if type(sound_object) == "function" then
 		local ok, snd = pcall(sound_object, "device\\pda\\pda_btn_click")
 		if ok and snd and db and db.actor then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
@@ -97,6 +104,7 @@ function toggle_comtac()
 		return false
 	end
 	comtac_on = not comtac_on
+	play_comtac_anim(comtac_on and "zm_comtac_hud_wear" or "zm_comtac_hud_remove")
 	if type(sound_object) == "function" then
 		local ok, snd = pcall(sound_object, "device\\pda\\pda_btn_click")
 		if ok and snd and db and db.actor then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end

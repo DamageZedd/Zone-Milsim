@@ -1,8 +1,9 @@
 ; Zone Milsim F11 - Physical Handheld Sniping & Ballistic Devices
 ; Uses Modded Exes D_CUSTOM + custom_ui_func (Western Goods standard),
-; Living Devices dynamic script_light screen glow, and lh_lead_gun = true
-; left-hand operation while holding a weapon in your right hand (Wearable
-; Devices / Barry's Devices of Anomaly Redone compatible).
+; Living Devices dynamic script_light screen glow, custom rigged HUD OGFs with
+; lossless dedicated DDS textures, custom 30-phalanx finger-mapped OMF animations
+; (power-on, power-off, unobstructed mouse-friendly idle, zoom, walk, sprint),
+; and lh_lead_gun = true left-hand operation alongside right-hand weapons.
 
 [zm_kestrel]:detector_radio
 class                    = D_CUSTOM
@@ -21,13 +22,47 @@ inv_weight               = 0.15
 cost                     = 7500
 slot                     = 8
 animation_slot           = 7
+default_to_ruck          = false
+highlight_equipped       = true
+custom_ui_pos            = 0.0, -0.0004, 0.0
+custom_ui_rot            = 0, 0, 0
 custom_ui_func           = zm_f11_kestrel_ui.get_ui
+custom_ui_bone           = cover
+snd_draw                 = weapons\detector\detector_8_draw
+snd_holster              = weapons\detector\detector_8_holster
 battery                  = batteries_dead
 use1_functor             = zm_f11_interactive_ui.menu_kestrel_prog
 use1_action_functor      = zm_f11_interactive_ui.open_kestrel
 
-[zm_kestrel_hud]:detector_radio_hud
+[zm_kestrel_hud]:detector_base_hud
+item_visual              = dynamics\zm\zm_kestrel_hud.ogf
+attach_place_idx         = 1
 lh_lead_gun              = true
+item_position            = 0, 0, 0
+item_orientation         = 0, 0, 0
+hands_position           = 0, 0, 0
+hands_position_16x9      = 0, 0, 0
+hands_orientation        = 0, 0, 0
+hands_orientation_16x9   = 0, 0, 0
+aim_hud_offset_pos       = 0, 0, 0
+aim_hud_offset_pos_16x9  = 0, 0, 0
+aim_hud_offset_rot       = 0, 0, 0
+aim_hud_offset_rot_16x9  = 0, 0, 0
+anm_show                 = zm_kestrel_show, idle
+anm_show_fast            = zm_kestrel_show, idle, 1.5
+anm_hide                 = zm_kestrel_hide, idle
+anm_hide_fast            = zm_kestrel_hide, idle, 1.6
+anm_idle                 = zm_kestrel_idle, idle
+anm_idle_variant1        = zm_kestrel_idle_2, idle
+anm_idle_moving          = zm_kestrel_walk, idle
+anm_idle_moving_crouch   = zm_kestrel_walk, idle, 0.75
+anm_idle_sprint          = zm_kestrel_sprint, idle
+anm_zoom_in              = zm_kestrel_zoom_in, idle
+anm_zoom_out             = zm_kestrel_zoom_out, idle
+anm_idle_zoom            = zm_kestrel_zoom_idle, idle
+anm_zoom_show            = zm_kestrel_show, idle
+anm_zoom_hide            = zm_kestrel_hide, idle
+anm_zoom_hide_fast       = zm_kestrel_hide, idle, 1.6
 
 [zm_ballistic_calc]:detector_radio
 class                    = D_CUSTOM
@@ -46,17 +81,52 @@ inv_weight               = 0.25
 cost                     = 12000
 slot                     = 8
 animation_slot           = 7
+default_to_ruck          = false
+highlight_equipped       = true
+custom_ui_pos            = 0.0, -0.0004, 0.0
+custom_ui_rot            = 0, 0, 0
 custom_ui_func           = zm_f11_calc_ui.get_ui
+custom_ui_bone           = cover
+snd_draw                 = weapons\detector\detector_8_draw
+snd_holster              = weapons\detector\detector_8_holster
 battery                  = batteries_dead
 use1_functor             = zm_f11_interactive_ui.menu_nomad_prog
 use1_action_functor      = zm_f11_interactive_ui.open_nomad
 
-[zm_ballistic_calc_hud]:detector_radio_hud
+[zm_ballistic_calc_hud]:detector_base_hud
+item_visual              = dynamics\zm\zm_ballistic_calc_hud.ogf
+attach_place_idx         = 1
 lh_lead_gun              = true
+item_position            = 0, 0, 0
+item_orientation         = 0, 0, 0
+hands_position           = 0, 0, 0
+hands_position_16x9      = 0, 0, 0
+hands_orientation        = 0, 0, 0
+hands_orientation_16x9   = 0, 0, 0
+aim_hud_offset_pos       = 0, 0, 0
+aim_hud_offset_pos_16x9  = 0, 0, 0
+aim_hud_offset_rot       = 0, 0, 0
+aim_hud_offset_rot_16x9  = 0, 0, 0
+anm_show                 = zm_nomad_show, idle
+anm_show_fast            = zm_nomad_show, idle, 1.5
+anm_hide                 = zm_nomad_hide, idle
+anm_hide_fast            = zm_nomad_hide, idle, 1.6
+anm_idle                 = zm_nomad_idle, idle
+anm_idle_variant1        = zm_nomad_idle_2, idle
+anm_idle_moving          = zm_nomad_walk, idle
+anm_idle_moving_crouch   = zm_nomad_walk, idle, 0.75
+anm_idle_sprint          = zm_nomad_sprint, idle
+anm_zoom_in              = zm_nomad_zoom_in, idle
+anm_zoom_out             = zm_nomad_zoom_out, idle
+anm_idle_zoom            = zm_nomad_zoom_idle, idle
+anm_zoom_show            = zm_nomad_show, idle
+anm_zoom_hide            = zm_nomad_hide, idle
+anm_zoom_hide_fast       = zm_nomad_hide, idle, 1.6
 
 [zm_f06_lrf_pro]:wpn_binoc
 kind                     = i_device
 visual                   = dynamics\zm\zm_vector21_world.ogf
+hud                      = zm_f06_lrf_pro_hud
 icons_texture            = ui\ui_icon_zm_devices
 inv_grid_width           = 2
 inv_grid_height          = 1
@@ -71,3 +141,29 @@ slot                     = 4
 animation_slot           = 13
 default_to_ruck          = true
 highlight_equipped       = true
+
+[zm_f06_lrf_pro_hud]:hud_base
+item_visual              = dynamics\zm\zm_vector21_hud.ogf
+attach_place_idx         = 0
+zoom_hide_crosshair      = true
+item_position            = 0, 0, 0
+item_orientation         = 0, 0, 0
+hands_position           = 0, 0, 0
+hands_position_16x9      = 0, 0, 0
+hands_orientation        = 0, 0, 0
+hands_orientation_16x9   = 0, 0, 0
+aim_hud_offset_pos       = 0, 0, 0
+aim_hud_offset_pos_16x9  = 0, 0, 0
+aim_hud_offset_rot       = 0, 0, 0
+aim_hud_offset_rot_16x9  = 0, 0, 0
+gl_hud_offset_pos        = 0, 0, 0
+gl_hud_offset_rot        = 0, 0, 0
+lean_hud_offset_pos      = 0, 0, 0
+lean_hud_offset_rot      = 0, 0, 0
+anm_show                 = zm_vector21_draw, idle
+anm_hide                 = zm_vector21_holster, idle
+anm_idle                 = zm_vector21_idle, idle
+anm_idle_aim             = zm_vector21_aim, idle
+anm_idle_moving          = zm_vector21_walk, idle
+anm_idle_moving_crouch   = zm_vector21_walk, idle, 0.75
+anm_idle_sprint          = zm_vector21_sprint, idle

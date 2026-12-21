@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+
+	<!-- ===================================================================== -->
+	<!-- Category Title                                                        -->
+	<!-- ===================================================================== -->
+	<string id="encyclopedia_zone_milsim">
+		<text>Zone Milsim: Field Guide</text>
+	</string>
+
+	<!-- ===================================================================== -->
+	<!-- 1. Getting Started & Equipment                                        -->
+	<!-- ===================================================================== -->
+	<string id="encyclopedia_zone_milsim_getting_started">
+		<text>1. Getting Started &amp; Equipment</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_getting_started_text">
+		<text>
+			%c[pda_yellow]ZONE MILSIM - OPERATOR QUICK START%c[ui_gray_1]
+			\nZone Milsim introduces authentic ballistic instrumentation, tactical hearing protection, field medical triage, weapon resting, barrel mirage, and squad communications into the Zone.
+			\n \n%c[pda_green]Inventory Slots%c[ui_gray_1]
+			\n- %c[pda_white]Detector Slot (Slot 8):%c[ui_gray_1] Kestrel 5700X Weather Meter and Trimble Nomad (ATragMX). Both are held in your left hand while keeping your primary weapon or pistol ready in your right hand.
+			\n- %c[pda_white]Binocular Slot (Slot 4):%c[ui_gray_1] Vectronix Vector 21 Nite Laser Rangefinder.
+			\n- %c[pda_white]Backpack / Quick-Use:%c[ui_gray_1] Peltor ComTac V Headset, Foam Earplugs, IV Saline Bag, Field Splint, Tactical Radio, and IR Strobe.
+			\n \n%c[pda_green]Where to Buy Gear (Zone Traders)%c[ui_gray_1]
+			\n- %c[pda_white]Starter / Basic (Tier 1):%c[ui_gray_1] Foam Earplugs, Field Splints, Basic Rangefinder, and IV Saline are stocked by Sidorovich, Barman, Barkeep, Stalker traders, and Zone Medics.
+			\n- %c[pda_white]Mid-Tier Tactical (Tier 2):%c[ui_gray_1] Peltor ComTac V, Kestrel 5700X, Tactical Radio, and IR Strobe unlock at Mercenaries (Meeker), Freedom (Ashot), Duty, Military, Clear Sky (Spore), Hawaiian, and Beard.
+			\n- %c[pda_white]High-End Ballistic (Tier 3):%c[ui_gray_1] Trimble Nomad (ATragMX) and Vector 21 Nite are stocked at high goodwill by Mercenaries, ISG, Military, Duty, Freedom, and Ecologists (Sakharov &amp; Hermann).
+		</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_getting_started_text2">
+		<text>
+			DEBUG SPAWNER TIP: In Debug Mode (F7 -&gt; Item Spawner), all Zone Milsim electronics, rangefinders, headsets, radios, and strobes are listed under "Items (Device)". IV Saline and Field Splints are listed under "Items (Medical)".
+		</text>
+	</string>
+
+	<!-- ===================================================================== -->
+	<!-- 2. Kestrel 5700X Weather Meter                                        -->
+	<!-- ===================================================================== -->
+	<string id="encyclopedia_zone_milsim_kestrel">
+		<text>2. Kestrel 5700X Weather Meter</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_kestrel_text">
+		<text>
+			%c[pda_yellow]KESTREL 5700X ELITE BALLISTICS%c[ui_gray_1]
+			\nSlot: %c[d_cyan]Detector Slot (Slot 8)%c[ui_gray_1] | Hand: %c[pda_white]Left Hand (Dual-Wield Ready)%c[ui_gray_1]
+			\n \n%c[pda_green]Purpose%c[ui_gray_1]
+			\nMeasures live Zone atmospherics (Temperature, Barometric Pressure, Relative Humidity, Density Altitude) and impeller wind velocity/direction. Feeds real-time weather data directly into your ballistic solver.
+			\n \n%c[pda_green]How to Operate%c[ui_gray_1]
+			\n1. Equip the Kestrel 5700X in your %c[pda_white]Detector Slot%c[ui_gray_1] and press your Detector key (default: %c[pda_white]O%c[ui_gray_1]) to raise it in your left hand.
+			\n2. Click directly on the interactive keypad buttons (just like operating your PDA) to switch between %c[pda_white]Main Ballistics%c[ui_gray_1], %c[pda_white]Environment%c[ui_gray_1], and %c[pda_white]Target Card (A-J)%c[ui_gray_1].
+			\n3. %c[pda_white]Wind Capture:%c[ui_gray_1] Face the impeller into the wind and press Capture to lock exact wind speed (m/s) and clock direction. Use %c[pda_white]W1 / W2%c[ui_gray_1] wind bracketing for gusty Zone conditions.
+			\n4. %c[pda_white]Backlight &amp; Power:%c[ui_gray_1] Use the lower-left Power button or upper-right Backlight button for night operations without blowing out NVGs.
+			\n \n%c[pda_green]Auto-Link%c[ui_gray_1]
+			\nAny wind or atmospheric reading captured on the Kestrel automatically syncs with your Trimble Nomad (ATragMX) and updates your active rifle's elevation and windage solution.
+		</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_kestrel_text2">
+		<text>
+			FIELD TIP: Cold, high-pressure air is denser and increases bullet drop; hot weather warms powder and slightly increases muzzle velocity. Always re-sample the Kestrel after weather changes or blowouts.
+		</text>
+	</string>
+
+	<!-- ===================================================================== -->
+	<!-- 3. Trimble Nomad (ATragMX)                                            -->
+	<!-- ===================================================================== -->
+	<string id="encyclopedia_zone_milsim_nomad">
+		<text>3. Trimble Nomad (ATragMX)</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_nomad_text">
+		<text>
+			%c[pda_yellow]TRIMBLE NOMAD RUGGED BALLISTIC COMPUTER%c[ui_gray_1]
+			\nSlot: %c[d_cyan]Detector Slot (Slot 8)%c[ui_gray_1] | Hand: %c[pda_white]Left Hand (Dual-Wield Ready)%c[ui_gray_1]
+			\n \n%c[pda_green]Purpose%c[ui_gray_1]
+			\nRuns ATragMX military ballistic firmware to compute firing solutions in %c[pda_white]MIL%c[ui_gray_1] or %c[pda_white]MOA%c[ui_gray_1], accounting for gravity drop, crosswind drift, spin drift, aerodynamic jump, Coriolis/Eotvos effect, incline angle, and transonic Mach decay.
+			\n \n%c[pda_green]How to Operate%c[ui_gray_1]
+			\n1. Equip in your %c[pda_white]Detector Slot%c[ui_gray_1] and press your Detector key (default: %c[pda_white]O%c[ui_gray_1]).
+			\n2. %c[pda_white]Auto-Detect Rifle:%c[ui_gray_1] The Nomad automatically reads your currently equipped rifle, loaded ammo type, muzzle velocity, ballistic coefficient, and sight height.
+			\n3. %c[pda_white]Gun / Atmo / Target Tabs:%c[ui_gray_1] Click the interactive screen tabs or keypad to review your Gun profile, sync Atmospherics from your Kestrel, or enter Target distance, azimuth, and inclination.
+			\n4. %c[pda_white]DOPE Range Card:%c[ui_gray_1] Open the Range Card view to generate a full 100 m to 1,000 m elevation and windage chart for rapid follow-up engagements.
+			\n5. %c[pda_white]Truing (Cal MV / Cal DSF):%c[ui_gray_1] If long-range impacts consistently hit high or low, use Truing to calibrate Muzzle Velocity (supersonic) or Drop Scale Factor (transonic/subsonic).
+		</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_nomad_text2">
+		<text>
+			FIELD TIP: Watch the Mach indicator on shots past 700 m. When a round drops below Mach 1.2 (transonic), stability degrades and wind drift increases sharply.
+		</text>
+	</string>
+
+	<!-- ===================================================================== -->
+	<!-- 4. Vector 21 Nite LRF                                                 -->
+	<!-- ===================================================================== -->
+	<string id="encyclopedia_zone_milsim_vector21">
+		<text>4. Vector 21 Nite LRF</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_vector21_text">
+		<text>
+			%c[pda_yellow]VECTRONIX VECTOR 21 NITE%c[ui_gray_1]
+			\nSlot: %c[d_cyan]Binocular Slot (Slot 4)%c[ui_gray_1] | Hand: %c[pda_white]Two-Handed Optic%c[ui_gray_1]
+			\n \n%c[pda_green]Purpose%c[ui_gray_1]
+			\nMilitary-grade 7x42 laser rangefinder binocular with integrated digital magnetic compass (DMC), inclinometer, and Point-to-Point (P2P) measurement.
+			\n \n%c[pda_green]Dual-Button Operation%c[ui_gray_1]
+			\n1. Equip in your %c[pda_white]Binocular Slot%c[ui_gray_1] and draw with %c[pda_white]5%c[ui_gray_1]. Aim down sights (RMB) to look through the optic.
+			\n2. %c[pda_white]DIST Button (Right Index):%c[ui_gray_1] Fires the eye-safe Class 1 laser to measure exact slant distance up to 2,500 m.
+			\n3. %c[pda_white]AZI Button (Left Index):%c[ui_gray_1] Reads magnetic compass azimuth (degrees / mils) and vertical inclination angle (%c[pda_white]H/V mode%c[ui_gray_1]) for uphill/downhill cosine compensation.
+			\n4. %c[pda_white]Point-to-Point (P2P):%c[ui_gray_1] Lase Target A then Target B to measure the exact distance, bearing, and elevation difference between two distant landmarks or patrols.
+			\n5. %c[pda_white]Automatic Solver Sync:%c[ui_gray_1] Every lased distance and azimuth is pushed straight into your Kestrel 5700X and Trimble Nomad target card.
+		</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_vector21_text2">
+		<text>
+			FIELD TIP: Without a Vector 21 or basic rangefinder, you can still use mildot estimation or ask a companion spotter for a range callout (accuracy improves with stalker rank and practice).
+		</text>
+	</string>
+
+	<!-- ===================================================================== -->
+	<!-- 5. ComTac V & Hearing Protection                                      -->
+	<!-- ===================================================================== -->
+	<string id="encyclopedia_zone_milsim_hearing">
+		<text>5. ComTac V &amp; Hearing Protection</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_hearing_text">
+		<text>
+			%c[pda_yellow]ACOUSTIC TRAUMA &amp; HEARING PROTECTION%c[ui_gray_1]
+			\nFiring unsuppressed weapons or standing near explosions causes cumulative acoustic trauma, resulting in temporary hearing loss and tinnitus ringing.
+			\n \n%c[pda_green]Peltor ComTac V Active Headset%c[ui_gray_1]
+			\n- %c[pda_white]Don / Remove:%c[ui_gray_1] Use from inventory (right-click -&gt; Use) to put on or take off the headset with a dedicated HUD animation.
+			\n- %c[pda_white]Active Noise Cancellation:%c[ui_gray_1] Automatically clamps dangerous gunshot impulses while preserving ambient situational awareness (footsteps, mutants, radio callouts).
+			\n- %c[pda_white]Volume Levels (1-4):%c[ui_gray_1] Adjust active amplification via the right-earcup control buttons to match quiet recon or loud firefights.
+			\n- %c[pda_white]Double-Hearing Plug Mode:%c[ui_gray_1] Wearing Foam Earplugs underneath the ComTac V enables Plug Mode for maximum attenuation around heavy sniper rifles, machine guns, and explosives.
+			\n \n%c[pda_green]Foam Earplugs%c[ui_gray_1]
+			\nAffordable passive hearing protection available from starter traders. Effectively prevents ringing from rifle fire, but muffles quiet ambient sounds while inserted.
+		</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_hearing_text2">
+		<text>
+			FIELD TIP: Suppressors drastically reduce acoustic trauma on your own shots, but nearby unsuppressed allies, enemies, and grenades will still ring your ears without hearing protection.
+		</text>
+	</string>
+
+	<!-- ===================================================================== -->
+	<!-- 6. Field Triage, IV Saline & Revives                                  -->
+	<!-- ===================================================================== -->
+	<string id="encyclopedia_zone_milsim_medical">
+		<text>6. Field Triage, IV Saline &amp; Revives</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_medical_text">
+		<text>
+			%c[pda_yellow]TACTICAL FIELD MEDICINE (F02 / F03 / F10)%c[ui_gray_1]
+			\n \n%c[pda_green]IV Saline Bag (500 mL)%c[ui_gray_1]
+			\nSevere bleeding drains blood volume, causing Tunnel Vision, desaturation, and stamina collapse even after you stop the bleed. Use an %c[pda_white]IV Saline Bag%c[ui_gray_1] in cover to restore blood volume via a field infusion.
+			\n \n%c[pda_green]Field Splint%c[ui_gray_1]
+			\nStabilizes limb fractures and reduces movement penalties until full medical treatment or surgery is available.
+			\n \n%c[pda_green]Companion Medic AI (F03)%c[ui_gray_1]
+			\nSquad companions carrying medkits can stabilize downed players and treat injured teammates out of combat. Keep at least one spare medkit in your medic companion's pack.
+			\n \n%c[pda_green]Post-Revive Injuries (F10)%c[ui_gray_1]
+			\nBeing revived from a downed state leaves you with temporary trauma (limping while moving and increased weapon sway while aiming). Cure post-revive injuries by using a medkit, receiving companion medic treatment, performing field surgery, or waiting out the recovery timer.
+		</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_medical_text2">
+		<text>
+			FIELD TIP: Always stop active bleeding with a bandage or tourniquet BEFORE hanging an IV Saline Bag, or you will lose fluid as fast as you infuse it.
+		</text>
+	</string>
+
+	<!-- ===================================================================== -->
+	<!-- 7. Long-Range Sniper Workflow (600m+)                                 -->
+	<!-- ===================================================================== -->
+	<string id="encyclopedia_zone_milsim_sniper_chain">
+		<text>7. Long-Range Sniper Workflow (600m+)</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_sniper_chain_text">
+		<text>
+			%c[pda_yellow]6-STEP LONG-RANGE KILL CHAIN%c[ui_gray_1]
+			\nFollow this real-world sequence for first-round hits past 400-800 m:
+			\n \n%c[pda_green]Step 1 - Protect Your Hearing%c[ui_gray_1]
+			\nPut on your %c[pda_white]ComTac V%c[ui_gray_1] (or Plug Mode for .338 Lapua / .50 BMG) before taking up your firing position.
+			\n \n%c[pda_green]Step 2 - Lase Target (Vector 21)%c[ui_gray_1]
+			\nDraw your %c[pda_white]Vector 21 Nite%c[ui_gray_1] (Slot 4), press %c[pda_white]DIST%c[ui_gray_1] to get exact range and %c[pda_white]AZI%c[ui_gray_1] to capture bearing and incline. Data syncs automatically to your ballistic devices.
+			\n \n%c[pda_green]Step 3 - Read Wind &amp; Atmosphere (Kestrel 5700X)%c[ui_gray_1]
+			\nRaise your %c[pda_white]Kestrel 5700X%c[ui_gray_1] (Slot 8), face into the wind, and capture live wind velocity and density altitude.
+			\n \n%c[pda_green]Step 4 - Compute Solution (Trimble Nomad)%c[ui_gray_1]
+			\nCheck your %c[pda_white]Trimble Nomad (ATragMX)%c[ui_gray_1] for the exact Elevation (MIL/MOA) and Windage hold, plus Mach transonic status.
+			\n \n%c[pda_green]Step 5 - Dial Zero &amp; Rest Rifle%c[ui_gray_1]
+			\nDial your scope zero (F05) to match the range or hold the MIL value on your reticle. Rest your rifle on a low wall, sandbag, or window ledge while zoomed to engage %c[pda_white]Weapon Resting%c[ui_gray_1] stability.
+			\n \n%c[pda_green]Step 6 - Watch Mirage &amp; Spotter Calls%c[ui_gray_1]
+			\nRapid fire heats your barrel and creates optical %c[pda_white]Barrel Mirage%c[ui_gray_1] while zoomed. If you have a companion spotter, listen for splash corrections in MILs for immediate follow-up shots.
+		</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_sniper_chain_text2">
+		<text>
+			FIELD TIP: You can keep your sniper rifle in your right hand while checking the Kestrel 5700X or Trimble Nomad in your left hand, letting you verify wind shifts without breaking your firing lane.
+		</text>
+	</string>
+
+	<!-- ===================================================================== -->
+	<!-- 8. Controls, Keybinds & MCM                                           -->
+	<!-- ===================================================================== -->
+	<string id="encyclopedia_zone_milsim_controls">
+		<text>8. Controls, Keybinds &amp; MCM</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_controls_text">
+		<text>
+			%c[pda_yellow]DEFAULT CONTROLS &amp; MCM CONFIGURATION%c[ui_gray_1]
+			\nAll Zone Milsim modules (F01 through F13) can be toggled, tuned, and rebound at any time inside %c[pda_white]Mod Configuration Menu (MCM) -&gt; Zone Milsim%c[ui_gray_1].
+			\n \n%c[pda_green]Core Keybinds%c[ui_gray_1]
+			\n- %c[pda_white]O (Detector Slot):%c[ui_gray_1] Draw / holster Kestrel 5700X or Trimble Nomad in left hand.
+			\n- %c[pda_white]5 (Binocular Slot):%c[ui_gray_1] Draw / holster Vector 21 Nite LRF.
+			\n- %c[pda_white]Page Up / Page Down:%c[ui_gray_1] Step scope zeroing distance up / down (F05, configurable in MCM).
+			\n- %c[pda_white]Mag Check Key (MCM):%c[ui_gray_1] Feel magazine weight/fullness without HUD ammo counters (F12).
+			\n- %c[pda_white]Rangefind / Spotter Key (MCM):%c[ui_gray_1] Quick laser rangefind or request companion spotter callout (F06).
+			\n \n%c[pda_green]Squad &amp; Friendly Fire (F07 / F09)%c[ui_gray_1]
+			\n- Equip a %c[pda_white]Tactical Radio%c[ui_gray_1] to extend companion contact callouts beyond voice range.
+			\n- Place an %c[pda_white]IR Strobe%c[ui_gray_1] in a companion's inventory so they flash under NVGs, preventing friendly-fire goodwill penalties and squad strike-outs.
+		</text>
+	</string>
+	<string id="encyclopedia_zone_milsim_controls_text2">
+		<text>
+			FULL MANUAL: A complete printable markdown reference is also included in your mod folder at docs/FIELD_GUIDE.md.
+		</text>
+	</string>
+
+</string_table>

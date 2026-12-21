@@ -283,6 +283,9 @@ function start(id, limb, kind)
 		pos0 = copy_pos(db.actor:position()) }
 	hit_flag = false
 	last_status = "working"
+	if kind == "saline" and type(game) == "table" and type(game.play_hud_motion) == "function" then
+		pcall(game.play_hud_motion, 2, "zm_f02_saline_hud", "anm_show", false, 1)
+	end
 	return true
 end
 
