@@ -146,15 +146,50 @@ function E.actor_xf()
 	return { x = p.x, y = p.y, z = p.z, h = h }
 end
 
--- Snap to the AI mesh so the NPC never ends up inside geometry.
+-- Keep the exact x/z (AI nodes are ~0.7 m apart, snapping to them makes the
+-- body hop); take only the ground height from the AI mesh when one is there.
+function ground_pos(pos, vpos)
+	if not pos then return nil end
+	return { x = pos.x, y = vpos and vpos.y or pos.y, z = pos.z }
+end
+
 function E.place(npc, pos)
 	if not pos then return end
 	try(function()
-		local p = vec3(pos.x, pos.y, pos.z)
-		local vid = level.vertex_id(p)
-		if vid and vid < 4294967295 then p = level.vertex_position(vid) end
-		npc:set_npc_position(p)
+		local vpos
+		local vid = level.vertex_id(vec3(pos.x, pos.y, pos.z))
+		if vid and vid < 4294967295 then vpos = level.vertex_position(vid) end
+		local g = ground_pos(pos, vpos)
+		npc:set_npc_position(vec3(g.x, g.y, g.z))
 	end)
+end
+
+-- Lets go of movement keys already held, so grab and release start standing still.
+local MOVE_BINDS = { "kFWD", "kBACK", "kL_STRAFE", "kR_STRAFE", "kSPRINT_TOGGLE", "kACCEL" }
+function E.stop_moving()
+	if type(key_bindings) ~= "table" or not (level and level.release_action) then return end
+	for i = 1, #MOVE_BINDS do
+		local b = key_bindings[MOVE_BINDS[i]]
+		if b ~= nil then
+			local ok, dik = pcall(bind_to_dik, b)
+			if ok and dik then pcall(level.release_action, dik) end
+		end
+	end
+end
+
+-- Yaw (radians, 0 = +Z) of an object, or nil.
+function E.yaw(obj)
+	local d = try(function() return obj:direction() end)
+	return d and math.atan2(d.x, d.z) or nil
+end
+
+function E.proxy_yaw(att, yaw)
+	try(function() att:set_rotation(0, yaw, 0) end)
+end
+
+-- Best effort: turn the real NPC to face the way the dragged body lay.
+function E.face(npc, yaw)
+	try(function() npc:set_desired_direction(vec3(msin(yaw), 0, mcos(yaw))) end)
 end
 
 function E.npc_pos(npc) return try(function() return npc:position() end) end
@@ -261,7 +296,9 @@ local function set_phase(c, ph, t_now, speed)
 	c.phase, c.phase_t = ph, t_now
 	if ph == "pull" then
 		c.loop_t, c.walk_d, c.last = t_now, 0, nil
-		E.crouch(cfg("force_crouch") ~= false)
+		if c.proxy_mode then E.crouch(cfg("force_crouch") ~= false) end
+	else
+		E.stop_moving()
 	end
 	if c.proxy_mode then E.anim(ph, speed or 1) end
 end
@@ -273,6 +310,12 @@ local function finish(reason)
 	cur = nil
 	local npc = level.object_by_id(c.id)
 	if npc then
+		if c.proxy_mode then
+			pcall(function()
+				local xf = E.actor_xf()
+				if xf then E.face(npc, xf.h) end
+			end)
+		end
 		E.hide(npc, false)
 		E.collide(npc, true)
 		E.hold(npc, false)
@@ -306,7 +349,9 @@ function grab(npc)
 	if proxy_mode and not proxy then proxy_mode = false end
 	local xf = E.actor_xf()
 	local from = xf and to_local(xf, pos_of(npc)) or { x = PAIR_X, y = PAIR_Y, z = PAIR_Z }
-	cur = { id = id, proxy = proxy, proxy_mode = proxy_mode, from = from,
+	local ny = E.yaw(npc)
+	local from_yaw = (xf and ny) and math.atan2(msin(ny - xf.h), mcos(ny - xf.h)) or 0
+	cur = { id = id, proxy = proxy, proxy_mode = proxy_mode, from = from, from_yaw = from_yaw,
 		start_hp = tonumber(db.actor.health) or 1 }
 	E.collide(npc, false)
 	E.hold(npc, true)
@@ -341,7 +386,7 @@ local function track_speed(c, xf, t_now)
 	if c.proxy_mode then E.anim("pull", c.speed) end
 end
 
-local function update(t_now)
+local function step(t_now)
 	local c = cur
 	if not c then return end
 	local npc = level.object_by_id(c.id)
@@ -357,13 +402,28 @@ local function update(t_now)
 	local xf = E.actor_xf()
 	if not xf then return finish("lost") end
 	local x, y, z = current_offset(c, t_now)
-	if c.proxy then E.proxy_offset(c.proxy, x, y, z) end
+	if c.proxy then
+		E.proxy_offset(c.proxy, x, y, z)
+		if c.phase == "grab" then
+			E.proxy_yaw(c.proxy, c.from_yaw * (1 - smoothstep((t_now - c.phase_t) / EASE_MS)))
+		end
+	end
 	local want = to_world(xf, x, y, z)
 	E.place(npc, want)
 	local d = zm_core.dist(E.npc_pos(npc), want)
 	if d and d > SNAG_M then return finish("snag") end
 
 	if c.phase == "pull" then track_speed(c, xf, t_now) end
+end
+
+-- A throwing tick is dropped by zm_core; never leave the NPC hidden if that happens.
+local function update(t_now)
+	if not cur then return end
+	local ok, err = pcall(step, t_now)
+	if not ok then
+		zm_core.dbg(FID, "update error: %s", tostring(err))
+		finish("error")
+	end
 end
 
 -- ----------------------------------------------------------------- input

@@ -35,6 +35,10 @@ local function fake_engine(f04, opts)
 	E.actor_xf = function() return fx.actor_xf end
 	E.anim = function(phase, speed) table.insert(fx.anims, { phase = phase, speed = speed }) end
 	E.crouch = function(b) fx.crouch = b end
+	E.stop_moving = function() fx.stops = (fx.stops or 0) + 1 end
+	E.yaw = function(obj) return obj._yaw end
+	E.proxy_yaw = function(att, y) fx.yaws = fx.yaws or {} ; table.insert(fx.yaws, y) end
+	E.face = function(npc, y) fx.faced = y end
 	E.is_enemy = function(npc) return npc._enemy == true end
 	E.msg = function() end
 end
@@ -269,6 +273,50 @@ T("fallback without animations: no proxy, never hidden, no motions, follows", fu
 	H.fire("on_key_press", 36)
 	ok(not f04.is_dragging(), "key releases at once")
 	assert_restored(5)
+end)
+
+T("ground_pos keeps exact x/z and takes only the mesh height", function()
+	local _, f04 = boot()
+	local g = f04.ground_pos(vec(1.23, 5, 4.56), vec(1.5, 2, 4.9))
+	eq(g.x, 1.23) ; eq(g.y, 2) ; eq(g.z, 4.56)
+	local h = f04.ground_pos(vec(1, 5, 2), nil)
+	eq(h.y, 5)
+end)
+
+T("held movement keys are let go at grab and at release", function()
+	local _, f04 = boot()
+	ok(f04.grab(npc(5, { wounded = true })))
+	eq(fx.stops, 1, "at grab")
+	run_ms(f04.GRAB_MS + 50)
+	f04.release("key")
+	eq(fx.stops, 2, "at release")
+end)
+
+T("grab turns the body from its own heading to yours; release faces the npc", function()
+	local _, f04 = boot()
+	local a = npc(5, { wounded = true }) ; a._yaw = 1.0
+	ok(f04.grab(a))
+	tick()
+	ok(math.abs(fx.yaws[1] - 1.0) < 0.05, "starts at npc heading")
+	run_ms(f04.EASE_MS + 100)
+	ok(math.abs(fx.yaws[#fx.yaws]) < 1e-6, "ends aligned")
+	f04.release("save")
+	eq(fx.faced, 0, "npc turned to the drag heading")
+end)
+
+T("fallback does not force a crouch", function()
+	local _, f04 = boot(nil, { anim_ok = false })
+	ok(f04.grab(npc(5, { wounded = true })))
+	eq(fx.crouch, false)
+end)
+
+T("an error inside the update still restores the npc", function()
+	local _, f04 = boot()
+	ok(f04.grab(npc(5, { wounded = true })))
+	f04.E.actor_xf = function() error("boom") end
+	tick()
+	ok(not f04.is_dragging())
+	ok(not fx.hidden[5] and not fx.hold[5] and fx.proxies == 0, "restored")
 end)
 
 T("level change (net destroy) releases", function()

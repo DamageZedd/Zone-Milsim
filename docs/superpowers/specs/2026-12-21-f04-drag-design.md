@@ -8,6 +8,7 @@ with authored animations on both sides. No per-tick teleporting of a visible bod
 ## Goals
 - Works on any downed (`zm_core.is_npc_downed`) or vanilla-wounded (`xr_wounded.is_wounded`) stalker.
 - Body visibly attached to the player's hand bone; follows it the same frame.
+  - **Update 2026-12-21:** the proxy is parented to the actor *root* at the paired offset from `docs/features/f04-anims.md`, not to the hand. The paired motions keep the hands on the collar through grab, pull and release, and a hand-local offset was only valid during the loop.
 - Authored animations: NPC grabbed / dragged loop / release; player full-body pull; player HUD hands pull.
 - No conflict with GAMMA animation overhauls (xAGNA, RemadeAnimations, GFY, Dorns Prone Fix).
 
