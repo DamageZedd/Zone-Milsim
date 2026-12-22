@@ -86,10 +86,17 @@ function E.input(on)
 	if type(m) == "table" and type(m.show) == "function" then pcall(m.show, on) end
 end
 
--- Locks the HUD to the camera (no sway or bob) so the small screen stays readable.
-function E.steady(on)
-	if type(game) == "table" and type(game.set_hud_motion_lock) == "function" then
-		pcall(game.set_hud_motion_lock, on and 1 or 0, 0.25)
+-- Brings the held device up close on the left and locks it to the camera (no
+-- sway or bob) so the small screen is readable. The looping left-hand motion and
+-- its camera lock live in [zm_kestrel_prog_hud] / [zm_ballistic_calc_prog_hud].
+function E.steady(on, sec)
+	if type(game) ~= "table" then return end
+	if on then
+		if type(game.play_hud_motion) == "function" then
+			pcall(game.play_hud_motion, 1, sec .. "_prog_hud", "anm_prog", true, 1)
+		end
+	elseif type(game.stop_hud_motion) == "function" then
+		pcall(game.stop_hud_motion)
 	end
 end
 
@@ -143,7 +150,7 @@ function active_section() return st and st.sec end
 local function activate()
 	st.phase = "active"
 	E.input(true)
-	E.steady(true)
+	E.steady(true, st.sec)
 	E.sound(st.sec)
 	E.msg("st_zm_f11_prog_hint")
 	zm_core.dbg(FID, "program mode on (%s)", st.sec)

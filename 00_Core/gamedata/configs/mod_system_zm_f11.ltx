@@ -24,8 +24,8 @@ slot                     = 8
 animation_slot           = 7
 default_to_ruck          = false
 highlight_equipped       = true
-custom_ui_pos            = 0.0, -0.0004, 0.0
-custom_ui_rot            = 0, 0, 0
+custom_ui_pos            = -0.02025, 0.0193, -0.0006
+custom_ui_rot            = 0, 180, 0
 custom_ui_func           = zm_f11_kestrel_ui.get_ui
 custom_ui_bone           = cover
 snd_draw                 = weapons\detector\detector_8_draw
@@ -89,8 +89,8 @@ slot                     = 8
 animation_slot           = 7
 default_to_ruck          = false
 highlight_equipped       = true
-custom_ui_pos            = 0.0, -0.0004, 0.0
-custom_ui_rot            = 0, 0, 0
+custom_ui_pos            = -0.0270, 0.0320, 0.0002
+custom_ui_rot            = 0, 180, 0
 custom_ui_func           = zm_f11_calc_ui.get_ui
 custom_ui_bone           = cover
 snd_draw                 = weapons\detector\detector_8_draw
@@ -134,6 +134,27 @@ anm_idle_zoom            = zm_nomad_zoom_idle, idle
 anm_zoom_show            = zm_nomad_show, idle
 anm_zoom_hide            = zm_nomad_hide, idle
 anm_zoom_hide_fast       = zm_nomad_hide, idle, 1.6
+
+; Program mode pose: brings the held device up close on the left. Played on the
+; left hand with game.play_hud_motion(1, ...). No item_visual on purpose: the
+; device already in the hand follows the motion (an item_visual would add a second one).
+[zm_kestrel_prog_hud]:hud_base
+hands_position           = 0, 0, 0
+hands_position_16x9      = 0, 0, 0
+hands_orientation        = 0, 0, 0
+hands_orientation_16x9   = 0, 0, 0
+lock_to_camera           = 1
+lock_to_camera_time      = 0.25
+anm_prog                 = zm_kestrel_prog
+
+[zm_ballistic_calc_prog_hud]:hud_base
+hands_position           = 0, 0, 0
+hands_position_16x9      = 0, 0, 0
+hands_orientation        = 0, 0, 0
+hands_orientation_16x9   = 0, 0, 0
+lock_to_camera           = 1
+lock_to_camera_time      = 0.25
+anm_prog                 = zm_nomad_prog
 
 [zm_f06_lrf_pro]:wpn_binoc
 kind                     = i_device

@@ -343,3 +343,28 @@ test("f11 screens: Kestrel and Nomad models produce screen lines", function()
 	for _, l in ipairs(k) do ok(#l <= 22, "kestrel line fits 22 cols: " .. l) end
 	done()
 end)
+
+test("f11 program: close-up pose plays on the left hand only and stops on exit", function()
+	setup()
+	local P = H.load_script("zm_f11_program")
+	local calls = {}
+	game.play_hud_motion = function(...) calls[#calls + 1] = { ... } end
+	game.stop_hud_motion = function() calls[#calls + 1] = "stop" end
+	P.E.steady(true, "zm_ballistic_calc")
+	eq(calls[1][1], 1, "left hand")
+	eq(calls[1][2], "zm_ballistic_calc_prog_hud") ; eq(calls[1][3], "anm_prog")
+	P.E.steady(false)
+	eq(calls[2], "stop")
+	-- both pose sections exist and must not carry an item_visual (it would add a second device)
+	local f = io.open("00_Core/gamedata/configs/mod_system_zm_f11.ltx", "r")
+	if f then
+		local s = f:read("*a") ; f:close()
+		for _, sec in ipairs({ "zm_kestrel", "zm_ballistic_calc" }) do
+			local a = s:find("[" .. sec .. "_prog_hud]", 1, true)
+			ok(a, sec .. " pose section")
+			local b = s:find("\n[", a + 1, true) or #s
+			ok(not s:sub(a, b):find("item_visual%s*="), sec .. " pose has no item_visual")
+		end
+	end
+	done()
+end)

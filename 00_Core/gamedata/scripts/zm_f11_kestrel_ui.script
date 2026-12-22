@@ -12,7 +12,7 @@ local UPDATE_MS = 200
 
 -- LCD face size in meters (matches custom_ui_pos/rot) and the text area inside
 -- the tan LCD box of zm_kestrel_lcd_full (fractions of the face).
-SCREEN_W, SCREEN_H = 0.040, 0.040
+SCREEN_W, SCREEN_H = 0.0405, 0.0385
 TEXT_X, TEXT_Y, TEXT_W, TEXT_H = 0.06, 0.28, 0.88, 0.55
 ROWS, COLS = 6, 22
 
