@@ -20,6 +20,7 @@ local FID = "f11"
 local HAND_BONE, TIP_BONE = 26, 29     -- r_hand, bip01_r_finger12 in every HUD hands model
 local FPS = 30
 local RISE_MS, DROP_MS = 420, 260
+local HOME_MS = 220
 local PRESS_MS, RELEASE_MS = 70, 90
 local FOLLOW = 26                      -- 1/s, how tightly the finger follows the mouse
 local MAX_FIX = 8                      -- mm, never shift the hand further than this
@@ -27,7 +28,7 @@ local HANDS_TIMEOUT_MS = 2500
 local REACH = 1.6                      -- mm of slack around a key
 
 -- Device frame (HUD space), fingertip contact point (bone space), keypad in mm.
--- Generated together with zm_hud_hands_kestrel_point.omf; do not edit by hand.
+-- Generated together with zm_hud_hands_<kestrel|nomad>_point.omf; do not edit by hand.
 DATA = {
 	zm_kestrel = {
 		i = { 0.930619, -0.035015, 0.364311 }, j = { -0.035492, 0.982087, 0.185053 }, o = { -0.059276, -0.012824, 0.157799 },
@@ -45,6 +46,36 @@ DATA = {
 			{ act = "down",  x = 0,     y = -25.0, w = 6.4, h = 2.6 },
 			{ act = "b4",    x = -14.1, y = -29.6, w = 2.7, h = 2.8 }, -- power
 			{ act = "b5",    x = 14.4,  y = -29.7, w = 5.0, h = 3.0 }, -- 5700X badge: gun sync
+		},
+	},
+	zm_ballistic_calc = {
+		i = { 0.929535, -0.034670, 0.367101 }, j = { -0.055732, 0.970923, 0.232815 }, o = { -0.072479, -0.030295, 0.181536 },
+		tip = { -0.010228, -0.019399, 0.006401 },
+		intro = 24, nx = 14, ny = 20, nq = 5, x0 = -30, dx = 5, y0 = -29, dy = 2,
+		home = { 0, -9.6 }, min = { -27.5, -27.5 }, max = { 27.5, 8 },
+		keys = {
+			{ act = "b3", x = -23.5, y = 6.2, w = 4.6, h = 2.1 }, -- start: detect rifle and ammo
+			{ act = "prev", x = -9.5, y = 6.2, w = 4.6, h = 2.1 }, -- left soft key
+			{ act = "next", x = 9.5, y = 6.2, w = 4.6, h = 2.1 }, -- right soft key
+			{ act = "b1", x = -23.5, y = -1.6, w = 4.6, h = 2.2 }, -- arrows: sync from Kestrel
+			{ act = "b5", x = 23.5, y = -1.6, w = 4.6, h = 2.2 }, -- backspace: zero wind and lead
+			{ act = "far_down", x = -9.5, y = -3.8, w = 3.5, h = 2 }, -- 7: range -100 m
+			{ act = "up", x = 0, y = -3.8, w = 3.5, h = 2 }, -- 8
+			{ act = "far_up", x = 9.5, y = -3.8, w = 3.5, h = 2 }, -- 9: range +100 m
+			{ act = "left", x = -9.5, y = -9.6, w = 3.5, h = 2 }, -- 4
+			{ act = "solve", x = 0, y = -9.6, w = 3.5, h = 2 }, -- 5: solve
+			{ act = "right", x = 9.5, y = -9.6, w = 3.5, h = 2 }, -- 6
+			{ act = "b2", x = 23.5, y = -10.1, w = 4.6, h = 2.2 }, -- pen: sync from Vector 21
+			{ act = "near_down", x = -9.5, y = -15.4, w = 3.5, h = 2 }, -- 1: range -10 m
+			{ act = "down", x = 0, y = -15.4, w = 3.5, h = 2 }, -- 2
+			{ act = "near_up", x = 9.5, y = -15.4, w = 3.5, h = 2 }, -- 3: range +10 m
+			{ act = "b4", x = -23.5, y = -16, w = 4.6, h = 2.3 }, -- Fn: x5 step
+			{ act = "enter", x = 23.5, y = -24.1, w = 4.7, h = 2.2 }, -- enter
+			{ act = "enter", x = 23.5, y = 6.2, w = 4.6, h = 2.1 }, -- ok
+			{ act = "exit", x = -23.5, y = -24.2, w = 4.7, h = 2.3 }, -- power: stop programming
+			{ act = "click", x = -9.5, y = -24.2, w = 3.5, h = 2 }, -- -
+			{ act = "click", x = 0, y = -24.2, w = 3.5, h = 2 }, -- 0
+			{ act = "click", x = 9.5, y = -24.2, w = 3.5, h = 2 }, -- .
 		},
 	},
 }
@@ -165,7 +196,7 @@ end
 
 local function hook()
 	if type(prev_hook) == "function" then prev_hook() end
-	if not (s and s.phase == "on") then return end
+	if not (s and (s.phase == "on" or s.phase == "home")) then return end
 	local d = DATA[s.sec]
 	local w = E.bone(TIP_BONE)
 	local c, o, i, j = d.tip, d.o, d.i, d.j
@@ -217,9 +248,12 @@ function stop(at_once)
 	if not s then return end
 	s.restore = not at_once
 	if at_once then return finish() end
-	if s.phase ~= "drop" then
+	if s.phase == "rise" then
 		s.phase, s.t = "drop", zm_core.now()
-		s.from = { s.x, s.y }
+	elseif s.phase == "on" then      -- lift off and go back over the start point first
+		local d = DATA[s.sec]
+		s.phase, s.t = "home", zm_core.now()
+		s.tx, s.ty, s.down, s.tap, s.key = d.home[1], d.home[2], false, nil, nil
 	end
 end
 
@@ -262,7 +296,7 @@ function update()
 	end
 
 	local mx, my = E.mouse_delta()
-	if not s.down and s.q < 0.2 and (mx ~= 0 or my ~= 0) then
+	if s.phase == "on" and not s.down and s.q < 0.2 and (mx ~= 0 or my ~= 0) then
 		local g = tonumber(zm_core.cfg(FID, "finger_speed")) or 1
 		s.tx = clamp(s.tx + mx * 0.11 * g, d.min[1], d.max[1])
 		s.ty = clamp(s.ty - my * 0.11 * g, d.min[2], d.max[2])
@@ -270,6 +304,13 @@ function update()
 	end
 	local a = 1 - exp(-FOLLOW * dt)
 	s.x, s.y = s.x + (s.tx - s.x) * a, s.y + (s.ty - s.y) * a
+
+	if s.phase == "home" then
+		s.q = max(0, s.q - dt * 1000 / RELEASE_MS)
+		local ex, ey = s.tx - s.x, s.ty - s.y
+		if (s.q == 0 and ex * ex + ey * ey < 1) or t - s.t > HOME_MS then s.phase, s.t = "drop", t end
+		return E.seek(sweep_time(s.sec, s.x, s.y, smooth(s.q), dt))
+	end
 
 	-- keyboard tap: go down once over the key, then up
 	local want = s.down and 1 or 0
@@ -285,7 +326,7 @@ function update()
 	if s.key and s.q >= 1 and not s.fired then
 		s.fired = true
 		E.fire(s.key.act)
-		if not s then return end
+		if not s or s.phase ~= "on" then return end
 	end
 	if s.key and s.fired and not s.down then s.key = nil end
 	E.seek(sweep_time(s.sec, s.x, s.y, smooth(s.q), dt))

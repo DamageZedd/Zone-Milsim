@@ -12,8 +12,8 @@
 	- Unequipping or holstering the device, or Esc / the program key, ends it.
 
 	Controls while programming:
-	  Mouse = move the right index finger, click = push the key under it (Kestrel,
-	  zm_f11_finger); the keyboard always works too:
+	  Mouse = move the right index finger, click = push the key under it
+	  (zm_f11_finger); the keyboard always works too:
 	  W/S or Up/Down = select   A/D or Left/Right = adjust
 	  Space / Enter / LMB = enter   Backspace / RMB = back (Kestrel gear)
 	  Tab / E = next tab, Q = previous tab (ATragMX)
@@ -37,8 +37,13 @@ DISPATCH = {
 		b1 = "OnGear", b2 = "OnCapture", b3 = "OnBacklight", b4 = "OnPower", b5 = "OnAutoDetect" },
 	nomad = { up = "OnUp", down = "OnDown", left = "OnLeft", right = "OnRight",
 		enter = "OnConfirmAction", back = "OnPrevTab", next = "OnNextTab", prev = "OnPrevTab",
-		b1 = "OnSyncKestrel", b2 = "OnSyncLRF", b3 = "OnAutoDetect", b4 = "OnToggleFn", b5 = "OnZeroWindLead" },
+		b1 = "OnSyncKestrel", b2 = "OnSyncLRF", b3 = "OnAutoDetect", b4 = "OnToggleFn", b5 = "OnZeroWindLead",
+		-- keypad keys without a keyboard shortcut
+		solve = "OnSecondaryAction", click = "OnKeyClick",
+		far_down = "OnRangeDown100", far_up = "OnRangeUp100", near_down = "OnRangeDown10", near_up = "OnRangeUp10" },
 }
+-- Which key the finger shows for the keyboard's "back".
+local BACK_KEY = { kestrel = "b1", nomad = "prev" }
 
 local KEYS = {
 	up = { "DIK_UP", "DIK_W" }, down = { "DIK_DOWN", "DIK_S" },
@@ -223,6 +228,10 @@ end
 -- Runs a device action ("up", "enter", "b1"...) on the device being programmed.
 function do_action(act)
 	if not is_active() then return false end
+	if act == "exit" then
+		E.sound(st.sec)
+		return close("key")
+	end
 	local fn = DISPATCH[DEVICES[st.sec]][act]
 	local m = fn and E.model(st.sec)
 	if m and type(m[fn]) == "function" then
@@ -247,7 +256,7 @@ function handle_key(dik)
 	if not act then return false end
 	if act == "exit" then close("key") ; return true end
 	do_action(act)
-	if st and st.finger then finger().show_key(act == "back" and "b1" or act) end
+	if st and st.finger then finger().show_key(act == "back" and BACK_KEY[DEVICES[st.sec]] or act) end
 	return true
 end
 

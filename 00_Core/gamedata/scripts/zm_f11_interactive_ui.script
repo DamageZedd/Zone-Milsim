@@ -716,6 +716,12 @@ function ZmNomadProgramUI:QuickRange(delta)
 	self:Refresh()
 end
 
+function ZmNomadProgramUI:OnRangeDown100() self:QuickRange(-100) end
+function ZmNomadProgramUI:OnRangeUp100()   self:QuickRange(100)  end
+function ZmNomadProgramUI:OnRangeDown10()  self:QuickRange(-10)  end
+function ZmNomadProgramUI:OnRangeUp10()    self:QuickRange(10)   end
+function ZmNomadProgramUI:OnKeyClick()     play_nomad_click()    end
+
 function ZmNomadProgramUI:OnSecondaryAction()
 	play_nomad_click()
 	local B = zm_f11_ballistics

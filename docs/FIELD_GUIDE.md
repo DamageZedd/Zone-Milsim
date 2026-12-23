@@ -76,9 +76,10 @@ All devices are injected via safe DLTX trader profiles (`@[supplies_1..3]`) and 
 **Slot:** **Detector Slot (`Slot 8`)** — left-hand rugged ballistic computer compatible with right-hand weapons.
 
 * **Quick-Solve:** Press **`[U]`** to compute an instant firing solution for your last ranged target.
-* **Interactive ATragMX Programming:** Press **`[H]`** while holding the Nomad (or **Right-Click → Program Trimble Nomad**) to release your mouse onto the full touchscreen + physical Nomad keypad:
+* **Interactive ATragMX Programming:** Press **`[H]`** while holding the Nomad (or **Right-Click → Program Trimble Nomad**) with the Nomad in the detector slot. As with the Kestrel, the mouse moves your index finger over the physical keypad and a click presses the key:
   * **5 Top Tabs:** `Gun` (weapon/ammo profile) | `Atmos` (temperature, pressure, humidity) | `Tgt` (Target `A–D`, latitude, azimuth, `WS1/WS2` wind speeds, `WD` wind clock, `IA` inclination, `TS` target speed, `TR` target range) | `RCard` (range card) | `True` (`Cal MV` / `Cal DSF` drop truing).
   * **Split-Screen Solution Panel:** Live `Elev` (MIL + exact 0.1-MIL clicks), `W1 / W2` gust windage, moving-target `Lead`, `ToF` (Time of Flight), remaining `Vel`, `Mach` (with **`!` transonic warning below `1.2 M`**), and impact `Energy (J)`.
+  * **Keys under your finger:** 8/2 select a line, 4/6 change it, the two soft keys switch tabs, `ok`/`Enter` accept, 5 solves, 7/9 change target range by 100 m, 1/3 by 10 m, `Start` detects your rifle, the double arrow syncs the Kestrel, the pen arrow syncs the Vector 21, backspace zeroes wind and lead, power stops programming.
   * **Physical Keypad Shortcuts:**
     * **Yellow `Fn`:** Toggles ×5 coarse stepping for rapid range/wind entry.
     * **Kestrel BT Sync / Vector 21 RS-232 Sync:** Pulls live weather from your Kestrel and live range/inclination/azimuth from your Vector 21.

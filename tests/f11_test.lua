@@ -494,8 +494,49 @@ test("f11 finger: falls back to the keyboard pose when it cannot run", function(
 	local P2, fx2 = finger_setup({ weapon = "stuck" })
 	P2.open() ; for _ = 1, 20 do tickp() end
 	ok(P2.is_active(), "programming still starts") ; eq(fx2.steady, true) ; eq(fx2.play, nil)
-	local P3, fx3 = finger_setup({ sec = "zm_ballistic_calc", model = "nomad" })
-	P3.open() ; eq(fx3.steady, true, "Nomad: keyboard for now")
+	done()
+end)
+
+test("f11 finger: Nomad keypad, every key pressed by the finger does its job", function()
+	local P, fx, F = finger_setup({ sec = "zm_ballistic_calc", model = "nomad" })
+	local m = zm_f11_interactive_ui.model("nomad")
+	local d = F.DATA.zm_ballistic_calc
+	eq(#d.keys, 22)
+	for sec, g in pairs(F.DATA) do      -- device axes are unit length and square to each other
+		local function dot(p, q) return p[1] * q[1] + p[2] * q[2] + p[3] * q[3] end
+		ok(math.abs(dot(g.i, g.i) - 1) < 1e-4 and math.abs(dot(g.j, g.j) - 1) < 1e-4 and math.abs(dot(g.i, g.j)) < 1e-4, sec .. " frame")
+		ok(#g.o == 3 and #g.tip == 3, sec .. " origin and fingertip")
+	end
+	P.open() ; eq(fx.play, "zm_ballistic_calc") ; run(500)
+	local last = d.intro + d.nx * d.ny * d.nq - 1
+	for _, k in ipairs(d.keys) do
+		if k.act ~= "exit" then
+			local fn = P.DISPATCH.nomad[k.act]
+			ok(fn and type(m[fn]) == "function", "model has " .. k.act)
+			local hits, orig = 0, rawget(m, fn)
+			m[fn] = function() hits = hits + 1 end
+			local x, y = F.position()
+			fx.mouse = { (k.x - x) / 0.11, -(k.y - y) / 0.11 } ; run(500)
+			local h = F.hovered() ; ok(h and h.x == k.x and h.y == k.y, "over " .. k.act)
+			P.handle_key(337) ; run(150) ; P.handle_release(337) ; run(150)
+			eq(hits, 1, k.act) ; m[fn] = orig
+			local f = fx.seek * 30 ; ok(f >= d.intro - 1 and f <= last, "in motion")
+		end
+	end
+	local x, y = F.position()
+	fx.mouse = { (-23.5 - x) / 0.11, -(-24.2 - y) / 0.11 } ; run(500)
+	P.handle_key(337) ; run(150)
+	ok(not P.is_open(), "power key stops programming") ; ok(fx.play, "hand goes home and down")
+	run(700) ; eq(fx.play, nil) ; ok(not F.is_running())
+	done()
+end)
+
+test("f11 finger: Nomad quick range keys step the target range", function()
+	local P, fx = finger_setup({ sec = "zm_ballistic_calc", model = "nomad" })
+	P.open() ; local ds = zm_f11_ballistics.get_device_state()
+	ds.prog_range_m = 500
+	P.do_action("far_up") ; eq(ds.prog_range_m, 600)
+	P.do_action("near_down") ; eq(ds.prog_range_m, 590)
 	done()
 end)
 
