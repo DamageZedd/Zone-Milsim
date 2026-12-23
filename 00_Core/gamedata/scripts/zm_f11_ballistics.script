@@ -1141,8 +1141,9 @@ function apply_solution_to_turrets(pt)
 	local want_e = mfloor(((pt.elev_mil or 0) * 10) + 0.5) / 10
 	local want_w = mfloor((((pt.wind_mil or 0) + (pt.drift_mil or 0)) * 10) + 0.5) / 10
 	if type(zm_f05_zeroing.dial_turret) == "function" then
-		zm_f05_zeroing.dial_turret(w, want_e - cur_e, want_w - cur_w)
-		return true
+		-- nil: no scope, so no turrets to dial
+		if zm_f05_zeroing.dial_turret(w, want_e - cur_e, want_w - cur_w) ~= nil then return true end
+		hud_msg(gt("ui_st_zm_f11_no_scope"), 4)
 	end
 	return false
 end

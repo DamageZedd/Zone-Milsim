@@ -54,6 +54,9 @@
 	<string id="ui_st_zm_f11_need_solver">
 		<text>Need a Ballistic Calculator in inventory.</text>
 	</string>
+	<string id="ui_st_zm_f11_no_scope">
+		<text>Not dialed: this weapon has no scope turrets</text>
+	</string>
 	<string id="ui_st_zm_f11_need_range">
 		<text>Range a target first (F06) to compute a firing solution.</text>
 	</string>

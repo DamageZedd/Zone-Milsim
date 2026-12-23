@@ -271,6 +271,7 @@ test("f11 weapon stays recognised after it is put away for programming", functio
 	local B = zm_f11_ballistics
 	eq(B.detect_weapon_profile().section, "wpn_m24") ; hand = nil
 	eq(B.detect_weapon_profile().section, "wpn_m24", "not the first slot")
+	eq(B.apply_solution_to_turrets(B.solve_programmed_target()), false, "nothing to dial, not reported as dialed")
 	slots[3] = nil ; eq(B.detect_weapon_profile().section, "wpn_svd", "sold or dropped")
 	done()
 end)
@@ -294,6 +295,8 @@ test("f05 re-fired bullet leaves at the weapon's real speed; measured speed reac
 	H.fire("bullet_on_init", { parent_id = 0, weapon_id = 5, bullet_id = 1, section = "ammo_x", speed = 1290, position = { x = 0, y = 0, z = 0 }, direction = { x = 0, y = 0, z = 1 } })
 	ok(math.abs(real - 1290) < 60, "about 1290, was 1935: " .. real)
 	eq(F.get_chrono(5, "ammo_x"), 1290) ; eq(zm_f11_ballistics.detect_weapon_profile().mv, 1290)
+	local blob = {} ; F.zm_feature.save(blob) ; F.zm_feature.load({}) ; eq(F.get_chrono(5, "ammo_x"), nil)
+	F.zm_feature.load(blob) ; eq(F.get_chrono(5, "ammo_x"), 1290, "measured speed is saved")
 	-- drag check from an impact 255 m away
 	H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 2, section = "ammo_x", speed = real - 255 * 1, distance = 255 * (1 - 255 / real / 2), position = { x = 0, y = 0, z = 255 } })
 	ok(math.abs(F.get_air_k("ammo_x") - 1) < 0.06)

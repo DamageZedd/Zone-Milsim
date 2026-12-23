@@ -474,9 +474,11 @@ local function prune_zeros()
 	if type(alife) ~= "function" then return end
 	local sim = alife()
 	if not sim then return end
-	for id in pairs(zeros) do
-		local ok, se = pcall(function() return sim:object(id) end)
-		if not (ok and se) then zeros[id] = nil end
+	for _, saved in ipairs({ zeros, turrets, chrono }) do
+		for id in pairs(saved) do
+			local ok, se = pcall(function() return sim:object(id) end)
+			if not (ok and se) then saved[id] = nil end
+		end
 	end
 end
 
@@ -529,11 +531,18 @@ zm_feature = {
 		local tu = {}
 		for id, v in pairs(turrets) do tu[tostring(id)] = { e = v.elev_mil, w = v.wind_mil } end
 		t.turrets = tu
+		local c = {}
+		for id, v in pairs(chrono) do c[tostring(id)] = { a = v.ammo, v = v.mv } end
+		t.chrono = c
 	end,
 
 	load = function(t)
 		restore_fire_distance(true)
-		zeros, turrets = {}, {}
+		zeros, turrets, chrono = {}, {}, {}
+		for k, v in pairs(type(t) == "table" and type(t.chrono) == "table" and t.chrono or {}) do
+			local id = tonumber(k)
+			if id and type(v) == "table" and type(v.a) == "string" and tonumber(v.v) then chrono[id] = { ammo = v.a, mv = tonumber(v.v) } end
+		end
 		if type(t) == "table" and type(t.zeros) == "table" then
 			for k, v in pairs(t.zeros) do
 				local id, r = tonumber(k), tonumber(v)

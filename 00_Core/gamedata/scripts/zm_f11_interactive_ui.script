@@ -354,7 +354,7 @@ function ZmKestrelProgramUI:OnEnter()
 			if B.apply_solution_to_turrets(pt) then
 				self.status_msg = sformat("Dialed F05: E %+.1fM | W %+.1fM", pt.elev_mil, pt.wind1_mil or 0)
 			else
-				self.status_msg = "Hold ready (equip scoped rifle to dial F05 turrets)"
+				self.status_msg = "Not dialed: rifle has no scope"
 			end
 		elseif self.sel_row == 2 then
 			ds.kestrel_mode = 8 -- Open Target Edit submenu!
@@ -374,8 +374,8 @@ function ZmKestrelProgramUI:OnEnter()
 		-- Select Range Card row and dial scope!
 		ds.prog_range_m = self.sel_row * ds.range_card_step
 		local pt = B.solve_programmed_target()
-		B.apply_solution_to_turrets(pt)
-		self.status_msg = sformat("Range Card %dm dialed!", ds.prog_range_m)
+		self.status_msg = B.apply_solution_to_turrets(pt) and sformat("Range Card %dm dialed!", ds.prog_range_m)
+			or "Not dialed: rifle has no scope"
 	elseif m == 4 then
 		B.sync_atmos_from_kestrel()
 		self.status_msg = "Environment locked into AB solver!"
@@ -396,9 +396,9 @@ function ZmKestrelProgramUI:OnEnter()
 		elseif self.sel_row == 7 then ds.kestrel_mode = 9; self.sel_row = 1
 		elseif self.sel_row == 8 then
 			local pt = B.solve_programmed_target()
-			B.apply_solution_to_turrets(pt)
+			local dialed = B.apply_solution_to_turrets(pt)
 			ds.kestrel_mode = 1; self.sel_row = 1
-			self.status_msg = "Dialed F05 scope turrets!"
+			self.status_msg = dialed and "Dialed F05 scope turrets!" or "Not dialed: rifle has no scope"
 		end
 	elseif m == 6 then
 		local prof = B.detect_weapon_profile()
@@ -772,7 +772,7 @@ function ZmNomadProgramUI:OnConfirmAction()
 	if B.apply_solution_to_turrets(pt) then
 		self.status_msg = sformat("Dialed F05 (%dm): E %+.1fM, W %+.1fM", ds.prog_range_m, pt.elev_mil, pt.wind1_mil or 0)
 	else
-		self.status_msg = "Solution updated (equip scoped rifle to dial F05 turrets)"
+		self.status_msg = "Not dialed: rifle has no scope"
 	end
 	self:Refresh()
 end
