@@ -476,8 +476,8 @@ local function fall_back(id, npc)
 		if comp[m] and o then
 			set_health(o, up_hp(o) + 0.05)
 			try(function() o.bleeding = 1 end)
-			zm_core.clear_limbs(m)
 		end
+		if ids or comp[m] then zm_core.clear_limbs(m) end      -- or they bleed on at the camp
 		local was_down = comp[m] ~= nil
 		forget(m)
 		if was_down then zm_core.mark_npc_downed(m, false, nil, ids and "silent" or nil) end
@@ -534,6 +534,17 @@ local function npc_tick(t)
 				end
 			end
 		end
+	end
+end
+
+-- The game's healing would let them start to get up before the next npc_tick: taken back at
+-- once. Higher health is real help and left to npc_tick.
+local function hold_down()
+	if next(comp) == nil then return end
+	for id in pairs(comp) do
+		local npc = level.object_by_id(id)
+		local h, floor = npc and get_health(npc), comp_floor[id] or NPC_DOWNED_HP
+		if h and h > floor + 0.001 and h <= NPC_REVIVED_HP then set_health(npc, floor) end
 	end
 end
 
@@ -649,5 +660,6 @@ function on_game_start()
 	zm_f01_camp.wrap_protection()
 	zm_core.tick(FID, TICK_MS, player_tick)
 	zm_core.tick(FID, NPC_TICK_MS, npc_tick)
+	zm_core.tick(FID, 0, hold_down)
 	zm_core.tick(FID, 1000, camp_tick)
 end

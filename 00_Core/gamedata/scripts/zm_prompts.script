@@ -192,6 +192,8 @@ end
 
 -- A companion who is down gets up from one medkit, whichever limb it is used on.
 local function can_revive(o, d, reach)
+	local C = mod("zm_f01_camp")
+	if C and C.left_to_other(o) then return false end          -- another mod revives them its own way
 	return d <= reach and zm_core.enabled("f02") and zm_core.is_npc_downed(o) and zm_core.is_companion(o) and not E.is_enemy(o)
 end
 

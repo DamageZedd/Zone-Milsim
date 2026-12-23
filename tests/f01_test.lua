@@ -576,7 +576,8 @@ end)
 T("the game's own healing does not get a downed companion up, a medkit does", function()
 	local core = camp_env({ ["zm/f01/companion_bleedout_s"] = 100 })
 	local c = mate(21) ; c.health = 0.1 ; npc_hit(c, 1)
-	for _ = 1, 6 do run_ticks(5000, 500) ; c.health = c.health + math.min(c.health + 0.1, 1) end       -- axr_companions, delta setter
+	for _ = 1, 6 do run_ticks(5000, 500) ; c.health = c.health + math.min(c.health + 0.1, 1)       -- axr_companions, delta setter
+		run_ticks(50, 50) ; ok(c.health < 0.101, "taken back at once") end
 	run_ticks(500, 500)
 	ok(core.downed_npcs()[21], "still down")
 	zm_f02_triage.apply_treatment(21, "torso", "medkit", "medkit") ; run_ticks(500, 500)
@@ -637,13 +638,15 @@ T("a move that never works does not strand them", function()
 end)
 
 T("the whole squad goes; a mark set before by a task stays", function()
-	camp_env(with()) ; fx.story[21] = "hip"
+	local core = camp_env(with()) ; fx.story[21] = "hip"
 	local a, b = mate(21), mate(22) ; H.companion_squads[1022] = nil ; H.add_companion_squad(1021, { 21, 22 })
 	axr_companions.companion_squads = H.companion_squads
 	fx.vars["22companion_cannot_teleport"] = true
+	local third = mate(23) ; H.companion_squads[1023] = nil ; H.add_companion_squad(1021, { 21, 22, 23 })
+	core.set_limb(23, "torso", "bleed", 3)
 	a.health, b.health = 0.1, 0.1 ; npc_hit(a, 1) ; run_ticks(5000, 500) ; npc_hit(b, 1) ; run_ticks(18000, 500)
 	ok(has("npc_retreated:21:esc_smart_terrain_3_16")) ; ok(has("npc_retreated:22:esc_smart_terrain_3_16"))
-	ok(b._alive) ; ok(b.health > 0.35) ; eq(#fx.moves, 1, "one move for the squad")
+	ok(third._alive) ; eq(core.get_limbs(23), nil, "wounds cleared") ; ok(b._alive) ; ok(b.health > 0.35) ; run_ticks(2000, 500) ; eq(#fx.moves, 1, "one move for the squad")
 	fx.actor_pos = { x = 100, y = 0, z = 0 } ; run_ticks(2000, 500)
 	ok(has("npc_rejoined:22")) ; eq(fx.vars["22companion_cannot_teleport"], true) ; eq(fx.vars["21companion_cannot_teleport"], nil)
 end)
@@ -727,6 +730,12 @@ T("companion_dbno active: its companions are left to it, logged once", function(
 	npc_hit(o, 1) ; ok(core.downed_npcs()[22], "ordinary ones stay ours")
 	local n = 0 for _, l in ipairs(H.log_lines) do if l:find("companion_dbno is active") then n = n + 1 end end
 	eq(n, 1)
+end)
+
+T("somebody who fell beside the camp is moved into it first", function()
+	local _, c = send_away() ; c._pos = { x = 70, y = 0, z = 0 } ; fx.actor_pos = { x = 70, y = 0, z = 0 }
+	run_ticks(20500, 500) ; ok(has("npc_retreated:21:esc_smart_terrain_3_16")) ; eq(#fx.moves, 0, "not in the same moment")
+	run_ticks(3000, 500) ; eq(#fx.moves, 1) ; eq(c._pos.x, 100)
 end)
 
 T("turning F01 off lets those at camp follow again", function()

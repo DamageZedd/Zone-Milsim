@@ -16,6 +16,7 @@
 
 local FID = "f01"
 local FETCH_M, CAMP_M = 15, 60             -- player this near fetches them; this near the camp counts as there
+local SETTLE_MS = 500                      -- on their feet and waiting before they are moved
 local MOVE_AGAIN_MS, MOVE_TRIES = 5000, 5
 local STAY = "companion_cannot_teleport"   -- the game's own mark: does not come along on a level change
 local WAIT = "npcx_beh_wait"
@@ -229,7 +230,8 @@ function retreat(npc)
 		local had
 		if old then had = old.had_stay
 		else had = try(function() return se_load_var(id, server(id):name(), STAY) end) and true or false end
-		away[id] = { smart = camp.smart, squad = squad, had_stay = had, tries = 0 }
+		away[id] = { smart = camp.smart, squad = squad, had_stay = had, tries = 0,
+			next_t = zm_core.now() + SETTLE_MS }
 		stay_mark(id, true)
 		local o = online(id)
 		if o then
@@ -279,7 +281,8 @@ end
 
 local function travel(t, id, rec, moved)
 	local smart = smart_of(rec.smart)
-	if smart and try(at_camp, id, smart) then rec.arrived = true return end
+	-- Somebody who fell beside the camp is moved into it like everybody else.
+	if smart and rec.tries > 0 and try(at_camp, id, smart) then rec.arrived = true return end
 	if rec.next_t and t < rec.next_t then return end
 	if not smart or rec.tries >= MOVE_TRIES then         -- never leave them stuck: they wait where they are
 		rec.arrived = true
