@@ -147,29 +147,31 @@ def giperon():
         while x < b - 0.3:
             g.h(x, min(b, x + 0.65), y, 0.3)
             x += 0.92
+    giperon_ring(g)
     return g
 
 
-def giperon_ring(g, angle_of, r=0.86):
-    """Range ring and its pointer. angle_of(magnification) = where the shader has turned the ring to."""
+TURN = ((1, -45), (2, -14), (3, 16), (5, 85), (7.5, 149), (10, 180))      # where the shader turns the ring to, by zoom
+
+
+def giperon_ring(g, r=0.9):
+    """Range ring: turn the zoom until a man fits the broken lines, the pointer at the left shows the
+    range in hundreds of metres (3x fits him at 300 m, 10x at 1000 m), as in photos through a 1P59."""
     half = g.span / 2
+    turn = lambda d: float(np.interp(d, [q[0] for q in TURN], [q[1] for q in TURN]))
     g.layer("lit")
-    a = math.radians(158)                            # the pointer, lower left
-    for q in (-3.2, 3.2):
-        b = a + math.radians(q)
-        g.line(math.cos(a) * r * half, math.sin(a) * r * half, math.cos(b) * (r + .07) * half, math.sin(b) * (r + .07) * half, 0.5)
+    for q in (-3.0, 3.0):
+        b = math.radians(180 + q)
+        g.line(-r * half, 0, math.cos(b) * (r + .09) * half, math.sin(b) * (r + .09) * half, 0.5)
     g.layer("ring")
-    for k in range(20, 101, 5):                      # hundreds of metres x 10: the zoom that fits a man
-        dist = k / 10
-        if dist % 1 and dist > 9.5: continue
-        turn = angle_of(max(3, min(10, dist)))
-        b = a - turn
-        ln = 0.06 if dist % 1 == 0 else 0.045
+    for d2 in [2, 4, 6] + list(range(7, 21)):
+        d = d2 / 2
+        b = math.radians(180 - turn(d))
+        ln = 0.07 if d2 % 2 == 0 else 0.05
         c, s = math.cos(b), math.sin(b)
-        if dist < 3: b += math.radians((3 - dist) * 5); c, s = math.cos(b), math.sin(b)
-        g.line(c * r * half, s * r * half, c * (r - ln) * half, s * (r - ln) * half, 0.45)
-        if dist % 1 == 0:
-            g.text(c * (r - .1) * half, s * (r - .1) * half, str(int(dist)), 3.2, turn=-math.degrees(b) - 90)
+        g.line(c * (r + .07) * half, s * (r + .07) * half, c * (r + .07 - ln) * half, s * (r + .07 - ln) * half, 0.45)
+        if d2 % 2 == 0:
+            g.text(c * (r - .055) * half, s * (r - .055) * half, str(int(d)), 3.4, turn=180 - math.degrees(b))
 
 
 def kashtan():
@@ -339,16 +341,16 @@ def ballistic_cq():
 
 
 def jm1():
-    g = Pic(80)
+    g = Pic(170)
     k = MOA
     g.layer("lit").dot(0, 0, .5 * k)
     g.layer("black")
     for s in (-1, 1):
         g.h(s * .4 * k, s * 15 * k, 0, .5 * k)
-        g.h(s * 15 * k, s * 40, 0, 1.5 * k)
-    g.v(0, -40, -.4 * k, .5 * k)
+        g.h(s * 15 * k, s * 85, 0, 1.5 * k)
+    g.v(0, -85, -.4 * k, .5 * k)
     g.v(0, .4 * k, 35 * k, .5 * k)
-    g.v(0, 35 * k, 40, 1.5 * k)
+    g.v(0, 35 * k, 85, 1.5 * k)
     for y, wd in ((2.4, 2.865), (5.6, 2.15), (9.5, 1.7), (14.6, 1.435)): g.h(-wd / 2 * k, wd / 2 * k, y * k, .5 * k)
     return g
 
@@ -371,21 +373,10 @@ def save(path, layers):
     open(path, "wb").write(b"DDS " + head + body)
 
 
-def ring_test(g):
-    """Marks each 10 degrees, clockwise from the right: shows how far the shader turns the ring."""
-    half = g.span / 2
-    g.layer("ring")
-    for q in range(0, 360, 10):
-        c, s = math.cos(math.radians(q)), math.sin(math.radians(q))
-        g.line(c * .86 * half, s * .86 * half, c * .8 * half, s * .8 * half, .5)
-        if q % 30 == 0: g.text(c * .72 * half, s * .72 * half, str(q), 5)
-
-
 if __name__ == "__main__":
     shots = []
     for name, f in ALL.items():
         g = f()
-        if name == "1p59" and "ringtest" in sys.argv: ring_test(g)
         no = Image.new("L", (W, W), 0)
         L = [g.im[k][0] if k in g.im else no for k in ("black", "lit", "ring")]
         save("%s/zm_ret_%s.dds" % (OUT, name), L)

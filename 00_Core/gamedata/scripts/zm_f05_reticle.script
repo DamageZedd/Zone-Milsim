@@ -17,24 +17,26 @@ local FID = "f05"
 
 -- By the picture the scope came with. pic = ours, mil = its width, kind = how the shader draws it
 -- (2: black lines and a lit part, 5: with a range ring that turns), lo..hi = real magnification,
--- second = the reticle does not grow with the zoom and is true at the highest one, as on the real scope.
+-- fit = measured correction, second = the reticle does not grow with the zoom and is true at the highest one, as on the real scope.
 R = {
 	["1p59"] = { pic = "1p59", mil = 190, kind = 5, lo = 3, hi = 10 },
 	["1p78"] = { pic = "1p78", mil = 44, lo = 2.8, hi = 2.8 },
 	["pso1"] = { pic = "pso1", mil = 66, lo = 4, hi = 4 },
 	["posp6x"] = { pic = "pso1", mil = 66, lo = 6, hi = 6 },
-	["acog_lum_centered"] = { pic = "acog", mil = 112, lo = 4, hi = 4 },
-	["acog_lum"] = { pic = "acog", mil = 112, lo = 4, hi = 4 },
+	["acog_lum_centered"] = { pic = "acog", mil = 112, fit = 0.928, lo = 4, hi = 4 },
+	["acog_lum"] = { pic = "acog", mil = 112, fit = 0.928, lo = 4, hi = 4 },
 	["hamr"] = { pic = "cmr2", mil = 44, lo = 4, hi = 4 },
-	["leupold_cross"] = { pic = "mtmr", mil = 100, lo = 1.1, hi = 8 },
+	["leupold_cross"] = { pic = "mtmr", mil = 100, fit = 1.037, lo = 1.1, hi = 8 },
 	["tac30"] = { pic = "bcq", mil = 40, lo = 1, hi = 4, second = true },
-	["vortex"] = { pic = "jm1", mil = 80, lo = 1, hi = 6, second = true },
+	["vortex"] = { pic = "jm1", mil = 170, lo = 1, hi = 6, second = true },
 	["march_fmc3"] = { pic = "fml1", mil = 70, lo = 3, hi = 24 },
 	["shorty"] = { pic = "fmc3", mil = 120, lo = 1, hi = 8 },
 	["march_fml1"] = { pic = "fml1", mil = 70, lo = 5, hi = 40 },
 }
 
-local LENS_K = 4.5        -- lens widths to shader units, measured on the SV-98, K98 and DVL-10 (4.45, 4.51, 4.54)
+local LENS_K = 4.08       -- lens widths to shader units, from holes at logged angles beside the marks (SV-98)
+local BEND, BEND_FIXED = 0.934, 1.027      -- the shader bends the view like glass does: size near the middle, zoom scopes and fixed ones
+local function bend(real) return real and real.lo == real.hi and BEND_FIXED or BEND end
 local STILL, HALF_H = 0.002, 384      -- the lens stands still: change of its width between two looks; half the UI height
 
 local lens = {}          -- [hud model] = { bone, x, y, z, w }, false = none
@@ -67,13 +69,13 @@ end
 -- Angle of view from top to bottom, degrees, for the engine's zoom value; k = ratio of the weapon.
 function view_deg(zf, k) return zf / k * 0.75 end
 -- The engine's zoom value for a real magnification; fov = the game's setting for the naked eye.
-function zoom_for(times, fov, k)
-	return math.deg(2 * math.atan(math.tan(math.rad(fov * 0.75) / 2) / times)) / 0.75 * k
+function zoom_for(times, fov, k, b)
+	return math.deg(2 * math.atan(math.tan(math.rad(fov * 0.75) / 2) * (b or BEND) / times)) / 0.75 * k
 end
 
 -- What the shader wants: width of the picture in lens widths at the widest zoom.
-function size_for(mil, lens_ui, zf, zf_wide, deg)
-	local per_mil = HALF_H / math.tan(math.rad(deg) / 2) / 1000
+function size_for(mil, lens_ui, zf, zf_wide, deg, b)
+	local per_mil = (b or BEND) * HALF_H / math.tan(math.rad(deg) / 2) / 1000
 	return LENS_K * mil * per_mil / (lens_ui * math.max(1, zf_wide / zf))
 end
 
@@ -87,10 +89,12 @@ local function measure(w, l)
 			m.c.y + m.i.y * l.x + m.j.y * y + m.k.y * l.z, m.c.z + m.i.z * l.x + m.j.z * y + m.k.z * l.z), true)
 		return p
 	end
-	local a, b = at(l.w / 2), at(-l.w / 2)
+	local part = 0.1                                 -- the middle only: close to the eye the rim is off the screen
+	local a, b = at(l.w * part / 2), at(-l.w * part / 2)
 	if not (a and b) then return nil end
 	local d = math.sqrt(((a.x - b.x) * device().width / device().height * 0.75) ^ 2 + (a.y - b.y) ^ 2)      -- it may be rolled
-	return d > 40 and d < 3000 and d or nil
+	d = d / part
+	return d > 40 and d < 6000 and d or nil
 end
 
 local function wear(w)
@@ -110,19 +114,48 @@ end
 
 function real_of(w) return on() and w and zm_f05_zeroing.can_dial(w) and lens_of(model_of(w)) and wear(w).real or nil end
 
--- The scope's real magnification. The engine puts its own back at every aiming, so this runs then.
+local function fov_now() return tonumber(get_console():get_string("fov")) or 80 end
+
+-- Even steps of the zoom ring, about a fifth more each: the next magnification for a wheel notch.
+function next_times(real, times, dir)
+	if real.hi <= real.lo then return real.lo end
+	local n = math.max(1, math.ceil(math.log(real.hi / real.lo) / math.log(1.2) - 0.001))
+	local step = (real.hi / real.lo) ^ (1 / n)
+	local at = math.floor(math.log((times or real.lo) / real.lo) / math.log(step) + 0.5) + dir
+	return real.lo * step ^ math.max(0, math.min(n, at))
+end
+
+-- The scope's real magnification. The engine puts its own limits back at every aiming, so this runs then.
 local function set_zoom(w, c, real)
 	local sec = w:section()
 	local full = tonumber(c:GetScopeZoomFactor())
 	if not ratio[sec] then ratio[sec] = full / (ini_sys:r_float_ex(sec, "scope_zoom_factor") or full) end
-	local fov = tonumber(get_console():get_string("fov")) or 80
-	local hi, lo = zoom_for(real.hi, fov, ratio[sec]), zoom_for(real.lo, fov, ratio[sec])
-	if math.abs(full - hi) < 0.01 then return end
+	local fov, k = fov_now(), ratio[sec]
+	local hi = zoom_for(real.hi, fov, k, bend(real))
 	local s = worn[w:id()]
-	local was = s.zoom or lo
-	c:SetScopeZoomFactor(hi)
-	c:SetMinScopeZoomFactor(lo)
-	c:SetZoomFactor(math.max(hi, math.min(lo, was)))
+	s.times = s.times or real.lo
+	if math.abs(full - hi) > 0.01 then
+		c:SetScopeZoomFactor(hi)
+		c:SetMinScopeZoomFactor(zoom_for(real.lo, fov, k, bend(real)))
+	end
+	local z = zoom_for(s.times, fov, k, bend(real))
+	if math.abs(tonumber(c:GetZoomFactor()) - z) > 0.01 then c:SetZoomFactor(z) end
+end
+
+-- The wheel is ours on these scopes: the engine's steps are not the real scope's.
+function on_mouse_wheel(dir, flags)
+	if flags and flags.ret_value == false then return end
+	local w = db.actor and db.actor:active_item()
+	if not (w and IsWeapon(w)) or not S() then return end
+	local real = real_of(w)
+	local c = real and w:cast_Weapon()
+	if not (c and c:IsZoomed() and tonumber(c:GetZoomType()) == 0) then return end
+	if flags then flags.ret_value = false end
+	local s = wear(w)
+	local t = next_times(real, s.times, dir == 1 and 1 or -1)
+	if t == s.times then return end
+	s.times = t
+	set_zoom(w, c, real)
 end
 
 -- Our size for the weapon in hand, nil while it is not known.
@@ -130,9 +163,9 @@ function wanted(w)
 	local real = real_of(w)
 	local d, k = width[key_of(w)], w and ratio[w:section()]
 	if not (real and d and k) then return nil end
-	local fov = tonumber(get_console():get_string("fov")) or 80
-	local hi, lo = zoom_for(real.hi, fov, k), zoom_for(real.lo, fov, k)
-	return size_for(real.mil, d, hi, real.second and hi or lo, view_deg(hi, k)), real
+	local fov = fov_now()
+	local hi, lo = zoom_for(real.hi, fov, k, bend(real)), zoom_for(real.lo, fov, k, bend(real))
+	return size_for(real.mil * (real.fit or 1), d, hi, real.second and hi or lo, view_deg(hi, k), bend(real)), real
 end
 
 local function dress(w, real)
@@ -177,7 +210,6 @@ function tick(now)
 	if not (c and c:IsZoomed()) then last_d = nil
 	elseif tonumber(c:GetZoomType()) == 0 then
 		set_zoom(w, c, real)
-		s.zoom = tonumber(c:GetZoomFactor())
 		local k = key_of(w)
 		if not width[k] then
 			local d = measure(w, lens_of(model_of(w)))
@@ -198,6 +230,7 @@ end
 function widths() return width end
 
 function on_game_start()
+	RegisterScriptCallback("on_mouse_wheel", on_mouse_wheel)
 	RegisterScriptCallback("actor_on_net_destroy", function() worn, last_d = {}, nil end)
 	zm_core.tick(FID, 150, function(now) local ok, e = pcall(tick, now) ; if not ok then zm_core.dbg(FID, "reticle: %s", tostring(e)) end end)
 end

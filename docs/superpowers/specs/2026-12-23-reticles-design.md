@@ -43,4 +43,17 @@ estimate in the table of sources, never passed off as the real one.
 Real magnification: the game's "10x" is a view 9.05 degrees high, about 7.3x by the size of things on the screen (view without a scope: 60
 degrees). `SetScopeZoomFactor` and `SetMinScopeZoomFactor` exist, so the real figure (1P59 3-10x, March-F 3-24x, ACOG 4x ...) can be set.
 View height for M times: 2 atan(tan(30 deg) / M); engine value = that / 0.75.
-Not possible with one picture: the 1P59's range ring at the rim, which turns with the zoom.
+
+## State
+
+Done, 427 of the 607 gun models with dials: the scopes in the table. Checked in the game: SV-98 with the 1P59 at 10x, five holes at logged
+angles over 16.12 mil read 16.08 mil on the glass. Measured the same way: ACOG 0.1 %, M-TMR 0.8 %, PSO-1 and
+Kashtan 2 to 2.5 % small. Seen, not measured: FML-1, FMC-3, Ballistic CQ, JM-1. Not seen: CM-R2, POSP. Fixed scopes bend the view
+less than zoom scopes (BEND_FIXED). The range ring
+replaces "not possible" above: the shader's type 5 turns it (16, 85, 149, 180 degrees at 3, 5, 7.5, 10x).
+The wheel is ours on these scopes (`on_mouse_wheel`); the engine puts its limits back at every aiming.
+
+Open: PN-23 (43 guns), PSO-1M2-1 (30), Razor Gen III EBR-9 (21), Monstrum (20), 1PN93 (10), Remington 700 scopes (10), SUSAT (6), BRAVO4 (5),
+M24 / M98B (4), Trihawk (4; drawing found), PU, Elcan, Dedal and single ones. They keep their original reticle, which does not fit the dials.
+Estimates: 1P59 chevrons use the PSO-1's drops; the POSP 6x24 uses the PSO-1 picture; line widths of the Russian ones by eye from photos.
+Limits: at the lowest zoom of the March and the Mark 8 the outer posts end before the rim (the picture is not wide enough).

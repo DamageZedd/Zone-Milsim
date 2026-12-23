@@ -268,3 +268,30 @@ test("f05 impacts: every hole texture named in the config is in the mod", functi
 	for name in x:gmatch("wm\\(zm_hole_[%w_]+)") do n = n + 1 ; local t = io.open("00_Core/gamedata/textures/wm/" .. name .. ".dds", "rb") ; ok(t, name) ; t:close() end
 	eq(n, 36)
 end)
+
+test("f05 reticle: real magnification and a mil on the glass", function()
+	local R = H.load_script("zm_f05_reticle")
+	local k = 1 / 1.2
+	local z10 = R.zoom_for(10, 80, k) ; local deg = R.view_deg(z10, k)
+	ok(math.abs(math.tan(math.rad(30)) / math.tan(math.rad(deg) / 2) * 0.934 - 10) < 0.001, "ten times the naked eye")
+	ok(R.zoom_for(3, 80, k) > z10) ; ok(R.zoom_for(10, 60, k) < z10, "from a narrower view")
+	-- the picture grows with the zoom exactly as the view does: the size sent is for the widest view
+	local z3 = R.zoom_for(3, 80, k)
+	local a = R.size_for(100, 440, z10, z3, deg) * (z3 / z10) ; local b = R.size_for(100, 440, z10, z10, deg)
+	ok(math.abs(a - b) < 1e-9) ; ok(math.abs(R.size_for(200, 440, z10, z3, deg) / R.size_for(100, 440, z10, z3, deg) - 2) < 1e-9, "twice the mils, twice the size")
+	local real, t, n = R.R["1p59"], 3, 0
+	repeat local q = R.next_times(real, t, 1) ; local more = q > t + 1e-6 ; t = q ; n = n + (more and 1 or 0) until not more
+	ok(math.abs(t - 10) < 1e-6, "ends at the real maximum") ; eq(n, 7)
+	for _ = 1, 9 do t = R.next_times(real, t, -1) end ; ok(math.abs(t - 3) < 1e-6) ; eq(R.next_times(R.R["acog_lum"], 4, 1), 4)
+	for name, q in pairs(R.R) do
+		local f = io.open("00_Core/gamedata/textures/wpn/zm_ret_" .. q.pic .. ".dds", "rb") ; ok(f, name) ; f:close() ; ok(q.hi >= q.lo and q.mil > 0, name)
+	end
+end)
+
+test("f05 reticle: the pictures are as wide as the script says", function()
+	local R = H.load_script("zm_f05_reticle") ; local f = assert(io.open("tools/make_reticle.py")) ; local x = f:read("*a") ; f:close()
+	for name, q in pairs(R.R) do
+		local fn = x:match('"' .. q.pic .. '": ([%w_]+)') ; ok(fn, q.pic)
+		eq(tonumber(x:match("def " .. fn .. "%(%):%s+g = Pic%((%d+)%)")), q.mil, name)
+	end
+end)
