@@ -246,9 +246,10 @@ test("f05 impacts: an effect for each material, more of it farther away, never f
 	setup(nil) ; local I = H.load_script("zm_f05_impacts") ; I.on_game_start()
 	local played = {} ; I.play = function(n) played[#played + 1] = n end
 	rawset(_G, "device", function() return { cam_pos = { x = 0, y = 0, z = 0 } } end) ; rawset(_G, "IsStalker", function() return true end) ; rawset(_G, "IsMonster", function() return false end)
-	local function hit(m, d, target) played = {} ; H.clock = H.clock + 1000 ; H.fire("bullet_on_impact", { parent_id = 0, target_id = target or 65535, material = m, position = { x = 0, y = 0, z = d } }) ; return #played, played[1] end
+	local function hit(m, d, target) played = {} ; H.clock = H.clock + 1000 ; H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 5, target_id = target or 65535, material = m, position = { x = 0, y = 0, z = d } }) ; return #played, played[1] end
 	eq(hit("materials\\earth", 20), 0) ; local a = hit("materials\\earth", 100) ; local b, n = hit("materials\\earth", 350) ; ok(a >= 1 and b > a) ; eq(n, "hit_fx\\hit_ground_01")
 	eq(select(2, hit("materials\\bricks", 200)), "hit_fx\\hit_bricks_01") ; eq(select(2, hit("materials\\wooden_board", 200)), "hit_fx\\hit_wood_01") ; eq(select(2, hit("materials\\metal_plate", 200)), "hit_fx\\hit_metal_01")
+	eq(hit("materials\\bush", 300), 1) ; eq(hit("materials\\bush", 302), 0, "leaves once per bullet")
 	H.objects[8] = {} ; eq(hit("creatures\\human", 200, 8), 0) ; eq(hit("materials\\unknown", 200), 0)
 	for _, k in ipairs({ "device", "IsStalker", "IsMonster" }) do rawset(_G, k, nil) end ; done()
 end)

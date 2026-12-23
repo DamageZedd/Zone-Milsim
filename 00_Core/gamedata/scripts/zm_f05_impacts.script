@@ -37,6 +37,7 @@ local EFFECTS = {
 }
 local by_name = {}
 local window_t, window_n = 0, 0
+local last_bush = nil      -- bullet that already went through leaves
 
 function effects_for(material)
 	if type(material) ~= "string" then return nil end
@@ -68,6 +69,10 @@ local function on_bullet_impact(b)
 	local cam = device().cam_pos
 	local p = b.position
 	local n = plumes(zm_core.dist(p, cam) or 0)
+	if n > 0 and tostring(b.material):find("bush", 1, true) then      -- a shot through leaves: one puff, once
+		if last_bush == b.bullet_id then return end
+		last_bush, n = b.bullet_id, 1
+	end
 	local e = n > 0 and effects_for(b.material)
 	if not e then return end
 	local t = zm_core.now()
