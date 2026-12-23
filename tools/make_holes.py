@@ -5,13 +5,14 @@ import numpy as np
 
 N, OUT = 128, "00_Core/gamedata/textures/wm/"
 # name: hole colour, rim colour, rim strength, crack strength, how ragged
+# The engine lays them over the wall as wall * texture * 2: 128 leaves it as it is, less darkens it.
 KINDS = {
-    "concrete": ((14, 14, 15), (205, 203, 196), 0.95, 0.7, 0.30),
-    "brick": ((22, 10, 8), (214, 150, 120), 0.95, 0.5, 0.32),
-    "asphalt": ((6, 6, 7), (165, 165, 165), 0.85, 0.6, 0.28),
-    "ground": ((16, 11, 7), (150, 122, 88), 0.90, 0.0, 0.45),
-    "wood": ((12, 8, 5), (226, 190, 132), 0.95, 0.6, 0.38),
-    "metal": ((5, 5, 6), (222, 226, 232), 0.90, 0.0, 0.10),
+    "concrete": ((8, 8, 9), (186, 184, 179), 0.95, 0.7, 0.30),
+    "brick": ((10, 6, 5), (196, 158, 138), 0.95, 0.5, 0.32),
+    "asphalt": ((5, 5, 6), (190, 190, 190), 0.90, 0.6, 0.28),
+    "ground": ((6, 5, 4), (74, 62, 50), 0.90, 0.0, 0.45),
+    "wood": ((8, 6, 4), (205, 178, 132), 0.95, 0.6, 0.38),
+    "metal": ((5, 5, 6), (200, 203, 208), 0.90, 0.0, 0.10),
 }
 
 
@@ -56,6 +57,7 @@ def draw(kind, seed):
         col[..., k] = col[..., k] * (1 - core) + hole[k] * core
     alpha = np.maximum(alpha, core)
     alpha *= 1 - step(np.hypot(*np.mgrid[-1:1:N * 1j, -1:1:N * 1j]), 0.93, 0.99)
+    col = 128 + (col - 128) * alpha[..., None]
     return np.dstack([col, alpha * 255]).astype(np.float32)
 
 

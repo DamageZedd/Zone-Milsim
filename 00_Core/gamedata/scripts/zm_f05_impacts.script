@@ -3,16 +3,18 @@
 
 	The engine marks an impact with the hole, sound and effect of the material, but it leaves out
 	every hole farther than 100 m away, and its effects are too small to see from there. So each
-	impact of the player's bullet gets a hole and a puff of ours at the point it hit, just as
-	large as needed to be seen: a small cloud up close, larger the farther away.
+	impact of the player's bullet gets a hole and a puff of ours at the point it hit: the hole of
+	one real size everywhere, the dust denser the farther away.
 	The holes are drawn by tools/make_holes.py: the game's own are too faint to correct a scope by.
 	Only effects of the vanilla game; a missing one would end the game.
 --]]
 
 local FID = "f05"
-local ENGINE_HOLES_M, PUFF_FROM_M = 40, 12          -- nearer than this the engine's own hole is plain enough
--- Size of the whole mark: chipped rim 1.4 mil wide, the dark hole in it 0.6 mil, at every distance.
-local HOLE_M, HOLE_PER_M, HOLE_MAX = 0.1, 0.0025, 2
+local PUFF_FROM_M = 12
+-- Width of the whole mark in m for a rifle bullet, the same at every distance: it only looks smaller
+-- farther away. The chipped rim is about half of it, the hole a quarter.
+local HOLE_M = { concrete = 0.22, brick = 0.22, asphalt = 0.2, ground = 0.28, wood = 0.15, metal = 0.12, glass = 0.2 }
+local RIFLE_WM = 0.076      -- wm_size of rifle ammo; other calibres go by theirs
 local HOLE_TTL_S, PUFF_MS, PER_S, FULL_PER_S = 900, 220, 14, 2
 
 -- Chosen by measuring and looking at 40 and 150 m: the bullet effects of the game (hit_fx) cannot be
@@ -87,7 +89,14 @@ function look_of(material)
 	return e or nil
 end
 
-function hole_size(dist_m) return math.min(HOLE_MAX, math.max(HOLE_M, dist_m * HOLE_PER_M)) end
+function hole_size(kind, ammo)
+	local wm = RIFLE_WM
+	if ammo and ini_sys ~= nil then
+		local ok, v = pcall(function() return ini_sys:r_float_ex(ammo, "wm_size") end)
+		if ok and tonumber(v) then wm = tonumber(v) end
+	end
+	return (HOLE_M[kind] or 0.2) * math.max(0.6, math.min(1.6, wm / RIFLE_WM))
+end
 
 -- One up to 250 m, then a column that grows: some 5 mil wide at 400 m.
 function puffs(dist_m) return math.min(3, 1 + math.floor(dist_m / 250)) end
@@ -110,7 +119,7 @@ function play(name, x, y, z)
 end
 
 function hole(section, pos, dir, size)
-	wallmarks_manager():place(vector():set(dir.x, dir.y, dir.z), vector():set(pos.x - dir.x * 0.3, pos.y - dir.y * 0.3, pos.z - dir.z * 0.3), 0.8, size, section, db.actor, HOLE_TTL_S)
+	wallmarks_manager():place(vector():set(dir.x, dir.y, dir.z), vector():set(pos.x - dir.x * 0.3, pos.y - dir.y * 0.3, pos.z - dir.z * 0.3), 0.8, size / 2, section, db.actor, HOLE_TTL_S)      -- the engine wants half the width
 end
 
 local function on_bullet_impact(b)
@@ -124,7 +133,7 @@ local function on_bullet_impact(b)
 	local p, d = b.position, b.direction or { x = 0, y = -1, z = 0 }
 	local dist = zm_core.dist(p, device().cam_pos) or 0
 	local look = look_of(b.material)
-	if not look or dist < PUFF_FROM_M then return end
+	if not look then return end
 	if not look.hole and tostring(b.material):find("bush", 1, true) then
 		if last_bush == b.bullet_id then return end
 		last_bush = b.bullet_id
@@ -138,7 +147,8 @@ local function on_bullet_impact(b)
 	if window_n >= PER_S then return end
 	window_n = window_n + 1
 	local ok, err = pcall(function()
-		if solid and look.hole and dist > ENGINE_HOLES_M then hole("zm_hole_" .. look.hole, p, d, hole_size(dist)) end
+		if solid and look.hole then hole("zm_hole_" .. look.hole, p, d, hole_size(look.hole, b.section)) end
+		if dist < PUFF_FROM_M then return end
 		-- in front of the surface: effects fade out where they touch it
 		local back = dist >= FAR_M and 0.5 or 0.15
 		local x, y, z = p.x - d.x * back, p.y - d.y * back + (dist >= FAR_M and 0.2 or 0), p.z - d.z * back
