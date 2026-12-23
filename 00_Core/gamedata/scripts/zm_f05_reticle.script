@@ -1,23 +1,44 @@
 --[[
-	Zone Milsim - F05 Reticle whose marks match the dials (zm_f05_reticle)
+	Zone Milsim - F05 Real reticles, true to the dials (zm_f05_reticle)
 
 	The reticles of 3D Shader Scopes are drawn to look right, not to measure: on the SV-98 one mark
-	was 2.2 mil. With the option own_reticle every scope with dials whose lens we have measured
-	(zm_f05_lens_data) shows our own reticle instead: one mark = 1 mil = 10 clicks, at every zoom.
+	was 2.2 mil. With the option own_reticle a scope with dials shows the reticle of the real scope
+	instead, drawn after the maker's figures (tools/make_reticle.py) and sized so that a mil on the
+	glass is a mil on the dials, at every zoom. The scope also gets its real magnification: "10x"
+	was about 7x. A scope whose real reticle we have no figures for keeps the one it came with.
 
 	Nothing of that mod is changed on disk. While it works out what to send to the shader, we put our
 	values in (parse_parameters is wrapped), and the picture is set on the weapon's lens.
-	Size: the picture is SPAN_MIL wide. How wide the lens is on the screen is measured once per
-	weapon model, the first time you aim with it, from where the lens stands in front of the eye.
+	Size: how wide the lens is on the screen is measured once per weapon model, the first time you
+	aim with it, from where the lens stands in front of the eye.
 --]]
 
 local FID = "f05"
-TEXTURE = "wpn\\zm_reticle_mil"
-SPAN_MIL = 120
+
+-- By the picture the scope came with. pic = ours, mil = its width, kind = how the shader draws it
+-- (2: black lines and a lit part, 5: with a range ring that turns), lo..hi = real magnification,
+-- second = the reticle does not grow with the zoom and is true at the highest one, as on the real scope.
+R = {
+	["1p59"] = { pic = "1p59", mil = 190, kind = 5, lo = 3, hi = 10 },
+	["1p78"] = { pic = "1p78", mil = 44, lo = 2.8, hi = 2.8 },
+	["pso1"] = { pic = "pso1", mil = 66, lo = 4, hi = 4 },
+	["posp6x"] = { pic = "pso1", mil = 66, lo = 6, hi = 6 },
+	["acog_lum_centered"] = { pic = "acog", mil = 112, lo = 4, hi = 4 },
+	["acog_lum"] = { pic = "acog", mil = 112, lo = 4, hi = 4 },
+	["hamr"] = { pic = "cmr2", mil = 44, lo = 4, hi = 4 },
+	["leupold_cross"] = { pic = "mtmr", mil = 100, lo = 1.1, hi = 8 },
+	["tac30"] = { pic = "bcq", mil = 40, lo = 1, hi = 4, second = true },
+	["vortex"] = { pic = "jm1", mil = 80, lo = 1, hi = 6, second = true },
+	["march_fmc3"] = { pic = "fml1", mil = 70, lo = 3, hi = 24 },
+	["shorty"] = { pic = "fmc3", mil = 120, lo = 1, hi = 8 },
+	["march_fml1"] = { pic = "fml1", mil = 70, lo = 5, hi = 40 },
+}
+
 local LENS_K = 4.5        -- lens widths to shader units, measured on the SV-98, K98 and DVL-10 (4.45, 4.51, 4.54)
 local STILL, HALF_H = 0.002, 384      -- the lens stands still: change of its width between two looks; half the UI height
 
 local lens = {}          -- [hud model] = { bone, x, y, z, w }, false = none
+local ratio = {}         -- [section] = the engine's zoom value for one of the config's
 local width = {}         -- [hud model .. hud fov] = width of the lens on the screen, UI units
 local worn = {}          -- [weapon id] = { materials = { { id, texture } }, size }
 local last_d, orig = nil, nil
@@ -43,13 +64,17 @@ function lens_of(model)
 	return l or nil
 end
 
--- Angle of view through the scope from top to bottom, degrees. zf: the engine's zoom value now.
-function view_deg(zf, zf_full, ini_full) return zf * (ini_full / zf_full) * 0.75 end
+-- Angle of view from top to bottom, degrees, for the engine's zoom value; k = ratio of the weapon.
+function view_deg(zf, k) return zf / k * 0.75 end
+-- The engine's zoom value for a real magnification; fov = the game's setting for the naked eye.
+function zoom_for(times, fov, k)
+	return math.deg(2 * math.atan(math.tan(math.rad(fov * 0.75) / 2) / times)) / 0.75 * k
+end
 
 -- What the shader wants: width of the picture in lens widths at the widest zoom.
-function size_for(lens_ui, zf, zf_wide, deg)
+function size_for(mil, lens_ui, zf, zf_wide, deg)
 	local per_mil = HALF_H / math.tan(math.rad(deg) / 2) / 1000
-	return LENS_K * SPAN_MIL * per_mil / (lens_ui * math.max(1, zf_wide / zf))
+	return LENS_K * mil * per_mil / (lens_ui * math.max(1, zf_wide / zf))
 end
 
 local function key_of(w) return tostring(model_of(w)) .. "|" .. tostring(get_console():get_string("hud_fov")) end
@@ -68,42 +93,55 @@ local function measure(w, l)
 	return d > 40 and d < 3000 and d or nil
 end
 
-local function zooms(w)
-	local c = w:cast_Weapon()
+local function wear(w)
+	local s = worn[w:id()]
+	if s then return s end
+	s = { materials = {} }
+	for n, m in pairs(w:get_shaders(true) or {}) do
+		if tonumber(n) and tonumber(n) > 0 and tostring(m.shader):find("scope_reticle", 1, true) then
+			local t = tostring(m.texture)
+			s.materials[#s.materials + 1] = { id = tonumber(n), texture = t }
+			s.real = s.real or R[t:lower():match("([^\\/]+)$") or ""]
+		end
+	end
+	worn[w:id()] = s
+	return s
+end
+
+function real_of(w) return on() and w and zm_f05_zeroing.can_dial(w) and lens_of(model_of(w)) and wear(w).real or nil end
+
+-- The scope's real magnification. The engine puts its own back at every aiming, so this runs then.
+local function set_zoom(w, c, real)
+	local sec = w:section()
 	local full = tonumber(c:GetScopeZoomFactor())
-	local ini_full = ini_sys:r_float_ex(w:section(), "scope_zoom_factor") or full
-	local ini_wide = ini_sys:r_float_ex(w:section(), "min_scope_zoom_factor") or ini_full
-	return tonumber(c:GetZoomFactor()), full, ini_full, math.max(ini_full, ini_wide) * full / ini_full
+	if not ratio[sec] then ratio[sec] = full / (ini_sys:r_float_ex(sec, "scope_zoom_factor") or full) end
+	local fov = tonumber(get_console():get_string("fov")) or 80
+	local hi, lo = zoom_for(real.hi, fov, ratio[sec]), zoom_for(real.lo, fov, ratio[sec])
+	if math.abs(full - hi) < 0.01 then return end
+	local s = worn[w:id()]
+	local was = s.zoom or lo
+	c:SetScopeZoomFactor(hi)
+	c:SetMinScopeZoomFactor(lo)
+	c:SetZoomFactor(math.max(hi, math.min(lo, was)))
 end
 
 -- Our size for the weapon in hand, nil while it is not known.
 function wanted(w)
-	if not (on() and w and zm_f05_zeroing.can_dial(w)) then return nil end
-	local d = width[key_of(w)]
-	if not d or not lens_of(model_of(w)) then return nil end
-	local _, full, ini_full, wide = zooms(w)
-	return size_for(d, full, wide, view_deg(full, full, ini_full))
+	local real = real_of(w)
+	local d, k = width[key_of(w)], w and ratio[w:section()]
+	if not (real and d and k) then return nil end
+	local fov = tonumber(get_console():get_string("fov")) or 80
+	local hi, lo = zoom_for(real.hi, fov, k), zoom_for(real.lo, fov, k)
+	return size_for(real.mil, d, hi, real.second and hi or lo, view_deg(hi, k)), real
 end
 
-local function dress(w)
-	local id = w:id()
-	local s = worn[id]
-	if not s then
-		s = { materials = {} }
-		for n, m in pairs(w:get_shaders(true) or {}) do
-			if tonumber(n) and tonumber(n) > 0 and tostring(m.shader):find("scope_reticle", 1, true) then
-				s.materials[#s.materials + 1] = { id = tonumber(n), texture = tostring(m.texture) }
-			end
-		end
-		worn[id] = s
-	end
-	for _, m in ipairs(s.materials) do w:set_shader(m.id, nil, TEXTURE, true) end
-	return #s.materials > 0
+local function dress(w, real)
+	for _, m in ipairs(wear(w).materials) do w:set_shader(m.id, nil, "wpn\\zm_ret_" .. real.pic, true) end
 end
 
 local function undress(w)
 	local s = w and worn[w:id()]
-	if not s then return end
+	if not (s and s.size) then return end
 	for _, m in ipairs(s.materials) do pcall(function() w:set_shader(m.id, nil, m.texture, true) end) end
 	worn[w:id()] = nil
 	local P = rawget(_G, "z_3dss_reticle_profiles")
@@ -118,9 +156,9 @@ local function wrap()
 	M.parse_parameters = function(wpn, zoom_type)
 		local v = orig(wpn, zoom_type)
 		if type(v) == "table" and (zoom_type == nil or zoom_type == 0) then
-			local ok, size = pcall(wanted, wpn)
+			local ok, size, real = pcall(wanted, wpn)
 			if ok and size then
-				v.s3ds_reticle_size, v.s3ds_reticle_type, v.s3ds_ffp, v.s3ds_reticle_keyed = size, 1, 1, true
+				v.s3ds_reticle_size, v.s3ds_reticle_type, v.s3ds_ffp = size, real.kind or 2, real.second and 0 or 1
 			end
 		end
 		return v
@@ -132,15 +170,17 @@ function tick(now)
 	local w = db.actor and db.actor:active_item()
 	if not (w and IsWeapon(w)) or not S() then last_d = nil return end
 	if not on() then undress(w) return end
-	if not zm_f05_zeroing.can_dial(w) then last_d = nil return end
-	local l = lens_of(model_of(w))
-	if not l or not wrap() then return end
+	local real = real_of(w)
+	if not real or not wrap() then last_d = nil return end
 	local c = w:cast_Weapon()
+	local s = wear(w)
 	if not (c and c:IsZoomed()) then last_d = nil
-	else
+	elseif tonumber(c:GetZoomType()) == 0 then
+		set_zoom(w, c, real)
+		s.zoom = tonumber(c:GetZoomFactor())
 		local k = key_of(w)
 		if not width[k] then
-			local d = measure(w, l)
+			local d = measure(w, lens_of(model_of(w)))
 			if d and last_d and math.abs(d / last_d - 1) < STILL then
 				width[k] = d
 				zm_core.dbg(FID, "lens %s is %.0f wide on the screen", k, d)
@@ -149,13 +189,10 @@ function tick(now)
 		end
 	end
 	local size = wanted(w)
-	if not size then return end
-	local s = worn[w:id()]
-	if s and s.size == size and now < (s.again or 0) then return end
-	if dress(w) then
-		worn[w:id()].size, worn[w:id()].again = size, now + 1000      -- upgrades and profiles set theirs again
-		S().update_shader(w, 0)
-	end
+	if not size or (s.size == size and now < (s.again or 0)) then return end
+	s.size, s.again = size, now + 1000      -- upgrades and profiles set theirs again
+	dress(w, real)
+	S().update_shader(w, 0)
 end
 
 function widths() return width end
