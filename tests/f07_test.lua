@@ -305,3 +305,27 @@ clean("f07 ringing ears: radio only with the ComTac; F13 off hears everything", 
 	core.refresh_settings()
 	eq(f.can_hear(false), true)
 end)
+
+clean("f07 suppressive fire: an enemy reported long ago is not given away either", function()
+	local core, f, got = start({ ["zm/f07/need_sight"] = false })
+	H.add_companion_squad(1, { 11 })
+	local a = make_soldier(11, v(5, 0, 0), { [50] = true }, { sees = false })
+	local e = make_soldier(50, v(0, 0, 100), { [0] = true })
+	online(11, 50)
+	a._enemy = e
+	H.clock = 10000 ; f.scan(H.clock) ; eq(#got, 1)
+	H.clock = 600000
+	f.order_suppressive_fire(v(0, 0, 100))
+	f.scan(H.clock) ; eq(#got, 1)
+end)
+
+clean("f07 ringing ears: the radio answer to a laser ping is lost without the ComTac", function()
+	local _, f = start(nil, { items = { zm_f07_radio = true } })
+	online()
+	make_mate(11, v(5, 0, 0))
+	H.add_companion_squad(1, { 11 })
+	zm_f13_hearing.add_blast(1.0, false)
+	eq(f.on_vector21_lased({ range = 300, azimuth = 10, now = 10000 }), false)
+	db.actor._items.zm_comtac = true
+	eq(f.on_vector21_lased({ range = 300, azimuth = 10, now = 10100 }), true, "no cooldown from the lost one")
+end)

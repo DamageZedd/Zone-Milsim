@@ -20,7 +20,8 @@ local BUDDY_LASE_CD_S = 8
 local DOT_MS, MAX_DOTS = 8000, 3
 local DEAF_TRAUMA, DEAF_NOTE_MS = 0.35, 30000
 local MARK_M, MARK_RADIUS_M = 1000, 10
-local ORDER_MEMORY_MS = 60000 -- an NPC forgets an enemy it has not seen for this long
+local ORDER_MEMORY_MS = 600000 -- longer than any combat mod lets an NPC remember an unseen enemy
+local REPORTED_MS = 60000 -- a contact reported this lately is no secret
 local ENEMY = 2 -- game_object.enemy
 
 local floor, atan2, deg = math.floor, math.atan2, math.deg
@@ -320,7 +321,9 @@ local function point_out(npc, list, enemies, now)
 				c.told = true
 				enemies[#enemies + 1] = c.id
 			end
-			if not last_contact[c.id] and not safe(npc, "see", c.obj) then ordered[c.id] = now + ORDER_MEMORY_MS end
+			local t = last_contact[c.id]
+			local known = t and now - t < REPORTED_MS
+			if not known and not safe(npc, "see", c.obj) then ordered[c.id] = now + ORDER_MEMORY_MS end
 		end
 	end
 end
@@ -407,6 +410,10 @@ function on_vector21_lased(e)
 
 	local buddy = find_radio_buddy(actor, apos)
 	if not buddy then return false end
+	if not can_hear(true) then
+		note_unheard(true, now)
+		return false
+	end
 
 	local azim = tonumber(e.azimuth) or tonumber(e.azim_deg) or 0
 	local brg = floor(azim + 0.5) % 360
