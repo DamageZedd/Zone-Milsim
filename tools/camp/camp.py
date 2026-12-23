@@ -8,6 +8,8 @@ import bpy, math, os, random, struct, sys
 from collections import defaultdict
 from mathutils import Vector as V, noise
 from mathutils.bvhtree import BVHTree
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from signs import cell
 
 WORK, OUT = [os.path.abspath(a) for a in sys.argv[sys.argv.index("--") + 1:][:2]]
 random.seed(7)
@@ -17,7 +19,7 @@ SOLID, CUT, GLASS, LAMP = "def_shaders\\def_vertex", "def_shaders\\def_aref_v", 
 MATS = {
     "grass": ("detail\\ground_grass_01", "grass", 9, SOLID), "dirt": ("detail\\ground_earth_04", "earth", 9, SOLID), "range": ("detail\\ground_grass_03", "grass", 9, SOLID),
     "pine": ("lfo\\lfo_trees\\pine\\trees_atp_pine", "bush", 1, CUT), "bark": ("lfo\\lfo_trees\\bark\\trees_atp_pine_bark", "tree_trunk", 1.5, SOLID), "bush": ("lfo\\lfo_trees\\bushes\\trees_bushes_01", "bush", 1, CUT),
-    "gravel": ("detail\\detail_grnd_pebbles", "gravel", 5, SOLID), "asphalt": ("detail\\ground_asphalt_01", "asphalt", 7, SOLID),
+    "gravel": ("detail\\detail_grnd_pebbles", "gravel", 2.6, SOLID), "asphalt": ("detail\\ground_asphalt_01", "asphalt", 7, SOLID),
     "pad": ("detail\\detail_grnd_plates", "concrete", 4, SOLID), "concrete": ("crete\\crete_beton_1", "concrete", 3, SOLID),
     "conc_wall": ("crete\\crete_beton_4", "concrete", 3, SOLID), "block": ("ston\\ston_bricks3", "bricks", 2, SOLID),
     "stucco": ("wall\\wall_stucco_05", "concrete", 3, SOLID), "steel": ("mtl\\mtl_balka_ch_01", "metal", 1.5, SOLID),
@@ -28,6 +30,7 @@ MATS = {
     "canvas": ("prop\\prop_brezent", "cloth", 2, SOLID), "door": ("door\\door_metal_01", "metal", 2.2, SOLID),
     "fence": ("mtl\\mtl_fence2", "setka_rabica", 2, CUT), "wire": ("prop\\prop_barbwire2", "setka_rabica", 2, CUT),
     "glass": ("glas\\glas_dirt", "glass", 2, GLASS), "lamp": ("prop\\prop_lampa_galogen", "metal", 1, LAMP),
+    "sign": ("zm\\zm_camp_signs", "metal", 1, SOLID), "rubber": ("mtl\\mtl_bochka_02", "wood", 1, SOLID), "drum": ("mtl\\mtl_barrel_01", "metal", 1, SOLID), "line": ("wood\\wood_white_painted_01", "asphalt", 3, SOLID),
     "white": ("wood\\wood_white_painted_01", "wood", 2, SOLID), "red": ("wall\\wall_red_01", "wood", 2, SOLID),
 }
 FACES = []                                           # (corners, material, uv or None, solid for walking)
@@ -81,9 +84,70 @@ def wall(x0, y0, x1, y1, h, t, m, holes=(), z=0):
         c = a.lerp(b, (p + q) / 2 / L)
         box(c.x, c.y, z + lo, q - p, t, hi - lo, m, turn, block=lo < 1 and z < 1)
     p = 0
+    for s, w, lo, hi in sorted(holes) if m in ("stucco", "block", "conc_wall") and t > .2 else ():
+        g = lambda o, l, zz, hh, th, mm, wide=.0: (lambda c: box(c.x, c.y, z + zz, l, t + wide, hh, mm, turn, block=False))(a.lerp(b, o / L))
+        for o in (s + .04, s + w - .04): g(o, .08, lo, hi - lo, .1, "board", .04)
+        g(s + w / 2, w, hi - .08, .08, .1, "board", .04); g(s + w / 2, w + .3, hi, .2, .1, "concrete", .06)
+        if lo > .3: g(s + w / 2, w + .2, lo - .07, .07, .1, "concrete", .16); g(s + w / 2, .05, lo, hi - lo, .1, "board", -.2); g(s + w / 2, w, (lo + hi) / 2, .05, .1, "board", -.2)
     for s, w, lo, hi in sorted(holes):
         part(p, s, 0, h); part(s, s + w, 0, lo); part(s, s + w, hi, h); p = s + w
     part(p, L, 0, h)
+
+
+def sign(c, across, up, name):
+    """A board seen from the side that across x up points to; c = its middle."""
+    c, a, u = V(c), V(across) / 2, V(up) / 2
+    u0, v0, u1, v1 = cell(name)
+    quad(c - a - u, c + a - u, c + a + u, c - a + u, "sign", [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+
+
+def tube(x, y, z, r, h, m, n=12, uv=1.0):
+    for i in range(n):
+        a, b = 6.2832 * i / n, 6.2832 * (i + 1) / n
+        p, q = V((x + r * math.cos(a), y + r * math.sin(a), z)), V((x + r * math.cos(b), y + r * math.sin(b), z)); up = V((0, 0, h))
+        quad(p, q, q + up, p + up, m, [(i / n * uv, 0), ((i + 1) / n * uv, 0), ((i + 1) / n * uv, .5), (i / n * uv, .5)])
+        c = V((x, y, z + h)); quad(p + up, q + up, c, c, m, [(.5 + .4 * math.cos(a), .75 + .2 * math.sin(a)), (.5 + .4 * math.cos(b), .75 + .2 * math.sin(b)), (.5, .75), (.5, .75)], False)
+
+
+def tyres(x, y, layers=6):
+    for k in range(layers):
+        X, Y, z = x + random.uniform(-.04, .04), y + random.uniform(-.04, .04), k * .2
+        n = 10
+        for (r0, z0), (r1, z1) in zip(((.2, .16), (.33, .2), (.36, .1), (.33, 0)), ((.33, .2), (.36, .1), (.33, 0), (.2, .03))):
+            for i in range(n):
+                a, b = 6.2832 * i / n, 6.2832 * (i + 1) / n
+                q = lambda t, r, h: V((X + r * math.cos(t), Y + r * math.sin(t), z + h))
+                quad(q(a, r1, z1), q(b, r1, z1), q(b, r0, z0), q(a, r0, z0), "rubber", None, k in (0, layers - 1))
+    BLOCKED.append((x - .36, y - .36, x + .36, y + .36))
+
+
+def jersey(x0, y0, x1, y1):
+    L = math.hypot(x1 - x0, y1 - y0); f = V((x1 - x0, y1 - y0, 0)) / L; s = V((-f.y, f.x, 0)); n = max(1, round(L / 3.05))
+    pr = [(-.3, 0), (-.3, .08), (-.17, .32), (-.09, .81), (.09, .81), (.17, .32), (.3, .08), (.3, 0)]
+    for i in range(n):
+        a, b = V((x0, y0, 0)) + f * (i * L / n + .02), V((x0, y0, 0)) + f * ((i + 1) * L / n - .02)
+        for (u, z), (v, w) in zip(pr, pr[1:]): quad(b + s * u + V((0, 0, z)), a + s * u + V((0, 0, z)), a + s * v + V((0, 0, w)), b + s * v + V((0, 0, w)), "concrete")
+        for e, k in ((a, 1), (b, -1)):
+            for (u, z), (v, w) in zip(pr[:3], pr[1:4]): q = [e + s * u + V((0, 0, z)), e - s * u + V((0, 0, z)), e - s * v + V((0, 0, w)), e + s * v + V((0, 0, w))]; quad(*(q[::k]), "concrete", None, False)
+    BLOCKED.append((min(x0, x1) - .4, min(y0, y1) - .4, max(x0, x1) + .4, max(y0, y1) + .4))
+
+
+def concertina(x0, y0, x1, y1, r=.45, z=0):
+    L = math.hypot(x1 - x0, y1 - y0); f = V((x1 - x0, y1 - y0, 0)) / L; s = V((-f.y, f.x, 0)); n = int(L * 9); q = []
+    for i in range(n + 1): t = i / n; a = t * L * 7.5; q.append(V((x0, y0, z + r)) + f * t * L + s * r * math.cos(a) + V((0, 0, r * math.sin(a))))
+    for a, b in zip(q, q[1:]): d = (b - a).cross(f).normalized() * .012 if (b - a).cross(f).length > .001 else s * .012; quad(a - d, b - d, b + d, a + d, "steel", None, False); quad(a + d, b + d, b - d, a - d, "steel", None, False)
+
+
+def pallet(x, y, turn=0, load=None):
+    c, s = math.cos(turn), math.sin(turn); at = lambda a, b: (x + a * c - b * s, y + a * s + b * c)
+    for a in (-.5, 0, .5): box(*at(a, 0), 0, .1, 1.2, .1, "board", turn, block=a == 0)
+    for b in (-.5, -.25, 0, .25, .5): box(*at(0, b), .1, 1.2, .14, .025, "board", turn, block=False)
+    for i in range(load or 0): box(*at(random.uniform(-.06, .06), random.uniform(-.06, .06)), .13 + i * .42, 1.05, 1.0, .4, "ply", turn + random.uniform(-.08, .08), block=False)
+
+
+def cable(a, b, sag=1.0):
+    a, b = V(a), V(b); q = [a.lerp(b, i / 10) - V((0, 0, sag * 4 * (i / 10) * (1 - i / 10))) for i in range(11)]
+    for p, w in zip(q, q[1:]): beam(p, w, .03, "rubber")
 
 
 # ------------------------------------------------------------------ ground
@@ -106,7 +170,7 @@ def ground():
     for x in X[:-1]:
         for y in Y[:-1]:
             c = V((x + 5, y + 5, 0))
-            m = "gravel" if -170 < c.x < -4 and abs(c.y) < 120 else "dirt" if 0 < c.x < 1015 and abs(c.y) < 16 or -4 <= c.x < 12 and abs(c.y) < 80 else "range" if 0 < c.x < 1015 and abs(c.y) < 95 else "grass"
+            m = "gravel" if -170 < c.x < -4 and abs(c.y) < 120 else "dirt" if 0 < c.x < 1015 and (abs(c.y + 50) < 14 and c.x < 100 or abs(c.y) < 10 and c.x < 300 or abs(c.y - 50) < 12) or -4 <= c.x < 12 and abs(c.y) < 80 else "range" if 0 < c.x < 1015 and abs(c.y) < 95 else "grass"
             quad(*[(a, b, height(a, b)) for a, b in ((x, y), (x + 10, y), (x + 10, y + 10), (x, y + 10))], m)
 
 
@@ -181,7 +245,7 @@ def firing_line():
         box(-1.2, y, .16, 1.8, 1.0, .06, "ply", block=False); box(-1.2, y, .85, 1.7, .8, .06, "board")
         for a in (-.7, .7):
             for b in (-.3, .3): box(-1.2 + a, y + b, .16, .08, .08, .7, "board", block=False)
-        box(4.9, y, 4.15, .05, .9, .55, "white", block=False)
+        box(4.9, y, 4.15, .05, .9, .6, "white", block=False); sign((4.86, y, 4.45), (0, -.86, 0), (0, 0, .56), str(i + 1))
         if i % 4 == 3: wall(-6, y + 3, 2.2, y + 3, 2.0, .12, "ply", z=.16)
     for y in (-30, 30): tower(-20, y)
 
@@ -198,19 +262,30 @@ def tower(x, y):
     for a in (-1.4, -.8): beam((x + a, y - 2.0, 0), (x + a, y - 2.0, 6), .06, "steel")
 
 
+# sector: y from, y to, distances, frames in a row. Only the last row has a high berm; the others a lip of 0.45 m in
+# front of the frames, so that every target is in sight from the line (checked by ray in the game).
+SECTORS = ((-72, -27, (25, 50, 100), 7), (-22, 22, (100, 200, 300), 6), (27, 74, (400, 500, 600, 700, 800, 900, 1000), 4))
+
+
 def targets():
-    for d in (25, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000):
-        w = 66 if d <= 300 else 40 if d <= 600 else 26
-        if d >= 100: berm(d + 5, -w, w, 2.4 + d / 700)
-        n = 12 if d <= 200 else 8 if d <= 600 else 5
-        for i in range(n):                           # frames; the figures that fall are placed by the game
-            y = -w + 5 + i * (2 * w - 10) / (n - 1)
-            for s in (-.35, .35): box(d, y + s, 0, .06, .06, 1.9, "board", block=False)
-            box(d, y, .75, .03, .62, 1.05, "ply", block=False)
-        for s in (-1, 1):                            # distance boards, readable from the line
-            y, k = s * (w + 5), 1 + d / 500
+    for y0, y1, D, n in SECTORS:
+        for k, d in enumerate(D):
+            last = d == D[-1] and d < 1000
+            if last: berm(d + 6, y0 - 3, y1 + 3, 4.2, 12)
+            if d >= 100: berm(d - 2.2, y0, y1, .45, 2.6)
+            step = (y1 - y0 - 6) / (n - 1 + (len(D) - 1) / len(D))
+            for i in range(n):                       # rows are set off sideways: none stands behind another
+                y = y0 + 3 + (i + k / len(D)) * step; h = .75 + d / 2500
+                for q in (-.35, .35): box(d, y + q, 0, .06, .06, h + 1.15, "board", block=False)
+                box(d, y, h, .03, .62, 1.05, "ply", block=False)
+            y, k = y1 + 1.5 if d < 400 else y1 + 2.5, 1 + d / 500
             for q in (-.6, .6): box(d, y + q * k, 0, .12 * k, .12 * k, 2.2 * k, "board", block=False)
-            box(d - .05, y, 1.0 * k, .06, 1.6 * k, 1.2 * k, "white", block=False)
+            box(d - .05, y, 1.0 * k, .06, 1.8 * k, 1.2 * k, "white", block=False); sign((d - .1, y, 1.6 * k), (0, -1.74 * k, 0), (0, 0, 1.14 * k), str(d))
+    for y in (-24.5, 24.5):                          # low banks between the sectors
+        for x in range(14, 320, 6):
+            q = lambda k, X: V((X, y + (-1.8, -.5, .5, 1.8)[k], (0, 1.1, 1.1, 0)[k] * (1 + noise.noise(V((X / 9, k, y))) * .2)))
+            for k in range(3): quad(q(k, x), q(k, x + 6), q(k + 1, x + 6), q(k + 1, x), "range")
+        BLOCKED.append((14, y - 1.8, 320, y + 1.8))
     for d in (200, 500, 800):                        # wind flags
         for s in (-1, 1): box(d, s * 78, 0, .12, .12, 7, "steel"); quad((d, s * 78, 5.9), (d, s * 78 + 1.8, 5.7), (d, s * 78 + 1.8, 6.6), (d, s * 78, 6.9), "red", solid=False)
     for s in (-1, 1):                                # side berms along the first 300 m
@@ -264,7 +339,10 @@ def house(x, y, w, d, floors, m, doors="s"):
         wall(x + X, y - Y, x + X, y + Y, 3.0, t, m, holes(d, False), z); wall(x - X, y + Y, x - X, y - Y, 3.0, t, m, holes(d, True), z)
         wall(x, y - Y, x, y + Y, 3.0, .16, "conc_wall", [(d * .3, 1.1, 0, 2.2)], z)
         box(x, y, z + 3.0, w + .3, d + .3, .14, "concrete", bottom=True)
-    box(x, y, floors * 3.1 + .02, w + .5, d + .5, .1, "roof")
+    z = floors * 3.1 + .04
+    for q in ((-w / 2, -d / 2, w / 2, -d / 2), (w / 2, -d / 2, w / 2, d / 2), (w / 2, d / 2, -w / 2, d / 2), (-w / 2, d / 2, -w / 2, -d / 2)): wall(x + q[0], y + q[1], x + q[2], y + q[3], .55, .22, m, z=z); wall(x + q[0], y + q[1], x + q[2], y + q[3], .08, .34, "concrete", z=z + .55)
+    slab((x - w / 2, y - d / 2, z + .03), (x + w / 2, y - d / 2, z + .03), (x + w / 2, y + d / 2, z + .03), (x - w / 2, y + d / 2, z + .03), "asphalt")
+    for a in (-1, 1): beam((x + a * (w / 2 + .1), y - d / 2 - .24, .1), (x + a * (w / 2 + .1), y - d / 2 - .24, z + .3), .1, "steel")
 
 
 def kill_house(x, y):
@@ -344,10 +422,12 @@ def mast(x, y, h=11):
     for q in (-.7, 0, .7): box(x + q, y, h - .28, .45, .3, .28, "lamp", block=False, bottom=True)
 
 
-def board(x, y, turn=0, w=2.6):
+def board(x, y, turn=0, w=2.6, name=None):
     c, s = math.cos(turn), math.sin(turn)
     for q in (-w / 2 + .1, w / 2 - .1): box(x + q * c, y + q * s, 0, .1, .1, 2.35, "board", turn, block=False)
-    box(x, y, .95, w, .06, 1.35, "white", turn); box(x, y, 2.3, w + .4, .5, .06, "roof", turn, block=False, bottom=True)
+    if name:
+        for k in (-1, 1): sign((x + s * k * .04, y - c * k * .04, 1.95), (c * k * (w - .1), s * k * (w - .1), 0), (0, 0, .5), name)
+    box(x, y, .95, w, .06, 1.35, "ply", turn); box(x, y, 2.3, w + .4, .5, .06, "roof", turn, block=False, bottom=True)
 
 
 def camp():
@@ -358,7 +438,10 @@ def camp():
     for i in range(3): hut(-146, 18 + 15 * i)
     box(-76, 35, 0, 1.6, 1.6, .4, "concrete"); beam((-76, 35, .3), (-76, 35, 12), .14, "steel"); quad((-76, 35, 10.1), (-76, 37.6, 9.9), (-76, 37.6, 11.4), (-76, 35, 11.7), "red", solid=False)
     # 2 scopes bench under a small roof, 4 devices, 5 spotters behind the line
-    for y in (-52, -18, 18, 52): board(-17, y, math.pi / 2)
+    for y, n in ((-52, "4 SPOTTER"), (-18, "2 FIRING RANGE"), (18, "1 SCOPES"), (52, "3 DEVICES")): board(-17.5, y, math.pi / 2, name=n)
+    for x, y, t, n in ((-126, 12, 0, "BARRACKS"), (-88, -45, math.pi / 2, "6 SQUAD LANE"), (-101, -84, math.pi / 2, "7 KILL HOUSE"), (-46.5, -35, math.pi / 2, "8 AID POST"), (-17.5, -64, math.pi / 2, "5 MOVING TARGETS"), (-17.5, 5, math.pi / 2, "EYES AND EARS")): board(x, y, t, name=n)
+    for s in (-1, 1): box(-184, s * 6.6, 0, .35, .35, 5.6, "steel")
+    beam((-184, -6.6, 5.4), (-184, 6.6, 5.4), .3, "steel"); box(-184, 0, 4.0, .14, 8, 1.3, "ply", bottom=True); sign((-184.09, 0, 4.65), (0, -7.8, 0), (0, 0, 1.2), "MILSIM BOOT CAMP"); sign((-183.91, 0, 4.65), (0, 7.8, 0), (0, 0, 1.2), "MILSIM BOOT CAMP")
     # 7 city block
     for i, (x, y, w, d, f, m) in enumerate(((-140, -30, 12, 9, 2, "stucco"), (-122, -32, 10, 12, 1, "block"), (-104, -29, 12, 9, 2, "conc_wall"), (-140, -58, 11, 10, 1, "block"), (-120, -60, 13, 9, 3, "stucco"), (-100, -58, 10, 12, 1, "conc_wall"))): house(x, y, w, d, f, m)
     strip(-150, -49, -92, -41, "asphalt"); container(-112, -45, .2); container(-131, -46, 1.4); sandbags(-126, -41.5, -121, -41.5); sandbags(-107, -48, -103, -48)
@@ -372,6 +455,17 @@ def camp():
     fence([(-180, 6), (-180, 118), (-24, 118), (-24, 82), (8, 82)]); fence([(-180, -6), (-180, -118), (-24, -118), (-24, -82), (8, -82)])
     for q in ((-64, 8), (-64, -8), (-130, 8), (-130, -8), (-24, 62), (-24, -62), (-90, -72), (-90, 66)): mast(*q)
     for y in (-60, -36, -12, 12, 36, 60): sandbags(9, y - 1.4, 9, y + 1.4, 4)
+    # what a camp collects: barriers, tyres, wire, drums, pallets, cables, road lines
+    for x in range(-164, -20, 6): strip(x, -.07, x + 3, .07, "line", .045)
+    for s in (-1, 1): strip(-178, s * 4.7 - .06, -62, s * 4.7 + .06, "line", .045)
+    for i in range(8): strip(-118 + i * 6, 16, -117.88 + i * 6, 30, "line", .055)
+    jersey(-164, -3.4, -158, -3.4); jersey(-158, 3.4, -152, 3.4); jersey(-151, -46.5, -151, -43.5); jersey(-92, -41, -86, -41); jersey(-40, 8, -28, 8); jersey(-40, -8, -28, -8)
+    for i in range(12): tyres(-134 + i * .74, -78.9, 5 + i % 2); tyres(-114 + i * .74, -78.9, 6)
+    for i in range(6): tyres(-117.5, -50 + i * .74, 4)
+    concertina(-178.6, 8, -178.6, 116); concertina(-178.6, -116, -178.6, -8); concertina(-140, -37.5, -128, -38.5); concertina(-115, -50.5, -108, -52)
+    for x, y in ((-70, 88), (-69.2, 88.3), (-69.6, 89), (-44, -14), (-43.3, -14.4), (-135, -52), (-24, 40), (-24.8, 40.2), (-150, 10.5), (-106, -75)): tube(x, y, 0, .29, .88, "drum"); BLOCKED.append((x - .3, y - .3, x + .3, y + .3))
+    for i, (x, y, k) in enumerate(((-66, 84, 2), (-64.4, 84.2, 3), (-66.2, 86, 0), (-62.6, 84, 1), (-48, -20, 2), (-27, -34, 1), (-22, 46, 2), (-22, 47.6, 1))): pallet(x, y, i * .13, k)
+    M = [(-130, 8), (-64, 8), (-24, 62)]; [cable((*a, 10.6), (*b, 10.6), 1.6) for a, b in zip(M, M[1:])]; cable((-130, -8, 10.6), (-64, -8, 10.6), 1.6); cable((-64, -8, 10.6), (-24, -62, 10.6), 1.6)
 
 
 # ------------------------------------------------------------------ light, meshes, export
@@ -411,7 +505,7 @@ def light():
                 full = max(t, 8.0)
                 memo[k] = .12 + .88 * (s / full) ** .8
             g = memo[k]
-            if m in ("grass", "range", "dirt", "gravel", "asphalt"): g *= .86 + .30 * noise.noise(V((p.x / 23, p.y / 23, 1))) + .14 * noise.noise(V((p.x / 7, p.y / 7, 5)))      # hides the tiling
+            if m in ("grass", "range", "dirt", "gravel", "asphalt"): g *= {"asphalt": .55, "gravel": .72}.get(m, .86) + .30 * noise.noise(V((p.x / 23, p.y / 23, 1))) + .14 * noise.noise(V((p.x / 7, p.y / 7, 5)))      # hides the tiling
             if m in ("pine", "bush"): g = .42 + .3 * random.random()
             row.append(max(.05, min(1, g)))
         out.append(row)

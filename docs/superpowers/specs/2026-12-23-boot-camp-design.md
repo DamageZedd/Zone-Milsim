@@ -19,8 +19,13 @@ last lines, player alive, walls and blocks at their places by ray, 79 to 91 FPS 
 
 Learned: the level needs one light marked as sun (type 3); textures take their name from the Blender node; vertex light with the share of open sky
 in "Hemi" gives soft shade without light maps; a new game writes "player - autosave", which overwrote the user's file of that name once (put back
-from a backup taken just before). The camp must never do that: own player name and no saving. Not tried yet: people walking there, the menus,
-the way back, how the mod's own systems run there.
+from a backup taken just before). The camp must never do that: own player name and no saving. 
+
+Third and fourth pass: own signs (`signs.py`), gate, lane and distance boards, window frames, barriers, tyres, wire. The range has three sectors
+(25-100, 100-300, 400-1000 m) because one row of berms hid everything behind it; now every one of the 67 targets is in sight from the line, checked by
+ray, 1000 m included. Four soldiers put there by script stand, live and walk on our walk map.
+Not tried yet: the menus, the way back, how the mod's own systems run there, enemies and companions with orders, night. Known faults: the fence is
+a lattice, not chain link; the ground shows its tiling from above and has hard edges.
 
 ## Quality plan (the user: "high quality AAA feel like a real military boot camp training area")
 
