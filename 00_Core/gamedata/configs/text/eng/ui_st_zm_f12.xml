@@ -24,6 +24,12 @@
 	<string id="ui_mcm_zm_f12_mirage_thresh">
 		<text>Mirage heat threshold</text>
 	</string>
+	<string id="ui_mcm_zm_f12_heat_spread">
+		<text>Spread of a hot barrel</text>
+	</string>
+	<string id="ui_mcm_zm_f12_heat_spread_desc">
+		<text>How much the group opens at full barrel heat (1 = off). It starts at heat 45.</text>
+	</string>
 	<string id="ui_st_zm_f12_name">
 		<text>Weapon Handling</text>
 	</string>

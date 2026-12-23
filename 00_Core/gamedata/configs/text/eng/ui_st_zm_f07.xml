@@ -36,6 +36,12 @@
 	<string id="ui_mcm_zm_f07_center_text_desc">
 		<text>Show callouts as centre-screen text instead of PDA messages.</text>
 	</string>
+	<string id="ui_mcm_zm_f07_contact_dot">
+		<text>Dot on radio reports</text>
+	</string>
+	<string id="ui_mcm_zm_f07_contact_dot_desc">
+		<text>A contact reported by radio is marked with a dot for a few seconds, at the place where the enemy was when it was reported.</text>
+	</string>
 	<string id="ui_mcm_zm_f07_voice_m">
 		<text>Voice range (m)</text>
 	</string>
@@ -68,6 +74,12 @@
 	</string>
 	<string id="ui_st_zm_f07_name">
 		<text>Contact Callouts</text>
+	</string>
+	<string id="ui_st_zm_f07_deaf_voice">
+		<text>You cannot make out what they are shouting</text>
+	</string>
+	<string id="ui_st_zm_f07_deaf_radio">
+		<text>You cannot make out the radio</text>
 	</string>
 	<string id="ui_st_zm_f07_callout">
 		<text>Contact, %s, %s meters!</text>

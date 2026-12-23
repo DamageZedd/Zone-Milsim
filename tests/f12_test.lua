@@ -62,3 +62,58 @@ test("f12 works with engine weapons, whose functions are on cast_Weapon()", func
 	eq(actor_menu.msgs[#actor_menu.msgs], "ui_st_zm_f12_mag_almost_empty")
 	done()
 end)
+
+-- engine weapon: dispersion on cast_Weapon(), kept as given
+local function gun(id, disp)
+	local c = { disp = disp, GetAmmoElapsed = function() return 20 end, GetAmmoMagSize = function() return 30 end }
+	function c:GetFireDispersion() return self.disp end
+	function c:SetFireDispersion(x) self.disp = x end
+	local w = { c = c, id = function() return id end, get_ammo_in_magazine = function() return 20 end, cast_Weapon = function() return c end }
+	H.objects[id] = w
+	return w
+end
+local function near(a, b) return math.abs(a - b) < 1e-6 end
+local function fire(w, n) for _ = 1, n do H.fire("actor_on_weapon_fired", db.actor, w) end end
+local function cool(s) for _ = 1, s * 2 do H.clock = H.clock + 500 ; H.fire("actor_on_update") end end
+
+test("f12 a hot barrel opens the group without a scope and closes it when it cools", function()
+	setup()
+	local w = gun(61, 0.004)
+	db.actor.active_item = function() return w end
+	fire(w, 12) ; ok(near(w.c.disp, 0.004), "42: still tight")
+	fire(w, 3) ; ok(w.c.disp > 0.004 and w.c.disp < 0.0056, "52.5: a little")
+	fire(w, 40) ; ok(near(w.c.disp, 0.008), "twice at 100, however many shots: " .. w.c.disp)
+	cool(60)
+	ok(near(w.c.disp, 0.004), "restored: " .. w.c.disp)
+	done()
+end)
+
+test("f12 dispersion goes back on switch, save and disable, and is never multiplied twice", function()
+	setup()
+	local a, b = gun(62, 0.004), gun(63, 0.002)
+	local held = a
+	db.actor.active_item = function() return held end
+	fire(a, 40) ; ok(near(a.c.disp, 0.008))
+	held = b ; cool(0.5)
+	ok(near(a.c.disp, 0.004), "put away") ; ok(near(b.c.disp, 0.002), "the other one is cold")
+	held = a ; cool(0.5)
+	ok(a.c.disp > 0.0075, "still hot when drawn again")
+	local m = {} ; H.fire("save_state", m)
+	ok(near(a.c.disp, 0.004), "saved clean")
+	cool(0.5) ; ok(a.c.disp > 0.0075 and a.c.disp <= 0.008)
+	zm_f12_weapons.zm_feature.on_disable()
+	ok(near(a.c.disp, 0.004), "disabled")
+	held = nil ; cool(0.5)
+	done()
+end)
+
+test("f12 an upgrade fitted while the barrel is hot is kept", function()
+	setup()
+	local w = gun(64, 0.004)
+	db.actor.active_item = function() return w end
+	fire(w, 40)
+	w.c.disp = w.c.disp - 0.001
+	cool(60)
+	ok(near(w.c.disp, 0.003), "base with the upgrade: " .. w.c.disp)
+	done()
+end)

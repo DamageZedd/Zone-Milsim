@@ -7,6 +7,8 @@
 	- Barrel heat & mirage: sustained fire heats the barrel; cools over time;
 	  above mirage_thresh, zooming adds subtle heat-shimmer PPE (removed on
 	  zoom-out, cool-down, switch, or disable). Never touches F08 recoil fields.
+	- A hot barrel opens the group: from HOT on the weapon's own dispersion grows
+	  up to heat_spread times at 100, and goes back when it cools or is put away.
 --]]
 
 local FID = "f12"
@@ -18,6 +20,8 @@ local PPE_FILE = "thermal.ppe"
 local DEFAULT_KEY_MAG = (DIK_keys ~= nil and DIK_keys.DIK_COMMA) or 51
 
 local heat = {}         -- weapon_id -> 0..100
+local HOT = 45
+local spread = nil      -- { id, base, set }: dispersion before ours, and what we last wrote
 local mirage_on = false
 local last_cool = nil
 
@@ -194,6 +198,54 @@ local function update_mirage()
 	end
 end
 
+function spread_mult(h)
+	local top = mmax(1, tonumber(cfg("heat_spread", 2)) or 2)
+	return 1 + (top - 1) * mmin(1, mmax(0, (h - HOT) / (100 - HOT)))
+end
+
+local function near(a, b) return math.abs(a - b) <= 1e-4 * math.abs(b) + 1e-9 end     -- the engine keeps 32 bit
+
+-- An upgrade adds to what is there, ours included: only its part goes into the base.
+local function refresh_base(w)
+	local cur = safe(w, "GetFireDispersion")
+	if type(cur) ~= "number" or near(cur, spread.set) then return end
+	local base = near(cur, spread.base) and spread.base or cur - (spread.set - spread.base)
+	spread.base, spread.set = base > 0 and base or cur, cur
+end
+
+local function restore_spread()
+	if not spread then return end
+	local w = level and level.object_by_id and level.object_by_id(spread.id)
+	if w then
+		refresh_base(w)
+		safe(w, "SetFireDispersion", spread.base)
+	end
+	spread = nil
+end
+
+-- W.P.O. Overhaul writes the dispersion itself, for barrel heat too.
+local function other_owner() return rawget(_G, "zzzzzzzzzzz_wpo_barrel_hardcore") ~= nil end
+
+local function update_spread()
+	local w = active_weapon()
+	local id = w and safe(w, "id")
+	if spread and spread.id ~= id then restore_spread() end
+	local mult = id and cfg("heat_enabled", true) and not other_owner() and spread_mult(get_heat(id)) or 1
+	if mult <= 1 then restore_spread() return end
+	if not spread then
+		local base = safe(w, "GetFireDispersion")
+		if type(base) ~= "number" or base <= 0 then return end
+		spread = { id = id, base = base, set = base }
+	else
+		refresh_base(w)
+	end
+	local want = spread.base * mult
+	if not near(want, spread.set) then
+		safe(w, "SetFireDispersion", want)
+		spread.set = want
+	end
+end
+
 local function on_weapon_fired(obj, wpn)
 	if not zm_core.enabled(FID) then return end
 	local w = wpn or active_weapon()
@@ -210,6 +262,7 @@ local function on_weapon_fired(obj, wpn)
 			hud_msg(gt("ui_st_zm_f12_overheat"), 3)
 			zm_core.emit("f12_overheat", id, nxt)
 		end
+		update_spread()
 	end
 
 	if cfg("low_ammo_cue", true) then
@@ -223,7 +276,7 @@ end
 local function cool_tick(now)
 	local dt = last_cool and ((now - last_cool) / 1000) or 0.5
 	last_cool = now
-	if not next(heat) and not mirage_on then return end
+	if not next(heat) and not mirage_on and not spread then return end
 	local rate = tonumber(cfg("cool_rate", 3.0)) or 3.0
 	local drop = rate * mmax(0, dt)
 	for id, v in pairs(heat) do
@@ -231,6 +284,7 @@ local function cool_tick(now)
 		if nv <= 0.1 then heat[id] = nil else heat[id] = nv end
 	end
 	update_mirage()
+	update_spread()
 end
 
 local function on_key_press(dik)
@@ -240,7 +294,9 @@ local function on_key_press(dik)
 	end
 end
 
+-- The weapons are made anew from the config: forget, do not restore.
 local function on_net_destroy()
+	spread = nil
 	mirage_on = false
 	last_cool = nil
 end
@@ -255,6 +311,7 @@ zm_feature = {
 		heat_per_shot = 3.5,
 		cool_rate = 3.0,
 		mirage_thresh = 45,
+		heat_spread = 2,
 	},
 
 	mcm_options = function()
@@ -266,6 +323,7 @@ zm_feature = {
 			{ id = "heat_per_shot", type = "track", val = 2, min = 1, max = 10, step = 0.5, def = 3.5 },
 			{ id = "cool_rate", type = "track", val = 2, min = 0.5, max = 10, step = 0.5, def = 3.0 },
 			{ id = "mirage_thresh", type = "track", val = 2, min = 20, max = 90, step = 5, def = 45 },
+			{ id = "heat_spread", type = "track", val = 2, min = 1, max = 4, step = 0.25, def = 2 },
 		}
 	end,
 
@@ -276,10 +334,12 @@ zm_feature = {
 
 	on_disable = function()
 		clear_mirage()
+		restore_spread()
 		zm_core.dbg(FID, "disabled")
 	end,
 
 	save = function(t)
+		restore_spread() -- a saved weapon must never carry ours
 		t.v = 1
 		local h = {}
 		for id, v in pairs(heat) do h[tostring(id)] = v end
@@ -288,6 +348,7 @@ zm_feature = {
 
 	load = function(t)
 		clear_mirage()
+		restore_spread()
 		heat, last_cool = {}, nil
 		if type(t) == "table" and type(t.heat) == "table" then
 			for k, v in pairs(t.heat) do

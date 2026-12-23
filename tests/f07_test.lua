@@ -147,3 +147,161 @@ test("f07 disabled feature does not call out (tick gated)", function()
 	H.clock = 10000 ; H.fire("actor_on_update")
 	eq(#got, 0)
 end)
+
+-- ------------------------------------------------------------ order, dot, hearing
+-- NPC with relations by id (2 = enemy) that records what it was told.
+local function make_soldier(id, pos, foes, opts)
+	local n = make_mate(id, pos, nil, opts)
+	n._alive = not (opts and opts.dead)
+	n.told, n.gw = {}, {}
+	function n:relation(o) return foes[o:id()] and 2 or 0 end
+	function n:make_object_visible_somewhen(o) self.told[o:id()] = "seen" end
+	function n:enable_memory_object(o, on) if on and self.told[o:id()] then self.told[o:id()] = "known" end end
+	function n:force_set_goodwill(v, o) self.gw[o:id()] = v end
+	return n
+end
+
+local function online(...)
+	db.OnlineStalkers = { ... }
+	rawset(_G, "IsStalker", function() return true end)
+	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) table.insert(actor_menu.msgs, s) end })
+end
+
+local function engine_off()
+	for _, k in ipairs({ "IsStalker", "actor_menu", "device", "ray_pick", "zm_f07_dot_ui" }) do rawset(_G, k, nil) end
+	db.OnlineStalkers = nil
+end
+
+local function clean(name, fn)
+	test(name, function()
+		local okk, err = pcall(fn)
+		engine_off()
+		if not okk then error(err, 0) end
+	end)
+end
+
+clean("f07 suppressive fire: every responding companion learns the enemies near the mark only", function()
+	local core, f = start()
+	H.add_companion_squad(1, { 11, 12, 13 })
+	local a = make_soldier(11, v(5, 0, 0), { [50] = true, [51] = true, [52] = true })
+	local b = make_soldier(12, v(-5, 0, 0), {})
+	local far = make_soldier(13, v(500, 0, 0), { [50] = true })
+	local e = make_soldier(50, v(0, 0, 105), { [0] = true })
+	make_soldier(51, v(0, 0, 140), { [0] = true })              -- too far from the mark
+	make_soldier(52, v(0, 0, 100), { [0] = true }, { dead = true })
+	make_soldier(53, v(0, 0, 100), {})                          -- neutral to everybody
+	online(11, 12, 13, 50, 51, 52, 53)
+	local ev
+	core.on("f07_suppress_order", function(x) ev = x end, "core")
+	eq(f.order_suppressive_fire(v(0, 0, 100)), 2)
+	eq(a.told[50], "known") ; eq(b.told[50], "known") ; eq(far.told[50], nil, "out of voice range")
+	eq(a.told[51], nil) ; eq(a.told[52], nil) ; eq(a.told[53], nil)
+	eq(a.gw[50], nil, "already hostile") ; eq(b.gw[50], -3000, "made hostile") ; eq(e.gw[12], -3000)
+	eq(#ev.enemies, 1) ; eq(ev.enemies[1], 50)
+	local with = actor_menu.msgs[1]
+	eq(f.order_suppressive_fire(v(0, 0, 300)), 2, "answered with nobody there")
+	eq(#ev.enemies, 0)
+	eq(actor_menu.msgs[2], with, "the answer does not give enemies away")
+end)
+
+clean("f07 suppressive fire: the mark comes from a ray up to 1000 m, set up through setters", function()
+	local core, f = start()
+	H.add_companion_squad(1, { 11 })
+	make_soldier(11, v(5, 0, 0), {})
+	online(11)
+	local ray, dist
+	rawset(_G, "device", function() return { cam_pos = v(0, 2, 0), cam_dir = v(0, 0, 1) } end)
+	rawset(_G, "ray_pick", function(...)
+		eq(select("#", ...), 0, "no constructor arguments")
+		ray = {}
+		for _, k in ipairs({ "position", "direction", "flags", "range", "ignore_object" }) do
+			ray["set_" .. k] = function(self, x) self[k] = x end
+		end
+		function ray:query() return dist ~= nil end
+		function ray:get_distance() return dist end
+		return ray
+	end)
+	local ev
+	core.on("f07_suppress_order", function(x) ev = x end, "core")
+	eq(f.order_suppressive_fire(), 0, "sky") ; eq(ev, nil)
+	dist = 420
+	eq(f.order_suppressive_fire(), 1)
+	eq(ev.pos.z, 420) ; eq(ev.pos.y, 2)
+	eq(ray.range, 1000) ; eq(ray.flags, 3) ; eq(ray.ignore_object, db.actor)
+end)
+
+clean("f07 suppressive fire: an unseen enemy is not reported because of the order", function()
+	local core, f, got = start({ ["zm/f07/need_sight"] = false })
+	H.add_companion_squad(1, { 11 })
+	local a = make_soldier(11, v(5, 0, 0), { [50] = true }, { sees = false })
+	local e = make_soldier(50, v(0, 0, 100), { [0] = true })
+	online(11, 50)
+	H.clock = 10000
+	f.order_suppressive_fire(v(0, 0, 100))
+	a._enemy = e
+	f.scan(H.clock) ; eq(#got, 0, "known from the order only")
+	a._sees = true
+	f.scan(H.clock) ; eq(#got, 1, "seen now")
+end)
+
+clean("f07 a radio report leaves a dot where the enemy was; a shout does not", function()
+	local shown
+	local _, f, got = start(nil, { items = { zm_f07_radio = true } })
+	rawset(_G, "zm_f07_dot_ui", { show = function(on) shown = on end })
+	local pos = v(250, 0, 0)
+	local e = H.make_npc(50, { pos = pos })
+	make_mate(11, v(200, 0, 0), e)
+	H.add_companion_squad(1, { 11 })
+	H.clock = 10000 ; f.scan(H.clock)
+	eq(#got, 1) ; eq(#f.contact_dots(), 1) ; eq(shown, true)
+	pos.x = 280
+	eq(f.contact_dots()[1].x, 250, "does not follow")
+	H.clock = 17900 ; eq(#f.contact_dots(), 1)
+	H.clock = 18100 ; H.fire("actor_on_update")
+	eq(#f.contact_dots(), 0) ; eq(shown, false)
+
+	_, f, got = start()
+	make_mate(12, v(5, 0, 0), H.make_npc(51, { pos = v(50, 0, 0) }))
+	H.add_companion_squad(1, { 12 })
+	H.clock = 60000 ; f.scan(H.clock)
+	eq(#got, 1) ; eq(#f.contact_dots(), 0, "voice: words only")
+end)
+
+clean("f07 contact_dot off: no dot", function()
+	local _, f, got = start({ ["zm/f07/contact_dot"] = false }, { items = { zm_f07_radio = true } })
+	make_mate(11, v(200, 0, 0), H.make_npc(50, { pos = v(250, 0, 0) }))
+	H.add_companion_squad(1, { 11 })
+	H.clock = 10000 ; f.scan(H.clock)
+	eq(#got, 1) ; eq(#f.contact_dots(), 0)
+end)
+
+clean("f07 ringing ears: shouts are lost, noticed every 30 s, and cost no cooldown", function()
+	local core, f, got = start()
+	online()
+	make_mate(11, v(5, 0, 0), H.make_npc(50, { pos = v(0, 0, 50) }))
+	H.add_companion_squad(1, { 11 })
+	zm_f13_hearing.add_blast(1.0, false)
+	H.clock = 10000 ; f.scan(H.clock)
+	H.clock = 12000 ; f.scan(H.clock)
+	eq(#got, 0) ; eq(#actor_menu.msgs, 2, "ringing message and one notice")
+	H.clock = 41000 ; f.scan(H.clock)
+	eq(#actor_menu.msgs, 3, "again after 30 s")
+	zm_f13_hearing.zm_feature.on_disable()          -- ears are fine again
+	H.clock = 41100 ; f.scan(H.clock)
+	eq(#got, 1, "heard at once")
+end)
+
+clean("f07 ringing ears: radio only with the ComTac; F13 off hears everything", function()
+	local core, f, got = start(nil, { items = { zm_f07_radio = true } })
+	online()
+	make_mate(11, v(200, 0, 0), H.make_npc(50, { pos = v(250, 0, 0) }))
+	H.add_companion_squad(1, { 11 })
+	zm_f13_hearing.add_blast(1.0, false)
+	H.clock = 10000 ; f.scan(H.clock) ; eq(#got, 0)
+	db.actor._items.zm_comtac = true
+	H.clock = 11000 ; f.scan(H.clock) ; eq(#got, 1)
+	eq(f.can_hear(false), false, "a shout is still lost")
+	H.mcm_values["zm/core/f13_enabled"] = false
+	core.refresh_settings()
+	eq(f.can_hear(false), true)
+end)
