@@ -44,7 +44,9 @@ local function fake_engine(f04, opts)
 end
 
 local function boot(mcm, opts)
-	H.set_mcm(mcm or {})
+	mcm = mcm or {}
+	if mcm["zm/f04/key"] == nil then mcm["zm/f04/key"] = 66 end      -- unbound by default
+	H.set_mcm(mcm)
 	set_global("DIK_keys", H.enum({ DIK_F8 = 66 }))
 	local core = H.load_script("zm_core") ; core.on_game_start()
 	local f04 = H.load_script("zm_f04_drag") ; f04.on_game_start()

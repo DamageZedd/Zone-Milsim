@@ -428,7 +428,7 @@ end
 
 -- ----------------------------------------------------------------- input
 local function on_key_press(dik)
-	if not zm_core.enabled(FID) or dik ~= tonumber(cfg("key")) then return end
+	if not zm_core.enabled(FID) or not zm_core.is_key(dik, FID, "key") then return end
 	if cur then return release("key") end
 	if zm_core.is_actor_downed() then return end
 	local obj = try(function() return level.get_target_obj and level.get_target_obj() end)
@@ -458,7 +458,7 @@ local function on_before_key_press(dik, bind, dis, flags)
 end
 
 -- ----------------------------------------------------------------- feature contract
-local DEFAULT_KEY = (DIK_keys ~= nil and DIK_keys.DIK_F8) or 66
+local DEFAULT_KEY = -1      -- unbound: hold the use key instead (zm_prompts)
 
 zm_feature = {
 	id = FID,

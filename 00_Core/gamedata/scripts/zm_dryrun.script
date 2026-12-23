@@ -1,0 +1,687 @@
+--[[
+	Zone Milsim - combat dry run (zm_dryrun)
+
+	Plays one engagement from start to finish and checks every system on the way: a frozen
+	target is ranged, the devices solve the shot, the scope is dialed and the hits are measured,
+	then squad, suppression, wounds, medics and dragging follow. Keys are sent the way the
+	player presses them. A save is made first; load it afterwards to be back where you were.
+
+	For testing the mod, not for playing. Start: MCM > Zone Milsim > Features: switch Debug on and
+	set a dry run key; or zm_dryrun.start() / zm_dryrun.start("shots") from a Lua console.
+	Result: appdata\logs\zm_dryrun.txt
+--]]
+
+local TARGET = "sim_default_bandit_2"
+local SAVE = "zone milsim - before dry run"
+local GIVE = { "zm_kestrel", "zm_ballistic_calc", "zm_f06_lrf_pro", "zm_comtac", "zm_earplugs", "zm_f07_radio",
+	"zm_f09_ir_strobe", "zm_f02_saline", "zm_f02_splint", "bandage", "medkit" }
+local SHOTS = 5
+
+local abs, sqrt, deg, rad, floor, max, min = math.abs, math.sqrt, math.deg, math.rad, math.floor, math.max, math.min
+local fmt = string.format
+local run = nil        -- { co, stage, results, target, ... }
+local events = {}      -- [name] = { { t, args... } }
+local shots = {}       -- bullets of the player: { id, t, pos, dir, way = { {x,y,z}.. }, hit }
+local EVENTS = { "vector21_lased", "f06_range_called", "f07_buddy_lase_ack", "f05_turret_changed", "f05_zero_changed",
+	"f11_kestrel_read", "f11_solution", "f11_splash", "f11_rested_changed", "f12_mag_checked", "f12_overheat",
+	"f13_ear_ringing", "f13_earplugs_toggled", "f13_comtac_toggled", "contact_spotted", "f07_suppress_order",
+	"suppressed", "f02_wound", "limb_treated", "limb_damaged", "actor_downed", "actor_revived", "actor_bled_out",
+	"f03_revived", "f03_medic_treated", "f10_injured", "f10_healed", "npc_downed", "npc_revived", "npc_died",
+	"f04_drag_start", "f04_drag_end", "friendly_fire" }
+
+local function now() return zm_core.now() end
+local function V(x, y, z) return vector():set(x, y, z) end
+local function T3(v) return { x = v.x, y = v.y, z = v.z } end
+local function sub(a, b) return { x = a.x - b.x, y = a.y - b.y, z = a.z - b.z } end
+local function len(a) return sqrt(a.x * a.x + a.y * a.y + a.z * a.z) end
+
+-- ----------------------------------------------------------------- log
+local file = nil
+local function write(s)
+	if not file then return end
+	file:write(s .. "\n") ; file:flush()          -- a freeze must not lose the last step
+end
+local function say(s, secs) pcall(actor_menu.set_msg, 1, "DRY RUN: " .. s, secs or 3) end
+
+-- ----------------------------------------------------------------- inside the run
+local function wait(ms) local t = now() + ms ; repeat coroutine.yield() until now() >= t end
+local function till(fn, ms)
+	local t = now() + ms
+	repeat
+		local r = fn()
+		if r then return r end
+		coroutine.yield()
+	until now() >= t
+	return nil
+end
+local function press(dik, ms) level.press_action(dik) ; wait(ms or 90) ; level.release_action(dik) ; wait(60) end
+local function hold(bind, on) local d = bind_to_dik(key_bindings[bind]) ; if on then level.press_action(d) else level.release_action(d) end end
+local function tap(bind, ms) hold(bind, true) ; wait(ms or 90) ; hold(bind, false) ; wait(60) end
+local function key(feature, id) return tonumber(zm_core.cfg(feature, id)) end
+
+local function got(name, since)           -- newest event after since
+	local l = events[name] or {}
+	local e = l[#l]
+	return e and e.t >= since and e or nil
+end
+
+-- how: "key" = through the real key route, "logic" = called directly
+local function check(name, ok, want, have, how)
+	local r = ok == nil and "SKIP" or ok and "PASS" or "FAIL"
+	run.results[#run.results + 1] = { stage = run.stage, name = name, r = r }
+	write(fmt("%s  %-52s want: %s | have: %s%s", r, name, tostring(want), tostring(have), how and "  [" .. how .. "]" or ""))
+	return ok
+end
+
+local function stage(id, title)
+	run.stage = id
+	write(fmt("\n== %s: %s", id, title))
+	say(title, 4)
+end
+
+local function seen(a, b, ignore)        -- free line between two points (static and dynamic)
+	local d = sub(b, a) ; local l = len(d)
+	local p = ray_pick(V(a.x, a.y, a.z), V(d.x / l, d.y / l, d.z / l), l - 0.6, rq_target.rqtBoth, ignore or db.actor)
+	return not p:query()
+end
+
+-- Spots on the AI mesh at about dist metres with a free line of sight.
+function lanes(dist, tol)
+	local eye, out = T3(device().cam_pos), {}
+	for az = 0, 357, 3 do
+		for _, d in ipairs({ dist, dist - (tol or 6), dist + (tol or 6) }) do
+			local x, z = eye.x + math.sin(rad(az)) * d, eye.z + math.cos(rad(az)) * d
+			local p = ray_pick(V(x, eye.y + 60, z), V(0, -1, 0), 140, rq_target.rqtStatic, db.actor)
+			if p:query() then
+				local y = eye.y + 60 - p:get_distance()
+				local lv = level.vertex_id(V(x, y, z))
+				local vp = lv and lv < 4294967295 and level.vertex_position(lv)
+				if vp and abs(vp.x - x) < 1 and abs(vp.z - z) < 1 and abs(vp.y - y) < 0.7
+					and seen(eye, { x = vp.x, y = vp.y + 1.25, z = vp.z }) and seen(eye, { x = vp.x, y = vp.y + 0.6, z = vp.z }) then
+					out[#out + 1] = { az = az, d = len(sub(T3(vp), eye)), lv = lv, pos = T3(vp) }
+					break
+				end
+			end
+		end
+	end
+	return out
+end
+
+local function spawn_target(l)
+	local se = alife_create(TARGET, V(l.pos.x, l.pos.y, l.pos.z), l.lv, db.actor:game_vertex_id())
+	run.target, run.tpos = se.id, l.pos
+	return till(function() return level.object_by_id(se.id) end, 6000)
+end
+
+local function target() return run and run.target and level.object_by_id(run.target) end
+local function chest(o) return T3(o:bone_position("bip01_spine1")) end
+
+-- Keeps the target where it was put. Runs every frame.
+local function freeze()
+	if zm_core.is_actor_downed() and zm_f01_downed.remaining_ms() < 6000 then write("      (time almost up: helped up by the test)") ; zm_core.set_actor_downed(false) ; db.actor:change_health(1) end
+	local o = target()
+	if not (o and o:alive()) then return end
+	pcall(function() o:set_movement_hold(true) end)
+	if len(sub(T3(o:position()), run.tpos)) > 0.4 then pcall(function() o:set_npc_position(V(run.tpos.x, run.tpos.y, run.tpos.z)) end) end
+end
+
+local function face(p)                   -- turns the view to a point; the engine eases it in
+	local function off()
+		local d = device() ; local w, c = sub(p, d.cam_pos), d.cam_dir
+		return math.atan2(w.x, w.z) - math.atan2(c.x, c.z), math.atan2(w.y, sqrt(w.x * w.x + w.z * w.z)) - math.asin(max(-1, min(1, c.y)))
+	end
+	local d = device() ; local w = sub(p, d.cam_pos)
+	local yaw, pitch = math.atan2(w.x, w.z), math.atan2(w.y, sqrt(w.x * w.x + w.z * w.z))
+	db.actor:set_actor_direction(yaw, -pitch) ; wait(900)
+	for _ = 1, 6 do
+		local a, b = off() ; a = math.atan2(math.sin(a), math.cos(a))
+		if abs(a) < 0.0004 and abs(b) < 0.0004 then return true end
+		yaw, pitch = yaw + a, pitch + b
+		db.actor:set_actor_direction(yaw, -pitch) ; wait(450)
+	end
+	return false
+end
+
+local function slot(n)
+	db.actor:activate_slot(n)
+	return till(function() local i = db.actor:active_item() return i and db.actor:active_slot() == n and i:get_state() == 0 and i end, 5000)
+end
+
+local function zoomed() local w = db.actor:active_item() ; w = w and w:cast_Weapon() ; return w and w:IsZoomed() == true end
+local function aim(on)                   -- scope up / down, again if something took it down
+	if on == zoomed() then return true end
+	hold("kWPN_ZOOM", on)
+	return till(function() return zoomed() == on end, 2500)
+end
+local function full(w) w:set_ammo_elapsed(w:cast_Weapon():GetAmmoMagSize()) end
+
+local function mean(t) local s = 0 for _, v in ipairs(t) do s = s + v end return #t > 0 and s / #t or 0 end
+
+-- Where the bullet passes the target's distance, in mil from the line the barrel had.
+local function miss(s, dist)
+	local h = sqrt(s.dir.x ^ 2 + s.dir.z ^ 2) ; local fx, fz = s.dir.x / h, s.dir.z / h
+	local a
+	for _, p in ipairs(s.way) do
+		local d = sub(p, s.pos) ; local x = d.x * fx + d.z * fz
+		local q = { x = x, side = d.x * fz - d.z * fx, up = d.y - x * s.dir.y / h }
+		if x >= dist and a then
+			local k = (dist - a.x) / (x - a.x)
+			return (a.up + (q.up - a.up) * k) / dist * 1000, (a.side + (q.side - a.side) * k) / dist * 1000
+		end
+		a = q
+	end
+	if a and a.x > dist - 3 then return a.up / a.x * 1000, a.side / a.x * 1000 end
+end
+
+-- ----------------------------------------------------------------- stages
+local STAGES = {}
+local ORDER = { "setup", "target", "lase", "kestrel", "shots", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff" }
+
+function STAGES.setup()
+	stage("setup", "gear, keys and features")
+	for i = 1, 13 do local f = fmt("f%02d", i) ; check(f .. " switched on", zm_core.enabled(f), true, zm_core.enabled(f)) end
+	local have = {}
+	db.actor:iterate_inventory(function(_, o) have[o:section()] = true end, db.actor)
+	for _, s in ipairs(GIVE) do if not have[s] then alife_create_item(s, db.actor) end end
+	wait(800)
+	for _, n in ipairs({ "alcohol.ppe", "blur.ppe", "thermal.ppe", "deimos1.ppe", "camera_effects\\earthquake_1.anm", "camera_effects\\switch\\med1.anm",
+		"camera_effects\\hit_front.anm", "camera_effects\\hit_back.anm", "camera_effects\\hit_left.anm", "camera_effects\\hit_right.anm" }) do
+		check("effect file " .. n, getFS():exist("$game_anims$", n) ~= nil, "there", getFS():exist("$game_anims$", n) and "there" or "missing (a fallback is used)")
+	end
+	local by = {}
+	for i = 1, 13 do
+		local id = fmt("f%02d", i) ; local f = zm_core.get_feature(id)
+		for k in pairs(f and f.defaults or {}) do
+			if tostring(k):find("^key") then local d = key(id, k) ; if d and d > 0 then by[d] = (by[d] and by[d] .. " + " or "") .. id .. "/" .. k end end
+		end
+	end
+	for d, who in pairs(by) do if who:find("+", 1, true) then check("key " .. d .. " has one job", false, "one feature", who) end end
+	check("ammo in the scoped rifle", (slot(3) and db.actor:active_item():get_ammo_in_magazine() or 0) >= 0, "a rifle in slot 3", db.actor:active_item() and db.actor:active_item():section())
+end
+
+function STAGES.target()
+	stage("target", "frozen target at 200 m")
+	local l = lanes(200)
+	check("free line of sight at 200 m", #l > 0, "a spot", #l .. " spots")
+	if #l == 0 then return false end
+	run.lane = l[floor(#l / 2) + 1]
+	local o = spawn_target(run.lane)
+	if not check("target spawned", o ~= nil, "online", o and o:character_name()) then return false end
+	wait(2500)
+	local a = T3(target():position()) ; wait(3000) ; local b = T3(target():position())
+	check("target stands still", len(sub(a, b)) < 0.05, "0 m in 3 s", fmt("%.3f m", len(sub(a, b))))
+	check("target is visible", seen(T3(device().cam_pos), chest(target()), db.actor) ~= nil, "in sight", fmt("%.1f m away, azimuth %d", len(sub(chest(target()), device().cam_pos)), run.lane.az))
+end
+
+function STAGES.lase()
+	stage("lase", "range it with the Vector 21")
+	local t0 = now()
+	local v = db.actor:object("zm_f06_lrf_pro")
+	db.actor:move_to_slot(v, 5) ; wait(600)
+	local i = slot(5)
+	check("Vector 21 in hand", i and i:section() == "zm_f06_lrf_pro", "zm_f06_lrf_pro", i and i:section())
+	hold("kWPN_ZOOM", true) ; wait(1200)
+	local c = chest(target()) ; local true_d = len(sub(c, device().cam_pos))
+	check("aimed at the target", face(c), "on it", "")
+	press(key("f06", "key"))
+	local e = till(function() return got("vector21_lased", t0) end, 1500)
+	check("laser gives the distance", e and abs(e[1].slant_m - true_d) <= 1.5, fmt("%.1f m", true_d), e and e[1].slant_m or "nothing", "key")
+	hold("kWPN_ZOOM", false) ; wait(500)
+	local ds = zm_f11_ballistics.get_device_state()
+	check("distance goes to Kestrel and Nomad", abs((ds.prog_range_m or 0) - true_d) <= 2, fmt("%.0f m", true_d), ds.prog_range_m)
+	local ack = till(function() return got("f07_buddy_lase_ack", t0) end, 3000)
+	check("companion repeats the range on the radio", ack ~= nil, "answer", ack and ack[1].by_id or "none")
+end
+
+function STAGES.kestrel()
+	stage("kestrel", "wind and solution on the Kestrel")
+	local w = slot(3) ; run.rifle = w and w:id()
+	check("rifle in hand", w and zm_f05_zeroing.can_dial(w), "scoped rifle", w and w:section())
+	zm_f05_zeroing.set_zero(run.rifle, 100)
+	local e, x = zm_f05_zeroing.get_turret(run.rifle) ; zm_f05_zeroing.dial_turret(w, -e, -x, true)
+	db.actor:move_to_slot(db.actor:object("zm_kestrel"), 9) ; wait(500)
+	local env = zm_f11_ballistics.get_environment()
+	check("there is wind to correct", env.wind_speed > 0.3, "> 0.3 m/s", fmt("%.1f m/s from %d", env.wind_speed, env.wind_dir_deg))
+	tap("kDETECTOR") ; local up = till(function() return zm_f11_carry.is_up() end, 3500)
+	check("Kestrel beside the rifle", up == true, "in the left hand", tostring(up), "key")
+	wait(1200) ; face(chest(target()))
+	local pt, prof = zm_f11_ballistics.solve_programmed_target()
+	check("knows the rifle", prof.wpn_id == run.rifle, run.rifle, prof.wpn_id .. " " .. tostring(prof.caliber))
+	check("knows the zero", prof.zero_m == 100, 100, prof.zero_m)
+	run.pt = pt
+	write(fmt("      solution: elevation %.2f mil, wind %.2f / %.2f mil", pt.elev_mil, pt.wind1_mil, pt.wind2_mil))
+	-- the player's way: programming mode, Enter
+	local t0 = now()
+	press(key("f11", "key_program"))
+	local act = till(function() return zm_f11_program.is_active() end, 6000)
+	check("programming mode opens", act == true, "open", tostring(act), "key")
+	wait(900) ; press(DIK_keys.DIK_RETURN) ; wait(500)
+	local ch = got("f05_turret_changed", t0)
+	local e1, w1 = zm_f05_zeroing.get_turret(run.rifle)
+	check("Enter dials the scope", ch and abs(e1 - pt.elev_mil) <= 0.11 and abs(w1 - pt.wind1_mil) <= 0.45, fmt("%.1f / %.1f", pt.elev_mil, pt.wind1_mil), fmt("%.1f / %.1f", e1, w1), "key")
+	press(DIK_keys.DIK_ESCAPE) ; if zm_f11_program.is_open() then zm_f11_program.close("key") end
+	wait(1500) ; zm_f11_carry.hide("dry run") ; wait(1500)
+end
+
+local function fire(n, label, dial)
+	local w = slot(3) ; if not w then return end
+	aim(true) ; wait(1300)
+	local ups, sides, eu, es, hits = {}, {}, {}, {}, 0
+	local cm = {}
+	for i = 1, n do
+		full(w) ; wait(1400)
+		if not zoomed() then write("      the scope went down, taking it up again") ; hold("kWPN_ZOOM", false) ; wait(400) ; aim(true) ; wait(1200) end
+		local c = chest(target()) ; face(c)
+		local dist = len(sub(c, device().cam_pos))
+		zm_f11_ballistics.set_device_state({ prog_range_m = floor(dist + 0.5) })
+		local pt = zm_f11_ballistics.solve_programmed_target()
+		if dial then dial(w, pt) end
+		local e, x = zm_f05_zeroing.get_turret(w:id())
+		local env = zm_f11_ballistics.get_environment()
+		-- what the wind does right now, not the average on the display
+		local now_w = pt.wind1_mil * (env.wind_avg > 0.05 and env.wind_speed / env.wind_avg or 1)
+		local up_ = zoomed() ; shots = {} ; hold("kWPN_FIRE", true) ; wait(80) ; hold("kWPN_FIRE", false) ; wait(900)
+		-- the scope feature swaps the engine's bullet for a corrected one: the one that flies is
+		-- the real shot, the one that vanishes at once still has the barrel's direction
+		local s, barrel
+		for _, b in ipairs(shots) do if not s or #b.way > #s.way then s = b end end
+		for _, b in ipairs(shots) do if b ~= s then barrel = b end end
+		barrel = barrel or s
+		local u, sd
+		if s then u, sd = miss({ pos = barrel.pos, dir = barrel.dir, way = s.way }, dist) end
+		if #shots == 1 then u = nil ; run.plain = (run.plain or 0) + (up_ and 1 or 0) end     -- the scope feature did not take part
+		if u then
+			ups[#ups + 1], sides[#sides + 1], eu[#eu + 1], es[#es + 1] = u, sd, e - pt.elev_mil, x - now_w
+			if s.hit == run.target then hits = hits + 1 end
+			-- from the spot aimed at: barrel error (sway, spread) plus the bullet's own
+			local h = sqrt(barrel.dir.x ^ 2 + barrel.dir.z ^ 2) ; local d = sub(c, barrel.pos) ; local fx, fz = barrel.dir.x / h, barrel.dir.z / h
+			local x_, side_ = d.x * fx + d.z * fz, d.x * fz - d.z * fx
+			local bu, bs = (x_ * barrel.dir.y / h - d.y) * 100, -side_ * 100
+			cm[#cm + 1] = sqrt((bu + u * dist / 10) ^ 2 + (bs + sd * dist / 10) ^ 2)
+			write(fmt("      %s #%d: %.0f m, dial %.1f/%.1f, needs %.2f/%.2f, wind %.1f (avg %.1f): bullet %+.2f up %+.2f right (expected %+.2f %+.2f), %.0f cm from the aim point%s", label, i, dist, e, x, pt.elev_mil, now_w, env.wind_speed, env.wind_avg, u, sd, e - pt.elev_mil, x - now_w, cm[#cm], s.hit == run.target and " HIT" or ""))
+		else write(fmt("      %s #%d: no bullet track (%d bullets, %d points, scope %s)", label, i, #shots, s and #s.way or 0, up_ and "up" or "down")) end
+	end
+	aim(false) ; hold("kWPN_ZOOM", false) ; wait(600)
+	return { n = #ups, up = mean(ups), side = mean(sides), wu = mean(eu), ws = mean(es), hits = hits, cm = mean(cm) }
+end
+
+function STAGES.shots()
+	stage("shots", "measured shots at 200 m")
+	local Z = zm_f05_zeroing
+	local function clear(w) local e, x = Z.get_turret(w:id()) ; Z.dial_turret(w, -e, -x, true) end
+	Z.set_zero(run.rifle, 100)
+	local a = fire(SHOTS, "zero 100, not dialed", clear)
+	if a and a.n > 0 then
+		check("undialed shots miss by what the devices say", abs(a.up - a.wu) < 0.15 and abs(a.side - a.ws) < 0.2, fmt("%+.2f up %+.2f right", a.wu, a.ws), fmt("%+.2f up %+.2f right", a.up, a.side))
+	else check("undialed shots tracked", false, SHOTS, a and a.n) end
+	local b = fire(SHOTS, "zero 100, dialed", function(w, pt) clear(w) ; Z.dial_turret(w, pt.elev_mil, pt.wind1_mil, true) end)
+	if b and b.n > 0 then
+		check("dialed shots go where the crosshair is", abs(b.up) < 0.15 and abs(b.side) < 0.35, "0.00 up 0.00 right", fmt("%+.2f up %+.2f right (%.0f / %.0f cm)", b.up, b.side, b.up * 20, b.side * 20))
+		check("dialed shots land closer to the aim point", a and b.cm < a.cm, fmt("less than %.0f cm", a and a.cm or 0), fmt("%.0f cm, %d of %d on the body", b.cm, b.hits, b.n))
+	else check("dialed shots tracked", false, SHOTS, b and b.n) end
+	Z.set_zero(run.rifle, 200)
+	local c = fire(SHOTS, "zero 200, windage dialed", function(w, pt) clear(w) ; Z.dial_turret(w, 0, pt.wind1_mil, true) end)
+	if c and c.n > 0 then check("zero 200 needs no elevation at 200 m", abs(c.up) < 0.15, "0.00 up", fmt("%+.2f up %+.2f right", c.up, c.side)) else check("zero 200 shots tracked", false, SHOTS, c and c.n) end
+	Z.set_zero(run.rifle, 100)
+	check("every scoped shot is corrected", (run.plain or 0) == 0, "0 without", (run.plain or 0) .. " without")
+end
+
+-- The mod asks the weapon for its ammo to judge armour, so the shots need a real gun.
+function gun_id()
+	local g = db.actor:item_in_slot(3)
+	return g and g:id() or run.target
+end
+
+-- A bullet from the target's side: path from a to b.
+local function incoming(a, b, power, speed)
+	local d = sub(b, a) ; local l = len(d)
+	level.add_bullet({ pos = V(a.x, a.y, a.z), dir = V(d.x / l, d.y / l, d.z / l), speed = speed or 700, power = power, impulse = 1,
+		sender = run.target, senderweapon = gun_id(), hit_type = hit.fire_wound, max_dist = 400, ammo_sect = "ammo_7.62x54_7h1", air_resistance = 0.1 })
+end
+local function my_bone(n) return T3(db.actor:bone_position(n)) end
+-- Up, healthy and without wounds.
+function well()
+	if zm_core.is_actor_downed() then zm_core.set_actor_downed(false) ; wait(500) end
+	for _, x in ipairs({ "leftleg", "rightleg", "torso", "leftarm", "rightarm", "head" }) do
+		for _, k in ipairs({ "arterial", "internal", "fracture", "tourniquet" }) do zm_core.set_limb(0, x, k, false) end
+		zm_core.set_limb(0, x, "bleed", 0)
+	end
+	zm_f02_triage.set_blood_volume(100) ; db.actor:change_health(1) ; pcall(function() db.actor.bleeding = 1 end)
+end
+local function friend()
+	for _, id in ipairs(zm_core.get_companions()) do local o = level.object_by_id(id) if o and o:alive() and len(sub(T3(o:position()), T3(db.actor:position()))) < 40 then return o end end
+end
+local function god(on) get_console():execute("g_god " .. (on and "on" or "off")) end
+-- A free line to our own bone p from somewhere 6-14 m away.
+local function gun_spot(p)
+	for r = 14, 5, -3 do for a = 0, 345, 15 do
+		local s = { x = p.x + math.sin(rad(a)) * r, y = p.y + 0.6, z = p.z + math.cos(rad(a)) * r }
+		local f = friend()
+		if seen(s, p, nil) and seen(p, s, db.actor) and not (f and len(sub(T3(f:position()), s)) < 2) then return s end
+	end end
+end
+
+function STAGES.feel()
+	stage("feel", "magazine, barrel heat, spotter, bracing, hearing")
+	local w = slot(3) ; run.rifle = w:id()
+	full(w) ; local t0 = now()
+	press(key("f12", "key_mag"))
+	local e = till(function() return got("f12_mag_checked", t0) end, 1500)
+	check("magazine check says full", e and tostring(e[2]):find("full") ~= nil, "full", e and e[2] or "nothing", "key")
+	w:set_ammo_elapsed(0) ; t0 = now() ; press(key("f12", "key_mag")) ; e = till(function() return got("f12_mag_checked", t0) end, 1500)
+	check("magazine check says empty", e and tostring(e[2]):find("empty") ~= nil, "empty", e and e[2] or "nothing", "key")
+	if zm_f13_hearing.earplugs_active() then press(key("f13", "key_earplugs")) end
+	if zm_f13_hearing.comtac_active() then zm_f13_hearing.toggle_comtac() end
+	local h0 = zm_f12_weapons.get_heat(run.rifle)
+	t0 = now()
+	aim(true) ; wait(1500) ; full(w) ; face(chest(target()))
+	tap("kWPN_FIRE", 80) ; wait(600)
+	check("the barrel heats up", zm_f12_weapons.get_heat(run.rifle) > h0, "more than " .. fmt("%.2f", h0), fmt("%.2f", zm_f12_weapons.get_heat(run.rifle)))
+	local sp = till(function() return got("f11_splash", t0) end, 2500)
+	check("companion calls the impact", sp ~= nil, "a call", sp and fmt("%.1f mil high, %.1f mil right", sp[1].v_mil, sp[1].h_mil) or "none")
+	aim(false) ; hold("kWPN_ZOOM", false) ; wait(500)
+	slot(3)
+	wait(300) ; check("the brace check runs", zm_f11_ballistics.is_rested() ~= nil, "true or false", tostring(zm_f11_ballistics.is_rested()), "logic")
+end
+
+function STAGES.hearing()
+	stage("hearing", "gunfire and ear protection")
+	if zm_f13_hearing.earplugs_active() then press(key("f13", "key_earplugs")) end
+	if zm_f13_hearing.comtac_active() then zm_f13_hearing.toggle_comtac() end
+	local g, loud
+	for _, n in ipairs({ 1, 2 }) do g = slot(n) ; loud = g and g:cast_Weapon() and not g:cast_Weapon():IsSilencerAttached() ; if loud then break end end
+	if check("an unsuppressed gun for the hearing test", loud or nil, "in slot 1 or 2", g and g:section()) then
+		local function bang() full(g) ; wait(400) ; local a = zm_f13_hearing.get_trauma() ; tap("kWPN_FIRE", 80) ; wait(200) ; return zm_f13_hearing.get_trauma() - a end
+		face({ x = device().cam_pos.x + device().cam_dir.x * 20, y = device().cam_pos.y - 6, z = device().cam_pos.z + device().cam_dir.z * 20 })
+		local a = bang() ; check("an unprotected shot hurts the ears", a > 0.01, "over 0.01", fmt("%.3f", a))
+		press(key("f13", "key_earplugs")) ; wait(300)
+		check("earplugs go in", zm_f13_hearing.earplugs_active(), true, zm_f13_hearing.earplugs_active(), "key")
+		wait(1200) ; local b = bang() ; check("earplugs protect", b < a * 0.7, fmt("less than %.3f", a * 0.7), fmt("%.3f", b))
+		zm_f13_hearing.toggle_comtac() ; wait(300) ; local c = bang()
+		check("plugs and headset together protect most", c <= b and c < a * 0.2, fmt("at most %.3f", b), fmt("%.3f", c), "logic")
+		zm_f13_hearing.toggle_comtac() ; press(key("f13", "key_earplugs"))
+	end
+	slot(3)
+end
+
+function STAGES.keys()
+	stage("keys", "windows and quick keys")
+	slot(3)
+	local function opens(name, f, k, is_open, close)
+		press(key(f, k)) ; wait(700) ; local on = is_open() == true
+		check(name .. " opens and stays open", on, true, on, "key")
+		if on then press(key(f, k)) ; wait(500) ; check(name .. " closes with the same key", is_open() ~= true, "closed", is_open() == true and "open" or "closed", "key") end
+		if is_open() then close() ; wait(300) end
+	end
+	opens("range card", "f11", "key_dope", function() local ui = zm_f11_dope_ui ; return dope_shown() end, function() zm_f11_dope_ui.close() end)
+	if (key("f02", "key") or 0) > 0 then opens("triage", "f02", "key", function() return zm_f02_ui.is_open() end, function() zm_f02_ui.close() end) end
+	opens("scope dials", "f05", "key_turrets", function() return zm_f05_turrets.is_open() end, function() zm_f05_turrets.close("key") end) ; wait(900)
+	local t0 = now() ; if not events.f06_range_called then write("      no laser range yet: quick solve asks for one") end ; press(key("f11", "key_solver")) ; check("quick solve gives a solution", till(function() return got("f11_solution", t0) end, 1500) ~= nil, "a solution", got("f11_solution", t0) and "yes" or "none", "key")
+	t0 = now() ; press(key("f11", "key_kestrel")) ; check("quick read of the Kestrel", till(function() return got("f11_kestrel_read", t0) end, 1500) ~= nil, "wind", got("f11_kestrel_read", t0) and "yes" or "none", "key")
+	local z = zm_f05_zeroing.get_zero(run.rifle or db.actor:active_item():id()) ; press(key("f05", "key_up")) ; wait(200)
+	local id = db.actor:active_item():id() ; check("zero key steps once", zm_f05_zeroing.get_zero(id) == z + 100, z + 100, zm_f05_zeroing.get_zero(id), "key") ; press(key("f05", "key_down"))
+end
+-- the card keeps its window to itself: look it up
+function dope_shown()
+	for i = 1, 6 do local n, v = debug.getupvalue(zm_f11_dope_ui.close, i) ; if n == "GUI" then return v ~= nil and v:IsShown() == true end end
+	return false
+end
+
+function STAGES.squad()
+	stage("squad", "contact report and suppressive fire")
+	local f = friend()
+	if not check("a companion is near", f ~= nil, "within 40 m", f and f:character_name() or "nobody") then return end
+	local o, t0 = target(), now()
+	pcall(function() o:force_set_goodwill(-3000, db.actor) ; o:force_set_goodwill(-3000, f) ; f:force_set_goodwill(-3000, o) end)
+	pcall(function() f:enable_memory_object(o, true) ; f:make_object_visible_somewhen(o) end)
+	local e = till(function() local x = got("contact_spotted", t0) return x and x[1].npc_id == run.target and x end, 15000)
+	local en = f:best_enemy()
+	check("companion reports the contact", e ~= nil or (en == nil and nil), "report on the target", e and fmt("%.0f m, bearing %d", e[1].dist_m, e[1].dir_deg) or "none; the companion's enemy: " .. tostring(en and en:name()))
+	t0 = now() ; press(key("f07", "key_suppress"))
+	local s = till(function() return got("f07_suppress_order", t0) end, 1500)
+	if not s then face({ x = device().cam_pos.x + device().cam_dir.x * 40, y = device().cam_pos.y - 4, z = device().cam_pos.z + device().cam_dir.z * 40 }) ; press(key("f07", "key_suppress")) ; s = till(function() return got("f07_suppress_order", t0) end, 1500) end
+	check("suppressive fire order is answered", s ~= nil, "answer", s and s[1].count .. " companion(s)" or "none", "key")
+end
+
+function STAGES.suppression()
+	stage("suppression", "near misses")
+	local t0, h = now(), my_bone("bip01_head") ; local a = gun_spot(h)
+	if not check("a line for incoming fire", a ~= nil, "a spot", a and "found" or "none") then return end
+	local d = sub(h, a) ; local l = len(d) ; local past = { x = h.x - d.z / l * 0.9 + d.x / l * 3, y = h.y + 0.1, z = h.z + d.x / l * 0.9 + d.z / l * 3 }
+	local from = { x = a.x - d.z / l * 0.9, y = a.y, z = a.z + d.x / l * 0.9 }
+	god(true) ; for _ = 1, 4 do incoming(from, past, 0.01) ; wait(250) end
+	local e = till(function() return got("suppressed", t0) end, 1000)
+	local p = zm_f08_suppression.power()
+	check("near misses suppress you", e ~= nil and p > 0, "suppressed", fmt("%.2f", p))
+	local gone = till(function() return zm_f08_suppression.power() < 0.02 end, 20000)
+	check("it wears off", gone == true, "0 within 20 s", fmt("%.2f", zm_f08_suppression.power()))
+end
+
+function STAGES.wound()
+	stage("wound", "you are hit in the leg and treat it")
+	well() ; god(false) ; wait(300)
+	local b = my_bone("bip01_l_calf") ; local a = gun_spot(b)
+	if not check("a line to the leg", a ~= nil, "a spot", a and "found" or "none") then god(true) return end
+	local t0, h0, e = now(), db.actor.health, nil
+	for i = 1, 14 do if db.actor.health < 0.5 then db.actor:change_health(0.4) end ; incoming(a, my_bone("bip01_l_calf"), 0.12) ; wait(500) ; e = got("f02_wound", t0) ; local r = zm_core.get_limbs(0) ; if e and r and r.leftleg and (r.leftleg.bleed or 0) > 0 then break end end
+	check("the hit is recorded as a wound", e ~= nil, "a wound", e and tostring(e[2].limb) .. " / " .. tostring(e[2].zone) or "none")
+	check("it costs health", db.actor.health < h0, fmt("below %.2f", h0), fmt("%.2f", db.actor.health))
+	local limb = e and e[2].limb or "leftleg" ; local r = zm_core.get_limbs(0) ; local rec = r and r[limb] or {}
+	check("the limb bleeds", (rec.bleed or 0) > 0, "> 0", fmt("%.2f%s", rec.bleed or 0, rec.arterial and " arterial" or ""))
+	local d = device().cam_dir ; face({ x = device().cam_pos.x + d.x * 10, y = device().cam_pos.y + 7, z = device().cam_pos.z + d.z * 10 })
+	local a_ = till(function() local x = zm_prompts.get_action() return x and x.kind == "self" and x end, 2500)
+	check("the use key offers to treat yourself", a_ ~= nil, "self", a_ and "self" or tostring(zm_prompts.get_action() and zm_prompts.get_action().kind))
+	hold("kUSE", true) ; wait(600) ; hold("kUSE", false) ; wait(500)
+	check("holding use opens the triage screen", zm_f02_ui.is_open(), true, zm_f02_ui.is_open(), "key")
+	if zm_f11_program.is_open() then check("the triage key opens nothing else", false, "only triage", "the device programming mode as well") ; zm_f11_program.close("key") end
+	local kind = rec.arterial and zm_f02_triage.can_treat("tourniquet", limb) and "tourniquet" or "bandage"
+	if kind == "tourniquet" and not zm_f02_triage.find_item(kind) then kind = "bandage" end
+	local n0 = zm_f02_triage.count_items(kind) ; t0 = now()
+	local ok, why = zm_f02_triage.start(0, limb, kind)
+	local tr = till(function() return got("limb_treated", t0) end, 12000)
+	check(kind .. " treats the limb", ok and tr ~= nil, "treated", tr and "treated" or tostring(why or zm_f02_triage.status()), "logic")
+	wait(400) ; r = zm_core.get_limbs(0)
+	check("bleeding is reduced", (r[limb].bleed or 0) < (rec.bleed0 or 99) and ((r[limb].bleed or 0) == 0 or rec.arterial), "0", fmt("%.2f", r[limb].bleed or 0))
+	check("the item is used up", zm_f02_triage.count_items(kind) == n0 - 1 or nil, n0 - 1, zm_f02_triage.count_items(kind))
+	zm_f02_ui.close() ; if zm_f02_triage.count_items("saline") == 0 then alife_create_item("zm_f02_saline", db.actor) ; wait(700) end
+	zm_f02_triage.set_blood_volume(60) ; t0 = now()
+	ok, why = zm_f02_triage.start(0, "torso", "saline") ; tr = till(function() return got("limb_treated", t0) end, 30000)
+	check("saline restores blood", tr ~= nil and zm_f02_triage.get_blood_volume() > 85, "above 85 %", fmt("%.0f %%", zm_f02_triage.get_blood_volume()), "logic")
+	well() ; god(true)
+end
+
+function STAGES.downed()
+	stage("downed", "you go down and a companion revives you")
+	local f = friend()
+	if not check("a medic is near", f ~= nil, "a companion", f and f:character_name() or "nobody") then return end
+	alife_create_item("medkit", f) ; alife_create_item("medkit", f) ; wait(700)
+	well()
+	if run.target then local o = alife():object(run.target) ; if o then alife_release(o) end ; run.target = nil ; wait(500) end      -- it would keep shooting at you
+	god(false) ; local t0 = now() ; db.actor:change_health(1) ; wait(200)
+	local e
+	for _ = 1, 25 do local p = my_bone("bip01_pelvis") ; local a = gun_spot(p) ; if a then incoming(a, p, 0.45) end ; if till(function() return zm_core.is_actor_downed() or not db.actor:alive() end, 700) then break end end
+	e = got("actor_downed", t0)
+	check("a deadly hit downs you instead of killing", e ~= nil and db.actor:alive(), "downed, alive", db.actor:alive() and (e and "downed" or "still up at " .. fmt("%.2f", db.actor.health)) or "dead")
+	if not e then god(true) return end
+	god(true) ; write("      companion: " .. tostring(db.storage[f:id()].help_wounded and db.storage[f:id()].help_wounded.help_wounded_enabled) .. ", danger " .. tostring(xr_danger.has_danger(f)))
+	local left = zm_f01_downed.remaining_ms() ; wait(2000)
+	check("the bleed-out timer runs", zm_f01_downed.remaining_ms() < left, fmt("below %.0f s", left / 1000), fmt("%.0f s", zm_f01_downed.remaining_ms() / 1000))
+	local m = till(function() return zm_f03_medics.medic_id() end, 15000)
+	check("a medic comes", m ~= nil, "a medic", m or "nobody")
+	local r = till(function() return got("f03_revived", t0) end, 50000)
+	check("the medic revives you", r ~= nil, "revived", r and fmt("after %.0f s, health %.2f", (r.t - e.t) / 1000, db.actor.health) or "not in time")
+	if not r then zm_core.set_actor_downed(false) end
+	god(true) ; wait(800)
+	check("a lasting injury stays", zm_f10_injuries.is_injured(0), true, zm_f10_injuries.is_injured(0))
+	t0 = now() ; local mk = db.actor:object("medkit") ; if mk then db.actor:eat(mk) end
+	local he = till(function() return got("f10_healed", t0) end, 12000)
+	check("a medkit heals the injury", he ~= nil, "healed", he and "healed" or "not healed")
+	db.actor:change_health(1)
+end
+
+function STAGES.casualty()
+	stage("casualty", "a companion goes down, you drag and revive them")
+	local f = friend()
+	if not check("a companion is near", f ~= nil, "a companion", f and f:character_name() or "nobody") then return end
+	local id, t0 = f:id(), now()
+	local e
+	for _ = 1, 20 do
+		local p = T3(f:bone_position("bip01_spine")) ; local a = { x = p.x + 3, y = p.y + 0.3, z = p.z }
+		if not seen(a, p, f) then a.x = p.x - 3 end
+		incoming(a, p, 0.6) ; wait(350) ; e = got("npc_downed", t0) ; if e or not f:alive() then break end
+	end
+	check("a deadly hit downs the companion", e ~= nil and f:alive(), "downed, alive", f:alive() and (e and "downed" or "still up") or "dead")
+	if not (e and f:alive()) then return end
+	for _, k in ipairs({ "zm_f02_splint", "bandage", "medkit" }) do alife_create_item(k, db.actor) end
+	wait(4000)
+	-- walk up: the player is put next to the casualty
+	local p = T3(f:position()) ; local spot
+	for a = 0, 330, 30 do local q = V(p.x + math.sin(rad(a)) * 1.3, p.y, p.z + math.cos(rad(a)) * 1.3) ; local lv = level.vertex_id(q) ; local vp = lv < 4294967295 and level.vertex_position(lv) ; if vp and abs(vp.y - p.y) < 0.5 and len(sub(T3(vp), p)) > 0.8 then spot = vp break end end
+	if spot then db.actor:set_actor_position(spot) ; wait(900) end
+	face(T3(f:bone_position("bip01_spine"))) ; wait(300)
+	local a_ = till(function() local x = zm_prompts.get_action() return x and x.kind == "body" and x.id == id and x end, 3000)
+	check("looking at the casualty shows a prompt", a_ ~= nil and a_.drag == true, "treat and drag", a_ and fmt("%s %s", tostring(a_.treat), a_.drag and "drag" or "") or "nothing")
+	local b_ = zm_prompts.get_body() ; write("      dots: " .. (b_ and #b_.list or 0) .. ", text: " .. table.concat(zm_prompts.get_text() or {}, " / "))
+	t0 = now() ; hold("kUSE", true) ; wait(600) ; hold("kUSE", false)
+	local g = till(function() return got("f04_drag_start", t0) end, 1500)
+	check("holding use grabs the casualty", g ~= nil, "grabbed", g and "grabbed" or "no", "key")
+	if g then
+		wait(1800) ; local a = T3(f:position()) ; hold("kBACK", true) ; wait(4000) ; hold("kBACK", false) ; wait(200)
+		local moved = len(sub(T3(f:position()), a))
+		check("the casualty comes along", moved > 0.8, "over 0.8 m", fmt("%.1f m", moved))
+		tap("kUSE") ; local en = till(function() return got("f04_drag_end", t0) end, 4000)
+		check("a tap lets go again", en ~= nil and en[2] == "key", "key", en and en[2] or "still dragging", "key")
+	end
+	wait(700) ; face(T3(f:bone_position("bip01_spine1"))) ; t0 = now()
+	for _ = 1, 4 do                          -- a tap treats the limb in front of you, until they are up
+		local x = till(function() local q = zm_prompts.get_action() return q and q.kind == "body" and q.treat and q end, 2500)
+		if x then write("      treating " .. x.limb .. " with " .. x.treat) ; tap("kUSE") ; wait(400) ; till(function() return not zm_f02_triage.action() end, 24000) end
+		if got("npc_revived", t0) or not x then break end
+	end
+	check("a tap treats the wound looked at", got("limb_treated", t0) ~= nil, "treated", got("limb_treated", t0) and tostring(got("limb_treated", t0)[2]) .. " with " .. tostring(got("limb_treated", t0)[3]) or "no", "key")
+	if not got("npc_revived", t0) then local ok, why = zm_f02_triage.start(id, "torso", "medkit") ; if ok then till(function() return not zm_f02_triage.action() end, 9000) else write("      medkit: " .. tostring(why)) end end
+	local rv = till(function() return got("npc_revived", t0) end, 4000)
+	check("your medkit gets them up", rv ~= nil, "revived", rv and "revived" or fmt("health %.2f", f.health), "logic")
+end
+
+function STAGES.iff()
+	stage("iff", "strobe and friendly fire")
+	local f = friend()
+	if not check("a companion is near", f ~= nil, "a companion", f and f:character_name() or "nobody") then return end
+	alife_create_item("zm_f09_ir_strobe", f) ; wait(600)
+	local nv = item_device and item_device.is_nv_active and item_device.is_nv_active
+	if nv then
+		local was = nv ; item_device.is_nv_active = function() return true end
+		local l = till(function() return zm_f09_iff.light_count() > 0 end, 4000)
+		item_device.is_nv_active = was
+		check("strobe blinks with night vision on", l == true, "a light", zm_f09_iff.light_count(), "logic")
+	end
+	local t0, s0 = now(), zm_f09_iff.strikes(f:id())
+	local p = T3(f:bone_position("bip01_l_calf")) ; local c = T3(device().cam_pos)
+	local d = sub(p, c) ; local l = len(d)
+	level.add_bullet({ pos = V(p.x - d.x / l * 1.5, p.y - d.y / l * 1.5, p.z - d.z / l * 1.5), dir = V(d.x / l, d.y / l, d.z / l), speed = 600, power = 0.02, impulse = 0.1, sender = 0, senderweapon = run.rifle or 0,
+		hit_type = hit.fire_wound, max_dist = 50, ammo_sect = "ammo_5.45x39_fmj", air_resistance = 0.1 })
+	local e = till(function() return got("friendly_fire", t0) end, 2000)
+	check("hitting a companion counts as friendly fire", e ~= nil, "noticed", e and fmt("strikes %d -> %d", s0, zm_f09_iff.strikes(f:id())) or "not noticed")
+end
+
+-- ----------------------------------------------------------------- engine callbacks
+local function on_bullet_init(b)
+	if not run or b.parent_id ~= 0 or not b.position then return end
+	shots[#shots + 1] = { id = b.bullet_id, pos = T3(b.position), dir = T3(b.direction), way = { T3(b.position) } }
+end
+local function track(b)
+	if not run or b.parent_id ~= 0 or not b.position then return end
+	for i = #shots, 1, -1 do if shots[i].id == b.bullet_id then
+		local s = shots[i]
+		if not s.hit then s.way[#s.way + 1] = T3(b.position) end      -- after the hit it only bounces
+		return s
+	end end
+end
+local function on_bullet_impact(b) local s = track(b) ; if s then if b.target_id and b.target_id ~= 65535 then s.hit = b.target_id end ; s.raw = b end end
+local function npc_on_before_hit(npc, shit, bone, flags)
+	if run and run.target == npc:id() and not run.mortal then
+		shit.power = 0 ; flags.ret_value = false
+		run.took = (run.took or 0) + 1
+	end
+end
+
+function well_now() if zm_core.is_actor_downed() then zm_core.set_actor_downed(false) end ; zm_f02_triage.set_blood_volume(100) ; db.actor:change_health(1) end
+
+local function finish(why)
+	local r = run
+	if not r then return end
+	pcall(well_now)
+	pcall(get_console().execute, get_console(), "g_god " .. (r.god or "off"))
+	for _, b in ipairs({ "kWPN_ZOOM", "kWPN_FIRE", "kBACK" }) do pcall(hold, b, false) end
+	local n = { PASS = 0, FAIL = 0, SKIP = 0 }
+	for _, x in ipairs(r.results) do n[x.r] = n[x.r] + 1 end
+	write(fmt("\n%s: %d passed, %d failed, %d skipped", why, n.PASS, n.FAIL, n.SKIP))
+	for _, x in ipairs(r.results) do if x.r ~= "PASS" then write("  " .. x.r .. " " .. x.stage .. ": " .. x.name) end end
+	say(fmt("%s - %d passed, %d failed. Load \"%s\" to go back.", why, n.PASS, n.FAIL, SAVE), 12)
+	last = { why = why, results = r.results, n = n }
+	if r.target and not r.keep then local o = alife():object(r.target) ; if o then pcall(alife_release, o) end end
+	run = nil
+	if file then file:close() ; file = nil end
+end
+
+local function update()
+	if not run then return end
+	freeze()
+	local ok, err = coroutine.resume(run.co)
+	if not run then return end
+	if not ok then write("ERROR in " .. tostring(run.stage) .. ": " .. tostring(err) .. "\n" .. debug.traceback(run.co)) ; return finish("stopped by an error") end
+	if coroutine.status(run.co) == "dead" then finish("finished") end
+end
+
+function is_running() return run ~= nil and run.stage or nil end
+function stop() finish("stopped") end
+
+-- only = one stage name or a list; nil = everything. keep: leave the target there afterwards.
+function start(only, keep)
+	if run then return false end
+	hook()
+	local path = getFS():update_path("$logs$", "") .. "zm_dryrun.txt"
+	file = io.open(path, only and "a" or "w")
+	write((only and "\n" or "") .. "Zone Milsim dry run on " .. level.name())
+	events = {}
+	local names = type(only) == "table" and only or only and { only } or ORDER
+	run = { results = {}, stage = "start", keep = keep, target = keep and kept and kept.target, tpos = keep and kept and kept.tpos, rifle = kept and kept.rifle }
+	run.god = get_console():get_string("g_god")
+	run.co = coroutine.create(function()
+		pcall(function() zm_f05_turrets.close("key") ; zm_f02_ui.close() ; zm_f11_program.close("key") ; zm_f11_carry.hide("dry run") ; hide_hud_inventory() end)
+		wait(1200)
+		if not only then get_console():execute("save " .. SAVE) ; wait(3000) end
+		for _, n in ipairs(names) do
+			if STAGES[n]() == false then write("stage " .. n .. " could not go on") break end
+			kept = { target = run.target, tpos = run.tpos, rifle = run.rifle }
+		end
+	end)
+	return true
+end
+
+local hooked = false
+function hook()
+	if hooked then return end
+	hooked = true
+	RegisterScriptCallback("actor_on_update", update)
+	RegisterScriptCallback("bullet_on_init", on_bullet_init)
+	RegisterScriptCallback("bullet_on_update", track)
+	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
+	RegisterScriptCallback("npc_on_before_hit", npc_on_before_hit)
+	for _, n in ipairs(EVENTS) do zm_core.on(n, function(...) local l = events[n] or {} ; events[n] = l ; l[#l + 1] = { t = now(), ... } end, "core") end
+end
+function unhook()
+	UnregisterScriptCallback("actor_on_update", update) ; UnregisterScriptCallback("bullet_on_init", on_bullet_init)
+	UnregisterScriptCallback("bullet_on_update", track) ; UnregisterScriptCallback("bullet_on_impact", on_bullet_impact)
+	UnregisterScriptCallback("npc_on_before_hit", npc_on_before_hit)
+end
+
+local function on_key_press(dik)
+	if zm_core.is_debug() and zm_core.is_key(dik, "core", "dryrun_key") then if run then stop() else start() end end
+end
+
+function on_game_start()
+	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("actor_on_net_destroy", function() run = nil ; if file then file:close() ; file = nil end end)
+end

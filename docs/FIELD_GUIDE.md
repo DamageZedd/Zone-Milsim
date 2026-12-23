@@ -138,7 +138,15 @@ Both devices are ready as soon as you draw them. You only program them to change
 ### 3.5 Baxter Viaflex 500 mL IV Saline Bag (`zm_f02_saline`) & Limb Triage (F02)
 **Role:** Tactical Combat Casualty Care (TCCC) for blood loss, arterial bleeds, and limb fractures.
 
-1. Open the **Limb Triage UI** (F02 hotkey in MCM) to inspect each limb (Head, Torso, Left/Right Arm, Left/Right Leg) for **Minor**, **Arterial**, or **Internal** bleeding and fractures.
+**Treating a companion.** Look at a wounded companion from within 3 m. Each limb that needs care gets a dot: yellow is serious, red is critical. The dot nearest your crosshair grows and says what is wrong and what helps, for example "Left leg - arterial bleeding" and "[F] Tourniquet (2)". Tap your use key to do it. The bar beside the dot shows how far you are. You can look away, but moving away or getting hit cancels it. If the right item is missing it says so and offers the next useful one.
+
+**Dragging.** A downed stalker also shows "[Hold F] Drag" within 2 m. Hold the use key to grab them, tap it to let go.
+
+**Treating yourself.** When you are wounded, look at nothing and hold the use key. This opens the Limb Triage screen. A hint reminds you when a wound appears and when your health drops.
+
+The prompts always show the key you have bound. If a tap has nothing to treat, the game gets it, so you can still talk to a downed stalker.
+
+1. On the triage screen, inspect each limb (Head, Torso, Left/Right Arm, Left/Right Leg) for **Minor**, **Arterial**, or **Internal** bleeding and fractures.
 2. **Stop Arterial Bleeds First:** Apply a **Tourniquet** to bleeding limbs (watch the tourniquet timer—prolonged restriction causes secondary damage until treated with medkit/surgery).
 3. **Restore Blood Volume:** Select **IV Saline** in Triage to administer a **500 mL Baxter 0.9% NaCl** transfusion (triggers first-person port-twist & bag-prime animation; stay still during treatment so you don't interrupt the IV line).
 4. **Stabilize Fractures:** Apply a **Field Splint** (`zm_f02_splint`) to restore mobility on broken limbs.
@@ -178,7 +186,9 @@ All 5 physical milsim devices feature custom 44.1 kHz mono tactile `.ogg` audio 
 
 ## 5. Default Controls Quick Reference
 
-All keybinds can be customized anytime in **MCM → Zone Milsim**:
+All keybinds can be customized anytime in **MCM → Zone Milsim**. The use key is the game's own, set in the game's controls.
+
+When you take up a scoped weapon, a red dot, the Kestrel / Nomad or the Vector 21, a short hint shows its key for about 4 seconds. Turn this off with **Key hints** on the Features page.
 
 | Action | Default Key | Module |
 | :--- | :--- | :--- |
@@ -191,5 +201,8 @@ All keybinds can be customized anytime in **MCM → Zone Milsim**:
 | Vector 21 — Cycle Mode (`DIST / H/V / AZI / P2P / niGT`) | **`Insert`** | F06 |
 | Scope Zeroing (0.1-MIL Turrets) | MCM configurable | F05 |
 | Scope dials / red dot controls | Delete | F05 |
-| Limb Triage & IV Saline Menu | MCM configurable | F02 |
+| Treat the limb you look at (companion) | Tap **Use** (`F`) | F02 |
+| Limb Triage & IV Saline screen for yourself | Hold **Use** (`F`) while wounded, looking at nothing | F02 |
+| Drag a downed stalker / let go | Hold **Use** (`F`) / tap **Use** | F04 |
+| Triage screen, drag (extra shortcuts) | Unbound, set in MCM | F02 / F04 |
 | ComTac V Wear / Gain Cycle | Right-Click Item (or MCM hotkey) | F13 |

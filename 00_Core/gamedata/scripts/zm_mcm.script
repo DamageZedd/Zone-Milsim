@@ -30,8 +30,11 @@ local function core_rows()
 	for _, f in ipairs(zm_core.features()) do
 		table.insert(rows, { id = f.id .. "_enabled", type = "check", val = 1, def = true })
 	end
+	table.insert(rows, { id = "line_hints", type = "line" })
+	table.insert(rows, { id = "hints", type = "check", val = 1, def = true })
 	table.insert(rows, { id = "line_debug", type = "line" })
 	table.insert(rows, { id = "debug", type = "check", val = 1, def = false })
+	table.insert(rows, { id = "dryrun_key", type = "key_bind", val = 2, def = -1 })
 	return rows
 end
 

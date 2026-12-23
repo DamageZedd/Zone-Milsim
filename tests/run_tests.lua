@@ -396,7 +396,7 @@ for _, id in ipairs(IDS) do
 	end
 end
 
-for _, extra in ipairs({ "test_f05_turrets.lua", "test_f07_buddy_lasing.lua", "test_f11_wind_cues.lua", "test_gamma_compat.lua" }) do
+for _, extra in ipairs({ "test_f05_turrets.lua", "test_prompts.lua", "test_dryrun.lua", "test_f07_buddy_lasing.lua", "test_f11_wind_cues.lua", "test_gamma_compat.lua" }) do
 	local p = TEST_DIR .. extra
 	if H.file_exists(p) then
 		local ok, err = pcall(dofile, p)

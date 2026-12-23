@@ -87,6 +87,18 @@
 	<string id="ui_mcm_zm_core_f13_enabled_desc">
 		<text>Unsuppressed blasts cause temporary ringing unless wearing earplugs or active headsets (ComTacs).</text>
 	</string>
+	<string id="ui_mcm_zm_core_hints">
+		<text>Key hints</text>
+	</string>
+	<string id="ui_mcm_zm_core_hints_desc">
+		<text>Shows for a few seconds which key works a scope, sight or device when you take it up, and how to treat yourself when you are wounded.</text>
+	</string>
+	<string id="ui_mcm_zm_core_dryrun_key">
+		<text>Combat dry run (needs Debug)</text>
+	</string>
+	<string id="ui_mcm_zm_core_dryrun_key_desc">
+		<text>For testing the mod: makes a save, sets up a frozen target at 200 m and checks every system on it. You are shot at and go down. Load the save afterwards. Result in appdata\logs\zm_dryrun.txt.</text>
+	</string>
 	<string id="ui_mcm_zm_core_debug">
 		<text>Debug logging</text>
 	</string>

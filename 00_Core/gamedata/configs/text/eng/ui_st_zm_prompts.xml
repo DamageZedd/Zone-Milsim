@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_prompt_hold">
+		<text>Hold</text>
+	</string>
+	<string id="ui_st_zm_prompt_lmb">
+		<text>LMB</text>
+	</string>
+	<string id="ui_st_zm_prompt_rmb">
+		<text>RMB</text>
+	</string>
+	<string id="ui_st_zm_prompt_mmb">
+		<text>MMB</text>
+	</string>
+	<string id="ui_st_zm_prompt_drag">
+		<text>Drag</text>
+	</string>
+	<string id="ui_st_zm_prompt_let_go">
+		<text>Let go</text>
+	</string>
+	<string id="ui_st_zm_prompt_self">
+		<text>Treat yourself</text>
+	</string>
+	<string id="ui_st_zm_prompt_limb_head">
+		<text>Head</text>
+	</string>
+	<string id="ui_st_zm_prompt_limb_torso">
+		<text>Torso</text>
+	</string>
+	<string id="ui_st_zm_prompt_limb_leftarm">
+		<text>Left arm</text>
+	</string>
+	<string id="ui_st_zm_prompt_limb_rightarm">
+		<text>Right arm</text>
+	</string>
+	<string id="ui_st_zm_prompt_limb_leftleg">
+		<text>Left leg</text>
+	</string>
+	<string id="ui_st_zm_prompt_limb_rightleg">
+		<text>Right leg</text>
+	</string>
+	<string id="ui_st_zm_prompt_wound_internal">
+		<text>internal bleeding</text>
+	</string>
+	<string id="ui_st_zm_prompt_wound_arterial">
+		<text>arterial bleeding</text>
+	</string>
+	<string id="ui_st_zm_prompt_wound_heavy">
+		<text>heavy bleeding</text>
+	</string>
+	<string id="ui_st_zm_prompt_wound_bleeding">
+		<text>bleeding</text>
+	</string>
+	<string id="ui_st_zm_prompt_wound_fracture">
+		<text>fracture</text>
+	</string>
+	<string id="ui_st_zm_prompt_wound_damage">
+		<text>badly hurt</text>
+	</string>
+	<string id="ui_st_zm_prompt_no_bandage">
+		<text>No bandage</text>
+	</string>
+	<string id="ui_st_zm_prompt_no_tourniquet">
+		<text>No tourniquet</text>
+	</string>
+	<string id="ui_st_zm_prompt_no_splint">
+		<text>No splint</text>
+	</string>
+	<string id="ui_st_zm_prompt_no_medkit">
+		<text>No medkit</text>
+	</string>
+	<string id="ui_st_zm_prompt_no_surgery">
+		<text>No surgery kit</text>
+	</string>
+	<string id="ui_st_zm_prompt_dials">
+		<text>Scope dials</text>
+	</string>
+	<string id="ui_st_zm_prompt_sight">
+		<text>Sight controls</text>
+	</string>
+	<string id="ui_st_zm_prompt_program">
+		<text>Program</text>
+	</string>
+	<string id="ui_st_zm_prompt_range">
+		<text>Range</text>
+	</string>
+	<string id="ui_st_zm_prompt_direction">
+		<text>Direction</text>
+	</string>
+	<string id="ui_st_zm_prompt_mode">
+		<text>Mode</text>
+	</string>
+</string_table>

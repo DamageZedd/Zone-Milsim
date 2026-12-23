@@ -7,13 +7,13 @@
 		<text>Drag Wounded</text>
 	</string>
 	<string id="ui_mcm_zm_f04_desc">
-		<text>Look at a downed or wounded stalker and press the drag key to grab them by the vest and pull them to cover. Press again to let go.</text>
+		<text>Look at a downed or wounded stalker and hold the use key to grab them by the vest and pull them to cover. Tap it to let go.</text>
 	</string>
 	<string id="ui_mcm_zm_f04_key">
-		<text>Drag key</text>
+		<text>Drag key (optional)</text>
 	</string>
 	<string id="ui_mcm_zm_f04_key_desc">
-		<text>Grab or release the downed stalker under your crosshair.</text>
+		<text>Unbound by default. Grabs or releases the downed stalker under your crosshair.</text>
 	</string>
 	<string id="ui_mcm_zm_f04_range_m">
 		<text>Grab range (m)</text>
@@ -64,7 +64,7 @@
 		<text>Fine-tune where the body sits relative to you (forward and back). Raise it if your hands sink into the collar.</text>
 	</string>
 	<string id="st_zm_f04_grab">
-		<text>Dragging. Press the drag key to let go.</text>
+		<text>Dragging.</text>
 	</string>
 	<string id="st_zm_f04_release">
 		<text>Let go.</text>
