@@ -174,7 +174,7 @@ local function apply_effects()
 		if orig.crouch then try(function() a:set_actor_crouch_coef(orig.crouch * mult) end) end
 		if orig.accel then try(function() a:set_actor_walk_accel(orig.accel * mult) end) end
 		try(function() a:hide_weapon() end)
-		try(function() level.add_pp_effector(PPE_FILE, PPE_ID, true) end)
+		try(function() local f = zm_core.anim_file(PPE_FILE) ; if f then level.add_pp_effector(f, PPE_ID, true) end end)
 		applied = true
 	end
 	force_crawl_input()

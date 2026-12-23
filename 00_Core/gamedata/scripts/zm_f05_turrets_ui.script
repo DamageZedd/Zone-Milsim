@@ -7,7 +7,8 @@
 local GUI = nil
 local BTN_W, VAL_W, ROW_H = 46, 96, 26
 local PANEL_X, PANEL_Y = 40, 430
-local READ_X, READ_Y, READ_W = 40, 60, 150     -- the values in hand mode
+local READ_W = 130                      -- the value beside a dial in hand mode, clear of dial and fingers
+local READ_GAP, READ_DY = { elev = 150, wind = 105 }, { elev = -40, wind = 52 }
 local KNOB_R = 34                       -- pointer distance that counts as "on the knob"
 
 -- row = { left button, value, right button }
@@ -145,9 +146,9 @@ function ZmF05Turrets:Refresh()
 		if type(SetCursorVisible) == "function" then SetCursorVisible(not hand) end
 	end
 	for k, o in pairs(self.rows) do
-		local on = k ~= "light"
+		local on = k ~= "light" and not hand
 		o.bg:Show(on) ; o.label:Show(on) ; o.value:Show(on)
-		show_button(o[1], on and not hand) ; show_button(o[2], on and not hand)
+		show_button(o[1], on) ; show_button(o[2], on)
 	end
 	for _, b in pairs(self.extra) do show_button(b, false) end
 	show_button(self.reset, not hand)
@@ -172,15 +173,23 @@ function ZmF05Turrets:Refresh()
 	self:Highlight()
 end
 
--- Hand mode: only the values, in the upper corner away from the working arm.
+-- Hand mode: the value of the dial that was used last, beside that dial and away from the
+-- working hand. The zero range goes with the elevation dial.
 function ZmF05Turrets:ReadOut(v)
-	local W = READ_W * self.r
-	local x = zm_f05_turrets.side() == "L" and 1024 - READ_X - W or READ_X
+	local T, W = zm_f05_turrets, READ_W * self.r
+	local k = T.used_dial()
+	local x, y
+	if k then x, y = T.knob_pos(k) end
 	self.knobs = nil
-	for i, k in ipairs({ "elev", "wind", "zero" }) do
-		local o, y = self.rows[k], READ_Y + (i - 1) * 58
-		put(o.bg, x, y, W, 52) ; put(o.label, x, y + 2, W, 18)
-		put(o.value, x, y + 21, W, ROW_H) ; o.value:SetText(v[k])
+	for n, o in pairs(self.rows) do
+		local on = x ~= nil and (n == k or n == "zero" and k == "elev")
+		o.bg:Show(on) ; o.label:Show(on) ; o.value:Show(on)
+		if on then
+			local lx = clamp(T.side() == "L" and x + READ_GAP[k] * self.r or x - READ_GAP[k] * self.r - W, 8, 1016 - W)
+			local ly = clamp(y - 26 + READ_DY[k] + (n == "zero" and 58 or 0), 8, 640)
+			put(o.bg, lx, ly, W, 52) ; put(o.label, lx, ly + 2, W, 18)
+			put(o.value, lx, ly + 21, W, ROW_H) ; o.value:SetText(v[n])
+		end
 	end
 end
 
@@ -235,6 +244,7 @@ function show(on)
 		GUI.shift = false
 		GUI:Refresh()
 		if not GUI:IsShown() then GUI:ShowDialog(false) end
+		if GUI.hand and type(SetCursorVisible) == "function" then SetCursorVisible(false) end   -- shown again by the dialog
 	elseif is_shown() then
 		if GUI.hand and type(SetCursorVisible) == "function" then SetCursorVisible(true) end
 		GUI:HideDialog()

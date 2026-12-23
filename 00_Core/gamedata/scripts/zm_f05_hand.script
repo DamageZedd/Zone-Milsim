@@ -29,7 +29,8 @@ local R_MIN, R_MAX = 5, 26                -- mm, pinch poses there are
 local OPEN_MM = 5                         -- the fingers open this much around the turret
 local FIT = 1.06                          -- same as the knob models
 local LIMIT = { elev = 18, windR = 22, windL = 22 }  -- deg, wrist travel to each side
-local REACH_MS, CHANGE_MS, HOME_MS = 430, 260, 330
+local REACH_MS, CHANGE_MS, HOME_MS = 560, 260, 440   -- up and home take as long as the weapon
+local LET_IDLE_MS = 60
 local GRIP_MS, BACK_MS = 90, 120
 local SETTLE_MS = 900                     -- the rifle has come up and stands still
 local LET_GO_MS = 450                     -- after a key press the hand lets go this much later
@@ -122,9 +123,9 @@ function E.ik(side, on)
 	hud_adjust.set_arm_ik_enabled(side, on)
 	if not on and type(hud_adjust.set_hand_target_enabled) == "function" then hud_adjust.set_hand_target_enabled(side, false) end
 end
--- mm = pinch, "point", nil = the weapon's own motion again
+-- mm = pinch, "point", "in" (pointing, blends in slowly), nil = the weapon's own motion again
 function E.fingers(mm, side)
-	if mm then game.play_hud_motion(side == 1 and 1 or 2, SEC, "anm_" .. (side == 1 and "l_" or "") .. (type(mm) == "number" and string.format("r%02d", mm) or "point"), true, 1)
+	if mm then game.play_hud_motion(side == 1 and 1 or 2, SEC, "anm_" .. (side == 1 and "l_" or "") .. (type(mm) == "number" and string.format("r%02d", mm) or mm), true, 1)
 	else game.stop_hud_motion() end
 end
 -- In camera space: right, up, forward.
@@ -177,13 +178,18 @@ local function wrist_pointing(x, y)
 	return p
 end
 
--- The middle between the turrets in camera space once our motion has turned the rifle, nil when
--- it does not (the left hand's motions leave the gun bone alone).
-function turned_mid()
-	if not h or h.side == 1 then return nil end
-	local g, e, w = zm_f05_hand_data.GUN, h.data.elev, h.data.wind
-	local rifle = mul(h.link, { i = { g[1], g[2], g[3] }, j = { g[4], g[5], g[6] }, k = { g[7], g[8], g[9] }, c = { g[10], g[11], g[12] } })
-	return point(mul(rifle, E.hud_seen()), { (e.x + w.x) / 2, (e.y + w.y) / 2, (e.z + w.z) / 2 })
+-- When a motion of ours starts on the right arm, the engine drops the weapon's own hands
+-- offset (hands_position / hands_orientation) in one frame. Tells the turret script how far
+-- that moves the scope and how much it rolls, so that it is evened out in the same frame.
+local function even_out(w)
+	local T = rawget(_G, "zm_f05_turrets")
+	if h.side == 1 or h.evened or not (T and T.shoved) then return end
+	h.evened = true
+	local e, wi, hud = h.data.elev, h.data.wind, E.hud_seen()
+	local rifle = E.rifle(w, h.data.bone)
+	local a = point(rifle, { (e.x + wi.x) / 2, (e.y + wi.y) / 2, (e.z + wi.z) / 2 })
+	local b = point(hud, a)
+	T.shoved({ a[1] - b[1], a[2] - b[2], a[3] - b[3] }, math.deg(math.atan2(hud.i[2], hud.i[1])))
 end
 
 -- Turret under the fingertip.
@@ -243,11 +249,13 @@ end
 
 function finish()
 	if not h then return end
-	local id = h.id
+	local o = h
 	h = nil
-	pcall(E.fingers, nil)
-	local w = E.weapon()
-	if w and w:id() == id then E.idle(w) end
+	if not o.idle then
+		pcall(E.fingers, nil)
+		local w = E.weapon()
+		if w and w:id() == o.id then E.idle(w) end
+	end
 	pcall(E.ik, 0, false) ; pcall(E.ik, 1, false)
 	if _G.COnHudIKTarget == hook then _G.COnHudIKTarget = prev_hook ; prev_hook = nil end
 end
@@ -262,8 +270,10 @@ end
 function want(k) if h and h.phase ~= "home" then h.want = k end end
 
 local function go(k, t, ms)
+	even_out(E.weapon())
 	h.phase, h.k, h.t, h.ms, h.from, h.deg, h.grip = "reach", k, t, ms, h.cur, 0, 0
-	fingers(k == "point" and "point" or open_mm(k))
+	fingers(k ~= "point" and open_mm(k) or h.up and "point" or "in")
+	h.up = true
 end
 
 -- ----------------------------------------------------------------- mouse
@@ -391,6 +401,8 @@ function update()
 		h.cur = wrist_at(h.k, h.deg, clamp(h.grip, 0, 1))
 		if u >= 2 * GRIP_MS + BACK_MS then h.phase = "hold" end
 	elseif h.phase == "home" then
+		-- the weapon's own idle comes back while the hand is on its way to the grip
+		if u >= LET_IDLE_MS and not h.idle then h.idle = true ; fingers(nil) ; E.idle(w) end
 		h.cur = between(h.from, h.home, smooth(u / h.ms))
 		if u >= h.ms + 40 then finish() end
 	end

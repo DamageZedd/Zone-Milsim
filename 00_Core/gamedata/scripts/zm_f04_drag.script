@@ -458,7 +458,7 @@ local function on_before_key_press(dik, bind, dis, flags)
 end
 
 -- ----------------------------------------------------------------- feature contract
-local DEFAULT_KEY = (DIK_keys ~= nil and DIK_keys.DIK_J) or 36
+local DEFAULT_KEY = (DIK_keys ~= nil and DIK_keys.DIK_F8) or 66
 
 zm_feature = {
 	id = FID,

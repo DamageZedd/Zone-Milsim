@@ -44,10 +44,15 @@ local function setup(opts)
 	E.weapon = function() local w = db.actor:active_item() return w and (Z.can_dial(w) or S.get(w)) and w or nil end
 	E.attach = function() if opts.no_attach then return false end log.attached = true return true end
 	E.detach = function() log.attached = false end
+	E.fitted = function() return log.attached end
 	E.turn = function(_, k, deg) log.turn[k] = deg end
 	E.screen = function(_, k) return 500, 300 end
-	E.raise = function(o) log.raised = o ~= nil ; log.pose = o end
-	E.turrets_at = function() return log.at or { 0.055, -0.011, 0.305 } end
+	E.raise = function(o) log.raised = o ~= nil ; log.pose = o ; log.path[#log.path + 1] = E.turrets_at() end
+	log.path = {}
+	E.turrets_at = function()
+		local o = log.pose or { 0, 0, 0 } ; local a = log.at or { 0.055, -0.011, 0.305 }
+		return { a[1] + o[1], a[2] + o[2], a[3] + o[3] }
+	end
 	E.dialog = function(on) log.dialog = on end
 	E.click = function() log.clicks = log.clicks + 1 end
 	T.on_game_start()
@@ -62,7 +67,7 @@ test("f05 turrets: key opens knobs on a known scope, closing cleans up", functio
 	H.fire("on_key_press", 211) ; run(240)
 	ok(T.is_open() and T.has_knobs()) ; ok(log.attached and log.raised and log.dialog)
 	T.close("key")
-	ok(not T.is_open()) ; ok(not log.attached and not log.raised and not log.dialog)
+	ok(not T.is_open()) ; run(600) ; ok(log.attached and not log.raised and not log.dialog)
 	finish()
 end)
 
@@ -104,7 +109,7 @@ end)
 
 test("f05 turrets: no scope = message only; weapon switch, death and level change close", function()
 	setup({ status = 0 }) ; eq(T.open(), false) ; eq(log.msg, "ui_st_zm_f05_no_turrets") ; finish()
-	setup() ; T.open() ; log.item = false ; run(40) ; ok(not T.is_open()) ; ok(not log.attached) ; finish()
+	setup() ; T.open() ; log.item = false ; run(40) ; ok(not T.is_open()) ; ok(log.attached) ; finish()
 	for _, cb in ipairs({ "actor_on_before_death", "actor_on_net_destroy" }) do
 		setup() ; T.open() ; H.fire(cb) ; ok(not T.is_open()) ; finish()
 	end
@@ -227,12 +232,18 @@ test("f05 red dots: every sight has usable controls, a note text and a sane rang
 	finish()
 end)
 
-test("f05 turrets: the pose brings the turrets into view and corrects what is left", function()
-	setup() ; T.open() ; run(240)
-	local first = log.pose[1] ; ok(math.abs(first) < 0.6)
-	log.at = { T.VIEW_AT[1] + 0.02, T.VIEW_AT[2], T.VIEW_AT[3] } ; run(700)
-	ok(math.abs(log.pose[1] - (first - 0.04)) < 1e-6)          -- two corrections
-	finish()
+test("f05 turrets: one smooth way up and back, whatever else moves the weapon", function()
+	for _, own in ipairs({ false, true }) do      -- true: something else shoves it away meanwhile
+		setup() ; T.open() ; run(160) ; log.path = {}
+		for n = 1, 40 do if own then log.at = { 0.055 + n * 0.002, -0.011, 0.305 + n * 0.003 } end run(20) end
+		run(500)
+		local p = T.E.turrets_at() ; for i = 1, 3 do ok(math.abs(p[i] - T.VIEW_AT[i]) < 0.012, "arrives") end
+		local far, jump = 0, 0
+		for i = 2, #log.path do far = math.max(far, log.path[i][3]) ; jump = math.max(jump, math.abs(log.path[i][3] - log.path[i - 1][3])) end
+		ok(far < 0.325, "never further away than at rest") ; ok(jump < 0.02, "no jumps")
+		T.close("key") ; log.at = nil ; run(600) ; ok(not log.raised, "offset gone") ; finish()
+	end
+	local l, r = T.pose_for({ -0.1, 0, 0.3 }, "L"), T.pose_for({ 0.1, 0, 0.3 }, "R") ; eq(l[4], r[4]) ; eq(l[5], -r[5])
 end)
 
 test("f05 turrets: knob triangles face outwards", function()
@@ -260,7 +271,7 @@ test("f05 turrets: opened while aiming, the knobs come once the weapon is down",
 	setup({ zoomed = true }) ; T.open() ; run(200)
 	ok(T.is_open() and not T.has_knobs() and not log.raised)
 	wpn.zoomed = false ; run(100) ; ok(T.has_knobs() and not log.raised) ; run(400) ; ok(log.raised)
-	T.close("key") ; ok(not log.attached and not log.raised) ; finish()
+	T.close("key") ; run(600) ; ok(log.attached and not log.raised) ; finish()
 end)
 
 test("f05 red dots: zero keys step the brightness, a passive sight says why not", function()
@@ -297,7 +308,7 @@ local function near(a, b, e) return math.abs(a - b) < (e or 1e-4) end
 test("f05 hand: reaches, pinches at the turret's size, twists it and regrips", function()
 	local A = with_hand() ; T.open() ; frame(60)
 	frame(160) ; ok(log.ik[0] and log.ik[1]) ; frame(700)
-	eq(log.fingers, "point") ; ok(A.holding() == nil) ; eq(log.pose[5], 0)      -- the motion turns the rifle
+	eq(log.fingers, "in") ; ok(A.holding() == nil) ; eq(log.pose[5], 0)      -- the motion turns the rifle
 	T.act("elev_up") ; frame(400) ; eq(A.holding(), "elev") ; T.act("elev_down") ; frame(100)
 	local d = zm_f05_turret_data.get([[anomaly_weapons\wpn_m98b\wpn_m98b_hud.ogf]])
 	eq(log.fingers, math.floor(d.elev.r * 1060 + 0.5))
@@ -333,7 +344,7 @@ test("f05 turrets: waits for a carried device's own offset, brings the device ba
 	rawset(_G, "zm_f11_carry", { is_up = function() return up end, busy = function() return busy end, section = function() return "zm_kestrel" end,
 		hide = function() up = false end, show = function(s) shown = s end })
 	T.open() ; run(600) ; ok(not log.raised) ; busy = false ; run(400) ; ok(log.raised)
-	T.close("key") ; eq(shown, "zm_kestrel") ; finish()
+	T.close("key") ; run(700) ; eq(shown, "zm_kestrel") ; finish()
 end)
 
 test("f05 hand: hold to pinch, the mouse twists click by click, release lets go at once", function()
@@ -351,7 +362,7 @@ test("f05 hand: hold to pinch, the mouse twists click by click, release lets go 
 end)
 
 test("f05 hand: side dial turns with up / down, empty space grabs nothing", function()
-	local A = with_hand() ; T.open() ; frame(700)
+	local A = with_hand() ; T.open() ; frame(1100)
 	for _ = 1, 8 do A.on_before_mouse_move(400, -400) end ; frame(500) ; ok(A.under_finger() == nil)
 	A.press() ; A.on_before_mouse_move(-90, -90) ; frame(300) ; ok(Z.get_turret(7) == 0 and A.holding() == nil)
 	-- walk the finger until it is on the side dial
@@ -395,4 +406,30 @@ test("f05 hand: number and dial stay together while sliding, also when the hand 
 		ok(math.abs(tonumber(T.values().elev:match("[%d.]+")) * 36 - (log.turn.elev - face)) <= 1.9, "readout is what the dial shows")
 	end
 	ok(opened > 3 and Z.get_turret(7) > 2) ; ok(worst < 6, "dial never more than a click and a half behind") ; finish()
+end)
+
+test("f05 turrets: mouse wheel changes the zero in the window, and only there", function()
+	setup() ; local z, f = Z.get_zero(7), { ret_value = true }
+	T.on_mouse_wheel(1, f) ; eq(Z.get_zero(7), z) ; ok(f.ret_value)
+	T.open() ; T.on_mouse_wheel(1, f) ; eq(Z.get_zero(7), z + 100) ; ok(not f.ret_value) ; T.on_mouse_wheel(0, f) ; eq(Z.get_zero(7), z) ; finish()
+	setup({ sec = "wpn_ak74_eot" }) ; T.open() ; T.on_mouse_wheel(1, {}) ; eq(S.value(wpn), "13/20") ; finish()
+end)
+
+test("f05 turrets: text belongs to the dial used last", function()
+	local A = with_hand() ; T.open() ; ok(T.by_hand() and T.used_dial() == nil) ; frame(1100) ; ok(T.used_dial() == nil)
+	A.press() ; frame(320) ; eq(T.used_dial(), "elev") ; A.release() ; frame(600) ; eq(T.used_dial(), "elev")
+	T.act("wind_left") ; eq(T.used_dial(), "wind") ; frame(700) ; T.zero(1) ; eq(T.used_dial(), "elev") ; finish()
+end)
+
+test("f05 turrets: dials are always on a scoped weapon and follow the setting", function()
+	setup() ; run(60) ; ok(log.attached and not T.is_open()) ; local f = log.turn.elev
+	Z.dial_turret(wpn, 1, 0, true) ; run(900) ; ok(math.abs(log.turn.elev - f - 36) < 0.1, "turns when a device dials")
+	log.attached = false ; run(300) ; ok(log.attached, "put back when the weapon was put away and drawn")
+	T.take_off() ; ok(not log.attached) ; finish()
+	setup({ sec = "wpn_ak74_eot" }) ; run(300) ; ok(not log.attached, "none on a red dot") ; finish()
+end)
+
+test("core: a missing effect file is never played, shared keys are split once", function()
+	setup() ; rawset(_G, "getFS", function() return { exist = function(_, _, n) return n == "blur.ppe" and {} or nil end } end)
+	eq(zm_core.anim_file("gray_day.ppe"), nil) ; eq(zm_core.anim_file("deimos1.ppe", "blur.ppe"), "blur.ppe") ; rawset(_G, "getFS", nil) ; finish()
 end)

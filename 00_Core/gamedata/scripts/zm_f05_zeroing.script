@@ -554,6 +554,8 @@ zm_feature = {
 		restore_fire_distance()
 		local S = rawget(_G, "zm_f05_sights")
 		if S then S.restore() end
+		local T = rawget(_G, "zm_f05_turrets")
+		if T then T.close("off") ; T.take_off() end
 		zm_core.dbg(FID, "disabled")
 	end,
 

@@ -101,13 +101,13 @@ local function apply_player()
 		end
 		local p = num("limp_power", 0.6)
 		if p > 0 and moving() then
-			try(function() level.add_cam_effector(LIMP_ANM, LIMP_CAM_ID, false, "", 0, false, p) end)
+			try(function() if zm_core.anim_file(LIMP_ANM) then level.add_cam_effector(LIMP_ANM, LIMP_CAM_ID, false, "", 0, false, p) end end)
 		end
 	end
 	local power = num("aim_shake", 0.5)
 	local want_aim = power > 0 and weapon_in_hand()
 	if want_aim and not aim_on then
-		try(function() level.add_cam_effector(AIM_ANM, AIM_CAM_ID, true, "", 0, true, power) end)
+		try(function() if zm_core.anim_file(AIM_ANM) then level.add_cam_effector(AIM_ANM, AIM_CAM_ID, true, "", 0, true, power) end end)
 		aim_on = true
 	elseif not want_aim and aim_on then
 		try(function() level.remove_cam_effector(AIM_CAM_ID) end)

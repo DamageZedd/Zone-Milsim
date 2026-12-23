@@ -147,7 +147,9 @@ local function update_ringing()
 	local factor = mmin(0.8, (trauma - 0.35) / 0.65 * 0.8)
 	if level and type(level.add_pp_effector) == "function" then
 		if not ringing_on then
-			pcall(level.add_pp_effector, PPE_FILE, PPE_ID, true)
+			local f = zm_core.anim_file(PPE_FILE, "blur.ppe")
+			if not f then return end
+			pcall(level.add_pp_effector, f, PPE_ID, true)
 			ringing_on = true
 		end
 		if type(level.set_pp_effector_factor) == "function" then

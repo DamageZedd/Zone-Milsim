@@ -31,7 +31,7 @@ TREATMENTS = {
 }
 
 local BLOOD_PPE_ID = 99302
-local BLOOD_PPE_FILE = "gray_day.ppe"
+local BLOOD_PPE_FILE = "blur.ppe"      -- low blood: the sight blurs
 local blood_vol = 100.0 -- 0..100 % player blood volume
 local blood_ppe_on = false
 local tq_warned = {}    -- limb -> bool
@@ -468,7 +468,9 @@ local function update_blood_ppe()
 	local factor = mmin(0.85, (65 - blood_vol) / 65 * 0.85)
 	if level and type(level.add_pp_effector) == "function" then
 		if not blood_ppe_on then
-			pcall(level.add_pp_effector, BLOOD_PPE_FILE, BLOOD_PPE_ID, true)
+			local f = zm_core.anim_file(BLOOD_PPE_FILE)
+			if not f then return end
+			pcall(level.add_pp_effector, f, BLOOD_PPE_ID, true)
 			blood_ppe_on = true
 		end
 		if type(level.set_pp_effector_factor) == "function" then
@@ -595,7 +597,7 @@ local function on_key_press(dik)
 end
 
 -- ----------------------------------------------------------------- feature contract
-local DEFAULT_KEY = (DIK_keys ~= nil and DIK_keys.DIK_H) or 35
+local DEFAULT_KEY = (DIK_keys ~= nil and DIK_keys.DIK_F6) or 64
 
 zm_feature = {
 	id = FID,

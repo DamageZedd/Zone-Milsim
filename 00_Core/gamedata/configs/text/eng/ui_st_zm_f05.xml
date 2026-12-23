@@ -49,7 +49,7 @@
 		<text>Reverse the mouse when twisting a dial</text>
 	</string>
 	<string id="ui_st_zm_f05_hand_hint">
-		<text>Hold left mouse on a dial to pinch it. Top dial: move left or right. Side dial: up or down. Shift = whole mils, Backspace = 0.0, Esc = done.</text>
+		<text>Hold left mouse on a dial and move: top dial left / right, side dial up / down. Shift = whole mils. Wheel = zero range. Backspace = 0.0. Esc = done.</text>
 	</string>
 	<string id="ui_mcm_zm_f05_hand">
 		<text>Turn the dials with your hand</text>
@@ -58,7 +58,7 @@
 		<text>No scope turrets on this weapon</text>
 	</string>
 	<string id="ui_st_zm_f05_turret_hint">
-		<text>Click a dial or its buttons to turn it. Hold to keep turning, Shift = whole mils, right click = other way. Esc exit.</text>
+		<text>Click a dial or its buttons to turn it. Hold to keep turning, Shift = whole mils, right click = other way. Wheel = zero range. Esc exit.</text>
 	</string>
 	<string id="ui_st_zm_f05_lbl_zero">
 		<text>ZERO</text>

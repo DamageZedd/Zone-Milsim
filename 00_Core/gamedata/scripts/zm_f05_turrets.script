@@ -25,7 +25,8 @@ local DEG_PER_MIL = 36
 local FACE_ELEV, FACE_WIND = 39, 38
 local TURN_MS = 90                    -- the knob follows a click this fast
 local REPEAT_AFTER_MS, REPEAT_MS = 380, 75
-local RAISE_MS = 350
+local IN_MS, OUT_MS = 560, 460         -- up to the face, back down
+local MAX_SHIFT = 0.45                -- m, never move the weapon further than this
 local SAME_PRESS_MS = 200
 
 -- The pose while dialing shows the scope from behind, above and the side its windage turret
@@ -34,10 +35,12 @@ VIEW_ROT = { -25.4, 43.0, -21.8 }          -- pitch, yaw, roll for a right-hand 
 VIEW_AT = { -0.02, 0.0, 0.215 }           -- right is mirrored too
 local PIVOT = { -0.05, -0.05, -0.14 }     -- what HUD offsets turn around, near the camera
 
+local device_back = nil               -- carried device to bring up again once the weapon is down
 local st = nil     -- { id, sec, data, knobs, shown = {elev, wind}, held, next_t, coarse }
 
 local function now() return zm_core.now() end
 local function Z() return zm_f05_zeroing end
+local worn = nil                     -- { id, data, shown }: dials on the weapon in hand, dial mode or not
 local function hand() return rawget(_G, "zm_f05_hand") end
 local function carry() return rawget(_G, "zm_f11_carry") end
 
@@ -75,6 +78,8 @@ function E.attach(w, data)
 	end
 	return true
 end
+
+function E.fitted(w) return type(w.get_attachment) == "function" and w:get_attachment(ATT.elev) ~= nil and w:get_attachment(ATT.wind) ~= nil end
 
 function E.detach(w)
 	for _, name in pairs(ATT) do pcall(function() w:remove_attachment(name) end) end
@@ -118,18 +123,78 @@ end
 function E.raise(o, ms)
 	if type(game.set_hud_offset) ~= "function" then return end
 	if o then game.set_hud_offset(0, o[1], o[2], o[3], o[4], o[5], o[6], ms)
-	else game.clear_hud_offset(0, 250) end
+	else game.clear_hud_offset(0, ms or 0) end
 end
 
--- Offset that brings the point p (camera space, weapon at rest) to VIEW_AT.
-function pose_for(p, side)
+-- Offset that brings the point p (camera space, weapon at rest) to the point at, with the
+-- given part (0..1) of the turn towards the player.
+function pose_for(p, side, at, part)
 	local f = side == "L" and -1 or 1
-	local pitch, yaw, roll = VIEW_ROT[1], VIEW_ROT[2] * f, VIEW_ROT[3] * f
+	at, part = at or { VIEW_AT[1] * f, VIEW_AT[2], VIEW_AT[3] }, part or 1
+	local pitch, yaw, roll = VIEW_ROT[1] * part, VIEW_ROT[2] * f * part, VIEW_ROT[3] * f * part
 	local x, y, z = p[1] - PIVOT[1], p[2] - PIVOT[2], p[3] - PIVOT[3]
 	local a = math.rad(roll) ; x, y = x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
 	a = math.rad(pitch) ; y, z = y * math.cos(a) - z * math.sin(a), y * math.sin(a) + z * math.cos(a)
 	a = math.rad(yaw) ; x, z = x * math.cos(a) + z * math.sin(a), z * math.cos(a) - x * math.sin(a)
-	return { VIEW_AT[1] * f - x - PIVOT[1], VIEW_AT[2] - y - PIVOT[2], VIEW_AT[3] - z - PIVOT[3], pitch, yaw, roll }
+	return { at[1] - x - PIVOT[1], at[2] - y - PIVOT[2], at[3] - z - PIVOT[3], pitch, yaw, roll }
+end
+
+-- ----------------------------------------------------------------- moving the weapon
+-- One eased way from the rest position to the player's face and back. The weapon is steered
+-- every frame by where it really is, because the hand's motion turns (and shifts) it as well.
+local mv = nil     -- { id, data, turns, rest, from, to, t0, ms, out, o, e, want }
+
+local function smoother(k) k = math.max(0, math.min(1, k)) ; return k * k * k * (k * (k * 6 - 15) + 10) end
+local function mix(a, b, k) return { a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k } end
+local function near(v) return math.max(-MAX_SHIFT, math.min(MAX_SHIFT, v)) end
+
+local function end_move()
+	if mv then mv = nil ; E.raise(nil, 1) end
+end
+
+-- turns: the hand's motion does the turning, the offset only moves.
+local function move_in(w, data, turns)
+	local rest = E.turrets_at(w, data)
+	mv = { id = w:id(), data = data, turns = turns, rest = rest, from = rest, t0 = now(), ms = IN_MS,
+		to = { VIEW_AT[1] * (data.side == "L" and -1 or 1), VIEW_AT[2], VIEW_AT[3] },
+		o = { 0, 0, 0, 0, 0, 0 }, e = { 0, 0, 0 } }
+end
+
+local function move_out()
+	if not mv then return end
+	mv.from, mv.to, mv.t0, mv.ms, mv.out = mv.want or mv.rest, mv.rest, now(), OUT_MS, true
+end
+
+-- Something moves the weapon by d and rolls it back by roll degrees in this very frame.
+function shoved(d, roll)
+	if not (mv and mv.turns) then return end
+	for i = 1, 3 do mv.o[i] = near(mv.o[i] - d[i]) end
+	mv.roll = roll or 0
+	mv.o[6] = mv.roll
+	E.raise(mv.o, 0)
+end
+
+local function steer(t)
+	if not mv then return end
+	local w = E.weapon()
+	if not w or w:id() ~= mv.id then return end_move() end
+	local k = (t - mv.t0) / mv.ms
+	if mv.out and k >= 1 then return end_move() end
+	local s = smoother(k)
+	local want, p = mix(mv.from, mv.to, s), E.turrets_at(w, mv.data)
+	local o
+	if mv.turns then
+		o = { 0, 0, 0, 0, 0, mv.out and 0 or (mv.roll or 0) * (1 - s) }
+		for i = 1, 3 do o[i] = near(want[i] - (p[i] - mv.o[i])) end
+	else
+		o = pose_for(mv.rest, mv.data.side, want, mv.out and 1 - s or s)
+		for i = 1, 3 do
+			if mv.want then mv.e[i] = near(mv.e[i] + (mv.want[i] - p[i]) * 0.2) end
+			o[i] = o[i] + mv.e[i] * (mv.out and 1 - s or 1)
+		end
+	end
+	mv.o, mv.want = o, want
+	E.raise(o, 0)
 end
 
 function E.dialog(on) zm_f05_turrets_ui.show(on) end
@@ -142,6 +207,8 @@ function has_knobs() return st ~= nil and st.knobs == true end
 function dot() return st and st.dot end
 -- The player's hand turns the knobs: no buttons on screen.
 function by_hand() return st ~= nil and st.by_hand == true end
+-- The dial used last in this session (elev / wind), nil before the first.
+function used_dial() return st and st.used end
 function side() return st and st.data and st.data.side or "R" end
 
 -- Text values: elevation "U 3.2", windage "L 0.4", zero "300 m".
@@ -167,32 +234,56 @@ function knob_pos(k)
 end
 
 -- ----------------------------------------------------------------- open / close
--- Puts the knobs on and turns the scope to the player; waits while the weapon is still aimed.
+-- Dials belong to the scope: they are put on as soon as the weapon is in hand and stay on.
+local function wear(w)
+	local id = w:id()
+	if worn and worn.id == id and E.fitted(w) then return worn end
+	local data = not zm_f05_sights.get(w) and zm_f05_turret_data.get(E.visual(w))
+	if not data or not E.attach(w, data) then worn = nil return nil end
+	local e, wi = Z().get_turret(id)
+	worn = { id = id, data = data, shown = { elev = e, wind = wi } }
+	E.turn(w, "elev", e * DEG_PER_MIL, data.side)
+	E.turn(w, "wind", wi * DEG_PER_MIL, data.side)
+	return worn
+end
+
+-- The dials follow the setting: by hand in dial mode, by themselves otherwise (devices, keys).
+local function follow(w, dt)
+	local d = worn
+	local e, wi = Z().get_turret(d.id)
+	local want = { elev = e, wind = wi }
+	if st then st.turning = d.shown.elev ~= e or d.shown.wind ~= wi end
+	for _, k in ipairs({ "elev", "wind" }) do         -- one hand: one after the other
+		local v, cur = want[k], d.shown[k]
+		if cur ~= v then
+			local by = st and st.knobs and hand() and hand().turn(k, (v - cur) * DEG_PER_MIL, dt)
+			local step = by and by / DEG_PER_MIL or (v - cur) * math.min(1, dt / TURN_MS)
+			cur = math.abs(v - cur - step) < 0.002 and v or cur + step
+			d.shown[k] = cur
+			E.turn(w, k, cur * DEG_PER_MIL, d.data.side)
+			if by then break end
+		end
+	end
+end
+
+-- Finds the knobs and turns the scope to the player; waits while the weapon is still aimed.
 local function fit_knobs(w)
 	st.wait = Z().is_aiming(w)
 	if st.wait then return end
-	st.data = zm_f05_turret_data.get(E.visual(w))
-	st.knobs = st.data ~= nil and E.attach(w, st.data)
-	if not st.knobs then return end
-	local e, wi = Z().get_turret(st.id)
-	st.shown.elev, st.shown.wind = e, wi
-	E.turn(w, "elev", e * DEG_PER_MIL, st.data.side)
-	E.turn(w, "wind", wi * DEG_PER_MIL, st.data.side)
+	local d = wear(w)
+	st.data, st.knobs = d and d.data, d ~= nil
+	if not d then return end
+	st.shown = d.shown
 	if hand() then hand().ready(w) end
+	st.by_hand = hand() ~= nil and hand().supported()  -- until it really starts
 	st.settle = now() + (st.waited and 350 or 150)    -- let the aim animation finish first
 end
-
-local function view_x() return (st.data.side == "L" and -1 or 1) * VIEW_AT[1] end
 
 local function raise(w, t)
 	st.settle = nil
 	st.by_hand = hand() ~= nil and hand().start(w, st.data)
 	if st.by_hand then hand().want("point") end
-	-- the right hand's motion turns the rifle itself; then the offset only moves it into place
-	local p = st.by_hand and hand().turned_mid()
-	st.pose = p and { view_x() - p[1], VIEW_AT[2] - p[2], VIEW_AT[3] - p[3], 0, 0, 0 } or pose_for(E.turrets_at(w, st.data), st.data.side)
-	st.check, st.checks = t + RAISE_MS + 150, 2
-	E.raise(st.pose, RAISE_MS)
+	move_in(w, st.data, st.by_hand and st.data.side ~= "L")
 end
 
 function open()
@@ -223,12 +314,10 @@ function close(why)
 	st = nil
 	E.dialog(false)
 	if s.knobs then
-		E.raise(nil)
-		if hand() then hand().stop(why ~= "key" and why ~= "esc") end
-		local w = level.object_by_id(s.id)
-		if w and why ~= "level" then E.detach(w) end
+		if why == "key" then move_out() else end_move() end
+		if hand() then hand().stop(why ~= "key") end
 	end
-	if s.device and carry() and (why == "key" or why == "esc") then carry().show(s.device) end
+	if s.device and carry() and why == "key" then device_back = s.device end
 	zm_core.dbg(FID, "turrets closed (%s)", tostring(why))
 end
 
@@ -253,6 +342,7 @@ function act(name, coarse)
 	end
 	local e0, w0 = Z().get_turret(st.id)
 	local z0 = Z().get_zero(st.id)
+	st.used = name:find("^wind") and "wind" or name ~= "reset" and "elev" or st.used
 	if ACT[name] then
 		local k = coarse and 10 or 1
 		Z().dial_turret(w, ACT[name][1] * k, ACT[name][2] * k, true)
@@ -279,15 +369,23 @@ function release() if st then st.held = nil end end
 -- Zero range up / down, with a message: there are no values on screen in hand mode.
 function zero(dir)
 	local w = st and not st.dot and E.weapon()
-	if w then Z().step_zero(w, dir) end
+	if w then st.used = "elev" ; Z().step_zero(w, dir) end
 end
 
 -- ----------------------------------------------------------------- upkeep
-local last = 0
+local last, wear_t = 0, 0
 local function update()
 	local t = now()
 	local dt = t - last
 	last = t
+	steer(t)
+	if device_back and not mv and not st then
+		if carry() then carry().show(device_back) end
+		device_back = nil
+	end
+	local a = zm_core.enabled(FID) and E.weapon() or nil
+	if a and (t >= wear_t or worn and worn.id ~= a:id()) then wear_t = t + 250 ; wear(a) end
+	if a and worn and worn.id == a:id() then follow(a, dt) end
 	if not st then return end
 	local w = E.weapon()
 	if not zm_core.enabled(FID) or not w or w:id() ~= st.id or not zm_f05_turrets_ui.is_shown() then return close("gone") end
@@ -296,6 +394,8 @@ local function update()
 		act(st.held, st.coarse)
 	end
 	if st.by_hand then
+		local held = hand().holding()
+		if held ~= st.pinched then st.pinched = held ; st.used = held or st.used end
 		local e, wi = Z().get_turret(st.id)
 		local k, dir = hand().step(st.coarse_mouse, DEG_PER_MIL * (math.abs(e - st.shown.elev) + math.abs(wi - st.shown.wind)))
 		if k then act(k == "elev" and (dir > 0 and "elev_up" or "elev_down") or (dir > 0 and "wind_right" or "wind_left")) end
@@ -303,33 +403,17 @@ local function update()
 	if st.wait then st.waited = true ; fit_knobs(w) end
 	if st.settle and t >= st.settle then
 		local c = carry()
-		if c and c.busy and c.busy() then st.settle = t + 280     -- its own HUD offset must be gone first
+		if mv then st.settle = t                                  -- still on the way down from last time
+		elseif c and c.busy and c.busy() then st.settle = t + 280  -- its own HUD offset must be gone first
 		else raise(w, t) end
 	end
-	if st.check and t >= st.check then                -- in place: take out what is left of the error
-		st.checks = st.checks - 1
-		st.check = st.checks > 0 and t + 260 or nil
-		local p = E.turrets_at(w, st.data)
-		for i = 1, 3 do st.pose[i] = st.pose[i] + math.max(-0.15, math.min(0.15, (i == 1 and view_x() or VIEW_AT[i]) - p[i])) end
-		E.raise(st.pose, 200)
-	end
-	if st.knobs then
-		local e, wi = Z().get_turret(st.id)
-		local want = { elev = e, wind = wi }
-		st.turning = st.shown.elev ~= e or st.shown.wind ~= wi
-		for _, k in ipairs({ "elev", "wind" }) do         -- one hand: one after the other
-			local v = want[k]
-			local cur = st.shown[k]
-			if cur ~= v then
-				local by = hand() and hand().turn(k, (v - cur) * DEG_PER_MIL, dt)
-				local step = by and by / DEG_PER_MIL or (v - cur) * math.min(1, dt / TURN_MS)
-				cur = math.abs(v - cur - step) < 0.002 and v or cur + step
-				st.shown[k] = cur
-				E.turn(w, k, cur * DEG_PER_MIL, st.data.side)
-				if by then break end
-			end
-		end
-	end
+end
+
+-- Mouse wheel while the window is up: zero range, on a red dot its brightness.
+function on_mouse_wheel(dir, flags)
+	if not st then return end
+	if flags then flags.ret_value = false end         -- used here: no weapon switch or zoom
+	if st.dot then act(dir == 1 and "up" or "down") else zero(dir == 1 and 1 or -1) ; E.click() end
 end
 
 local function on_key_press(dik)
@@ -337,10 +421,18 @@ local function on_key_press(dik)
 	open()
 end
 
+-- Feature switched off: the scope's own turrets again.
+function take_off()
+	local w = worn and level.object_by_id(worn.id)
+	worn = nil
+	if w then pcall(E.detach, w) end
+end
+
 function on_game_start()
 	RegisterScriptCallback("actor_on_update", update)
 	RegisterScriptCallback("on_key_press", on_key_press)
-	RegisterScriptCallback("actor_on_net_destroy", function() close("level") end)
+	RegisterScriptCallback("on_mouse_wheel", on_mouse_wheel)
+	RegisterScriptCallback("actor_on_net_destroy", function() close("level") ; worn = nil end)
 	RegisterScriptCallback("actor_on_before_death", function() close("death") end)
 	zm_core.on("actor_downed", function() close("downed") end, "f05")
 end

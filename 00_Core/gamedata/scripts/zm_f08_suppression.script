@@ -90,6 +90,7 @@ local function flinch(intensity)
 	local strength = min(1, intensity * (cfg("shake") or 0.6))
 	if strength <= 0 or not (level and level.add_cam_effector) then return end
 	local anm = "camera_effects\\" .. FLINCH[random(#FLINCH)] .. ".anm"
+	if not zm_core.anim_file(anm) then return end
 	pcall(level.add_cam_effector, anm, CAM_ID, false, "", 0, false, strength)
 end
 
@@ -143,7 +144,7 @@ local function set_blur(p)
 	if not (level and level.add_pp_effector) then return end
 	if p > 0.05 and cfg("blur") and not other_blur_present() then
 		if not blur_on then
-			blur_on = pcall(level.add_pp_effector, BLUR_PPE, PP_ID, true)
+			blur_on = zm_core.anim_file(BLUR_PPE) ~= nil and pcall(level.add_pp_effector, BLUR_PPE, PP_ID, true)
 		end
 		if blur_on and level.set_pp_effector_factor then
 			pcall(level.set_pp_effector_factor, PP_ID, p)

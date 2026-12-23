@@ -183,7 +183,9 @@ local function update_mirage()
 	local factor = mmin(0.6, ((h - thresh) / mmax(1, 100 - thresh)) * 0.6)
 	if level and type(level.add_pp_effector) == "function" then
 		if not mirage_on then
-			pcall(level.add_pp_effector, PPE_FILE, PPE_ID, true)
+			local f = zm_core.anim_file(PPE_FILE)
+			if not f then return end
+			pcall(level.add_pp_effector, f, PPE_ID, true)
 			mirage_on = true
 		end
 		if type(level.set_pp_effector_factor) == "function" then

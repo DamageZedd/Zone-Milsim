@@ -230,6 +230,21 @@ local function actor_on_update()
 	end
 end
 
+-- First of the given effect / camera files (gamedata\\anims) that exists, or nil. The game stops
+-- with a fatal error when a missing one is played, so every effect goes through here.
+local anim_files = {}
+function anim_file(...)
+	for _, name in ipairs({ ... }) do
+		if anim_files[name] == nil then
+			local ok, there = pcall(function() return getFS():exist("$game_anims$", name) ~= nil end)
+			anim_files[name] = not ok or there          -- no file system (offline tests): trust the name
+			if ok and not there then log("core", "effect file %s is missing", name) end
+		end
+		if anim_files[name] then return name end
+	end
+	return nil
+end
+
 function dist(a, b)
 	if not (a and b) then return nil end
 	local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
@@ -599,8 +614,25 @@ local function npc_on_hit_callback(npc, amount, local_direction, who, bone_id)
 	add_limb_damage(npc, limb_from_bone(npc, bone_id), amount, bone_id)
 end
 
+-- Two features once shared a default key. A saved setting that still has the shared key gets
+-- the new default; keys the player chose are left alone.
+local OLD_KEYS = {
+	{ "f02", "key", 35, 64, "f11", "key_program" },    -- triage: H -> F6
+	{ "f04", "key", 36, 66, "f11", "key_kestrel" },    -- drag: J -> F8
+}
+local function split_shared_keys()
+	for _, k in ipairs(OLD_KEYS) do
+		if tonumber(cfg(k[1], k[2])) == k[3] and tonumber(cfg(k[5], k[6])) == k[3] then
+			if cfg_cache[k[1]] then cfg_cache[k[1]][k[2]] = k[4] end
+			if type(ui_mcm) == "table" and type(ui_mcm.set) == "function" then pcall(ui_mcm.set, "zm/" .. k[1] .. "/" .. k[2], k[4]) end
+			log(k[1], "key moved from %d to %d, it was shared with %s", k[3], k[4], k[5])
+		end
+	end
+end
+
 local function actor_on_first_update()
 	refresh_settings()
+	split_shared_keys()
 	prune_missing()
 	started = true
 	for _, f in ipairs(FEATURES) do
