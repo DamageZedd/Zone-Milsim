@@ -466,7 +466,7 @@ test("f02 target selection: companion in range else self", function()
 end)
 
 test("f02 hotkey opens UI; disabled feature ignores it", function()
-	local core = boot({})
+	local core = boot({ ["zm/f02/key"] = 64 })
 	first_update(core)
 	H.fire("on_key_press", 64)
 	eq(H.ui_calls[1], "open:0")

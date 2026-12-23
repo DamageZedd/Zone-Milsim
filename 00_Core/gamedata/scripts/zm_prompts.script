@@ -1,0 +1,523 @@
+--[[
+	Zone Milsim - prompts on the use key (zm_prompts)
+
+	Look at a wounded companion: every limb that needs care gets a dot, the one nearest the
+	crosshair says what is wrong and what a tap of the use key will do about it.
+	  tap use    treat that limb (zm_f02_triage)
+	  hold use   drag a downed stalker (zm_f04_drag); a tap lets go again
+	  hold use   looking at nothing while wounded: the triage screen for yourself
+	Also short key hints when a scope, sight or device is taken up.
+
+	The use key is kept from the game only while a prompt can do something with it. A tap the
+	prompt has no use for is given back, so talking to and helping the wounded still works.
+	Drawing is in zm_prompts_ui. Every engine call goes through E for the offline tests.
+--]]
+
+local HOLD_MS = 350
+local SCAN_MS, COUNT_MS, NEAR_MS, WATCH_MS = 100, 500, 500, 250
+local LOOK_DEG, KEEP_DEG = 14, 1.5         -- how near the crosshair a body must be; what is chosen stays chosen
+local USE_M = 3                            -- things nearer than this are for the game's own use key
+local HINT_MS, FLASH_MS = 4000, 2500
+local DRAWN_MS, LATE_MS = 600, 10000       -- after the draw animation; too late to be of use
+local SELF_AGAIN_MS, SELF_DROP = 8000, 0.1
+local LOW_BLOOD = 65                       -- from here on the sight blurs
+local BYPASS_MS = 150
+
+BONES = { head = "bip01_head", torso = "bip01_spine1", leftarm = "bip01_l_forearm", rightarm = "bip01_r_forearm",
+	leftleg = "bip01_l_calf", rightleg = "bip01_r_calf" }
+local KINDS = { "bandage", "tourniquet", "splint", "medkit", "surgery" }
+local LRF = "zm_f06_lrf_pro"
+
+local function now() return zm_core.now() end
+local function mod(name) return rawget(_G, name) end
+local function T() return zm_f02_triage end
+local function D() return zm_f04_drag end
+local function gt(id) return game.translate_string("ui_st_zm_prompt_" .. id) end
+local function hints_on() return zm_core.cfg("core", "hints") ~= false end
+
+-- ----------------------------------------------------------------- engine adapter
+E = {}
+
+function E.actor_ok()
+	local a = db.actor
+	return a ~= nil and a:alive() and not zm_core.is_actor_downed()
+end
+function E.health() return tonumber(db.actor.health) or 1 end
+function E.camera() local d = device() return d.cam_pos, d.cam_dir end
+function E.object(id) return level.object_by_id(id) end
+function E.bone(npc, name)
+	local ok, p = pcall(function() return npc:bone_position(name) end)
+	return ok and p or nil
+end
+function E.project(p)
+	local v = game.world2ui(vector():set(p.x, p.y, p.z), false)
+	if v and v.x > -100 and v.x < 1124 and v.y > -100 and v.y < 868 then return v.x, v.y end
+end
+function E.menu_open() return type(game.top_input_receiver) == "function" and game.top_input_receiver() == true end
+function E.target() return level.get_target_obj() end
+function E.target_dist() return tonumber(level.get_target_dist()) or 0 end
+function E.is_stalker(o) return IsStalker(o) == true end
+function E.is_enemy(npc) return npc:relation(db.actor) == game_object.enemy end
+function E.stalkers() return db.OnlineStalkers or {} end
+function E.weapon() return db.actor:active_item() end
+function E.aiming(w) return zm_f05_zeroing.is_aiming(w) end
+function E.bind_dik(name) return bind_to_dik(key_bindings[name]) end
+function E.dik_name(dik) return dik_to_keyname(dik, true) end
+function E.press(dik) level.press_action(dik) ; level.release_action(dik) end
+function E.let_go(dik) level.release_action(dik) end
+function E.msg(id) actor_menu.set_msg(1, game.translate_string(id), 3) end
+
+-- ----------------------------------------------------------------- key names
+local MOUSE = { MOUSE_1 = "lmb", MOUSE_2 = "rmb", MOUSE_3 = "mmb" }
+
+-- Name of a key as the player knows it, nil when nothing is bound.
+function key_name(dik)
+	dik = tonumber(dik)
+	if not dik or dik <= 0 then return nil end
+	if DIK_keys ~= nil then
+		for k, s in pairs(MOUSE) do if DIK_keys[k] == dik then return gt(s) end end
+	end
+	local ok, n = pcall(E.dik_name, dik)
+	return ok and type(n) == "string" and n ~= "" and n or tostring(dik)
+end
+
+local function bind_name(name)
+	local ok, dik = pcall(E.bind_dik, name)
+	return key_name(ok and dik) or "?"
+end
+local function tap_text(what) return "[" .. bind_name("kUSE") .. "] " .. what end
+local function hold_text(what) return "[" .. gt("hold") .. " " .. bind_name("kUSE") .. "] " .. what end
+
+-- "[Delete] Scope dials", nil when the key is unbound.
+local function setting_text(id, key, what)
+	local n = key_name(zm_core.cfg(id, key))
+	return n and "[" .. n .. "] " .. gt(what) or nil
+end
+
+-- ----------------------------------------------------------------- what a limb needs
+-- Name of the worst wound and the treatments that help, best first (see apply_treatment in f02).
+function plan(v, limb)
+	local list, seen, label = {}, {}, nil
+	local function add(name, kinds)
+		label = label or name
+		for _, k in ipairs(kinds) do
+			if not seen[k] and T().can_treat(k, limb) then seen[k] = true ; list[#list + 1] = k end
+		end
+	end
+	if v.bleed > 0 then
+		if v.internal then add("internal", { "surgery", "medkit" })
+		elseif v.arterial then add("arterial", { "tourniquet", "surgery", "bandage" })
+		else add(v.bleed >= 5 and "heavy" or "bleeding", { "bandage", "medkit", "tourniquet", "surgery" }) end
+	end
+	if v.fracture and not v.splinted then add("fracture", { "splint", "surgery" }) end
+	if v.pct < 0.5 then add("damage", { "medkit", "surgery" }) end
+	return label, list
+end
+
+-- First treatment there is an item for, and the best one when that is missing.
+function choose(kinds, counts)
+	local best = kinds[1]
+	for i, k in ipairs(kinds) do
+		if (counts[k] or 0) > 0 then return k, i > 1 and best or nil end
+	end
+	return nil, best
+end
+
+local counts, counts_t = nil, 0
+local function item_counts(t)
+	if not counts or t >= counts_t then
+		counts, counts_t = {}, t + COUNT_MS
+		for _, k in ipairs(KINDS) do counts[k] = T().count_items(k) end
+	end
+	return counts
+end
+
+-- Limbs of a friendly that need care: { limb, state, wound, kinds }.
+local function care_of(id)
+	local list = {}
+	if not zm_core.get_limbs(id) then return list end
+	for _, limb in ipairs(zm_core.LIMBS) do
+		local v = T().limb_view(id, limb)
+		if v.state ~= "ok" then
+			local wound, kinds = plan(v, limb)
+			list[#list + 1] = { limb = limb, state = v.state, wound = wound, kinds = kinds }
+		end
+	end
+	return list
+end
+
+-- ----------------------------------------------------------------- who and where
+function angle_to(cam, dir, p)
+	local x, y, z = p.x - cam.x, p.y - cam.y, p.z - cam.z
+	local len = math.sqrt((x * x + y * y + z * z) * (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z))
+	if len < 1e-6 then return 0 end
+	return math.deg(math.acos(math.max(-1, math.min(1, (x * dir.x + y * dir.y + z * dir.z) / len))))
+end
+
+-- The entry whose bone is nearest the crosshair; the one chosen before wins a close call.
+function select_limb(list, bones, cam, dir, keep)
+	local best, best_a
+	for _, e in ipairs(list) do
+		local p = bones[e.limb]
+		if p then
+			local a = angle_to(cam, dir, p) - (e.limb == keep and KEEP_DEG or 0)
+			if not best_a or a < best_a then best, best_a = e, a end
+		end
+	end
+	return best
+end
+
+local near, near_t = {}, 0
+local function candidates(t, target)
+	if t >= near_t then
+		near, near_t = {}, t + NEAR_MS
+		local seen, here = {}, db.actor:position()
+		local function add(id)
+			if seen[id] or id == 0 then return end
+			seen[id] = true
+			local o = E.object(id)
+			local d = o and zm_core.dist(o:position(), here)
+			if d and d < 8 then near[#near + 1] = id end
+		end
+		for _, id in ipairs(zm_core.get_companions()) do add(id) end
+		for id in pairs(zm_core.downed_npcs()) do add(id) end
+		for _, id in ipairs(E.stalkers()) do add(id) end
+	end
+	local list = {}
+	for i = 1, #near do list[i] = near[i] end
+	if target then list[#list + 1] = target:id() end
+	return list
+end
+
+local body = nil      -- { id, list, sel, drag }: the wounded one being looked at
+local act = nil       -- what the use key does now: { kind = body | drag | self, ... }
+local text = nil      -- lines beside the chosen dot
+
+local function look_at(id, target_id, cam, dir, here)
+	local o = E.object(id)
+	if not o or not E.is_stalker(o) or not o:alive() then return nil end
+	local d = zm_core.dist(o:position(), here)
+	local reach = tonumber(zm_core.cfg("f02", "range_m")) or 3
+	if not d or d > math.max(reach, tonumber(zm_core.cfg("f04", "range_m")) or 2) then return nil end
+	local list = {}
+	if d <= reach and zm_core.enabled("f02") and zm_core.cfg("f02", "limb_dots") ~= false and not E.is_enemy(o) then list = care_of(id) end
+	local drag = zm_core.enabled("f04") and D().can_drag(o) == true
+	if #list == 0 and not drag then return nil end
+	local bones, best = {}, id == target_id and 0 or 999
+	for limb, name in pairs(BONES) do
+		bones[limb] = E.bone(o, name)
+		if bones[limb] then best = math.min(best, angle_to(cam, dir, bones[limb])) end
+	end
+	if best > LOOK_DEG then return nil end
+	return { id = id, list = list, bones = bones, drag = drag, angle = best }
+end
+
+local function find_body(t, target)
+	local cam, dir = E.camera()
+	local here, tid = db.actor:position(), target and target:id()
+	local best, best_a, seen = nil, nil, {}
+	for _, id in ipairs(candidates(t, target)) do
+		if not seen[id] then
+			seen[id] = true
+			local b = look_at(id, tid, cam, dir, here)
+			local a = b and b.angle - (body and body.id == id and KEEP_DEG or 0)
+			if b and (not best_a or a < best_a) then best, best_a = b, a end
+		end
+	end
+	if best then
+		local job = T().action()
+		if job and job.id == best.id then                -- being treated: stay on that limb
+			for _, e in ipairs(best.list) do if e.limb == job.limb then best.sel = e end end
+		end
+		best.sel = best.sel or select_limb(best.list, best.bones, cam, dir, body and body.id == best.id and body.sel and body.sel.limb)
+	end
+	return best
+end
+
+-- ----------------------------------------------------------------- the player's own wounds
+-- Number of wounds that need care now, and whether the triage screen has any use at all.
+local function self_care()
+	if not zm_core.enabled("f02") then return 0, false end
+	local n, useful = #care_of(0), false
+	for _, r in pairs(zm_core.get_limbs(0) or {}) do useful = useful or r.tourniquet == true end
+	if zm_core.cfg("f02", "blood_volume") ~= false and T().get_blood_volume() < LOW_BLOOD then n = n + 1 end
+	return n, useful or n > 0
+end
+
+-- ----------------------------------------------------------------- lower centre line
+local hint = nil                 -- { text, t_end }
+local own = { n = 0, hp = 1, t = -SELF_AGAIN_MS, due = false }
+local seen_status = nil
+
+local function show_hint(s, ms) hint = { text = s, t_end = now() + (ms or HINT_MS) } end
+
+local function watch_self(t, n)
+	local hp = E.health()
+	if n == 0 then own.due = false
+	elseif n > own.n then own.due = true
+	elseif own.hp - hp >= SELF_DROP and t - own.t >= SELF_AGAIN_MS then own.due = true end
+	own.n, own.hp = n, math.max(own.hp, hp)
+	if own.due and hints_on() and not body then
+		own.due, own.t, own.hp = false, t, hp
+		show_hint(hold_text(gt("self")))
+	end
+end
+
+-- Each hint once per drawing of the item, only shortly after it was taken up.
+local hand = { id = nil, t = 0, done = {} }
+local dev = { up = false, done = false }
+
+local function has_controls(w)
+	local d = zm_f05_sights.get(w)
+	if not d then return false end
+	local c = zm_f05_sights.controls(d)
+	return (c.steps or c.single or c.off or c.nv or c.ret) and true or false
+end
+
+local function item_hint(t)
+	local w = E.weapon()
+	local id = w and w:id()
+	if id ~= hand.id then hand = { id = id, t = t, done = {} } end
+	local C = mod("zm_f11_carry")
+	local up = C ~= nil and C.is_up() == true
+	if up ~= dev.up then dev = { up = up, t = t, done = false } end
+	if not hints_on() or body or hint then return end
+	local function once(o, key, s)
+		o.done[key] = true
+		if s then show_hint(s) end
+	end
+	if w and w:section() == LRF then
+		if zm_core.enabled("f06") and not hand.done.lrf and E.aiming(w) then
+			local p = {}
+			p[#p + 1] = setting_text("f06", "key", "range")
+			p[#p + 1] = setting_text("f06", "key_azi", "direction")
+			p[#p + 1] = setting_text("f06", "key_mode", "mode")
+			once(hand, "lrf", #p > 0 and table.concat(p, "  ") or nil)
+		end
+		return
+	end
+	if w and E.aiming(w) then return end
+	if up and not dev.done and t - dev.t >= DRAWN_MS then
+		if t - dev.t > LATE_MS then dev.done = true return end
+		if zm_core.cfg("f11", "click_program") == false then
+			dev.done = true
+			local s = setting_text("f11", "key_program", "program")
+			if s then show_hint(s) end
+		elseif C.held_section() then
+			dev.done = true
+			show_hint("[" .. bind_name("kWPN_FIRE") .. "] " .. gt("program"))
+		end
+		return
+	end
+	if w and not hand.done.sight and zm_core.enabled("f05") and t - hand.t >= DRAWN_MS and t - hand.t <= LATE_MS then
+		if has_controls(w) then once(hand, "sight", setting_text("f05", "key_turrets", "sight"))
+		elseif zm_f05_zeroing.can_dial(w) then once(hand, "sight", setting_text("f05", "key_turrets", "dials")) end
+	end
+end
+
+-- How a treatment started here ended.
+local function watch_job()
+	local s = T().status()
+	if s == seen_status then return end
+	seen_status = s
+	if not s or s == "working" or s == "cancel_replaced" then return end
+	show_hint(game.translate_string(s:find("^done_") and "ui_st_zm_f02_done" or "ui_st_zm_f02_" .. s), FLASH_MS)
+	counts = nil
+end
+
+-- ----------------------------------------------------------------- state
+local function busy_screen()
+	if not E.actor_ok() or E.menu_open() then return true end
+	for _, n in ipairs({ "zm_f02_ui", "zm_f11_program", "zm_f05_turrets" }) do
+		local m = mod(n)
+		if m and m.is_open and m.is_open() then return true end
+	end
+	return false
+end
+
+-- Lines beside the dot: what is wrong, what a tap does, what a hold does.
+local function describe(t)
+	local e, job = body.sel, T().action()
+	local o = { state = e and e.state or "none" }
+	act = { kind = "body", id = body.id, drag = body.drag }
+	if e then
+		o[1] = gt("limb_" .. e.limb) .. " - " .. gt("wound_" .. e.wound)
+		if job and job.id == body.id then
+			act.busy, o.job = true, true
+			o[2] = game.translate_string("ui_st_zm_f02_kind_" .. job.kind)
+		else
+			local c = item_counts(t)
+			local kind, missing = choose(e.kinds, c)
+			act.limb, act.treat = e.limb, kind
+			local s = missing and gt("no_" .. missing) or nil
+			if kind then
+				local k = tap_text(game.translate_string("ui_st_zm_f02_kind_" .. kind) .. " (" .. c[kind] .. ")")
+				s = s and s .. "  " .. k or k
+			end
+			o[2] = s
+		end
+	end
+	if body.drag then o[#o + 1] = hold_text(gt("drag")) end
+	if not (act.treat or act.drag or act.busy) then act = nil end   -- nothing to offer: the key stays the game's
+	text = o
+end
+
+local function scan(t)
+	body, act, text = (function()
+		if zm_core.enabled("f04") and D().is_dragging() then return nil, { kind = "drag" }, nil end
+		local w = E.weapon()
+		if w and E.aiming(w) then return nil end
+		local target = E.target()
+		return find_body(t, target), nil, nil
+	end)()
+	if act then return end
+	if body then return describe(t) end
+	local w = E.weapon()
+	if w and E.aiming(w) then return end
+	local _, useful = self_care()
+	if useful and not (E.target() and E.target_dist() <= USE_M) then act = { kind = "self" } end
+end
+
+-- ----------------------------------------------------------------- the use key
+local press = nil            -- { dik, t, a }: held down, not decided yet
+local bypass_t = -1
+
+local function give_back(dik)
+	bypass_t = now() + BYPASS_MS
+	E.press(dik)
+end
+
+local function treat(a)
+	local ok, why = T().start(a.id, a.limb, a.treat)
+	if not ok then E.msg("ui_st_zm_f02_" .. tostring(why)) end
+end
+
+local function tapped(p)
+	local a = p.a
+	if a.kind == "self" or a.busy then return end
+	if a.treat then treat(a) else give_back(p.dik) end
+end
+
+local function held(p)
+	local a = p.a
+	if a.kind == "self" then
+		E.let_go(p.dik)                      -- the screen takes the keyboard: the game would not see the release
+		if mod("zm_f02_ui") then zm_f02_ui.open(0) end
+	elseif a.drag then
+		local npc = E.object(a.id)
+		if not npc then return end
+		if T().action() then T().cancel("replaced") end
+		D().grab(npc)
+	else tapped(p) end
+end
+
+local function on_before_key_press(dik, bind, dis, flags)
+	if dis or type(flags) ~= "table" or flags.ret_value == false or key_bindings == nil then return end
+	if bind ~= key_bindings.kUSE or now() < bypass_t then return end
+	press = nil
+	local a = act
+	if not a or busy_screen() then return end
+	if a.kind == "drag" then
+		if D().is_dragging() then D().release("key") ; flags.ret_value = false end
+		return
+	end
+	press = { dik = dik, t = now(), a = a }
+	if a.kind ~= "self" then flags.ret_value = false end
+end
+
+local function on_key_release(dik)
+	local p = press
+	if not p or p.dik ~= dik then return end
+	press = nil
+	if now() - p.t >= HOLD_MS then held(p) else tapped(p) end
+end
+
+-- ----------------------------------------------------------------- upkeep
+local scan_t, watch_t, logged = 0, 0, false
+
+local function clear() body, act, text, press = nil, nil, nil, nil end
+
+local function step(t)
+	if hint and t >= hint.t_end then hint = nil end
+	if busy_screen() then seen_status = T().status() ; clear() return end
+	if press and t - press.t >= HOLD_MS then
+		local p = press
+		press = nil
+		held(p)
+		scan_t = 0
+	end
+	if t >= scan_t then scan_t = t + SCAN_MS ; scan(t) end
+	watch_job()
+	if t >= watch_t and not (act and act.kind == "drag") then
+		watch_t = t + WATCH_MS
+		watch_self(t, (self_care()))
+		item_hint(t)
+	end
+end
+
+-- The line at the lower centre and, while treating, how far it is (0..1).
+local function bottom(at_dot)
+	if act and act.kind == "drag" then return D().phase() ~= "release" and tap_text(gt("let_go")) or nil end
+	local job = T().action()
+	if job and job.id ~= 0 and not at_dot then
+		return game.translate_string("ui_st_zm_f02_kind_" .. job.kind), T().progress()
+	end
+	return hint and hint.text
+end
+
+-- Everything on screen this frame, in 1024x768. Only the dots are worked out every frame.
+function frame()
+	if busy_screen() then return nil end
+	local f = { dots = {} }
+	local o = body and text and E.object(body.id)
+	if o then
+		local function dot(limb, state, sel)
+			local p = E.bone(o, BONES[limb])
+			local x, y
+			if p then x, y = E.project(p) end
+			if not x then return end
+			f.dots[#f.dots + 1] = { x = x, y = y, state = state, sel = sel }
+			if sel then f.x, f.y, f.text = x, y, text end
+		end
+		for _, e in ipairs(body.list) do dot(e.limb, e.state, e == body.sel) end
+		if #body.list == 0 then dot("torso", "none", true) end
+		if f.text and text.job then f.part = T().progress() end
+	end
+	f.bottom, f.bottom_part = bottom(f.part ~= nil)
+	return (f.bottom or #f.dots > 0) and f or nil
+end
+
+function get_action() return act end
+function get_body() return body end
+function get_text() return text end
+function get_hint() return hint and hint.text end
+
+local function update(t)
+	local ok, err = pcall(step, t)          -- zm_core drops a tick that fails
+	if ok then
+		ok, err = pcall(function()
+			local ui = mod("zm_prompts_ui")
+			if ui then ui.show(body ~= nil or bottom() ~= nil) end
+		end)
+	end
+	if ok then return end
+	clear()
+	if not logged then logged = true ; zm_core.log("prompts", "update error: %s", tostring(err)) end
+end
+
+local function reset()
+	clear()
+	hint, counts, near, near_t, seen_status = nil, nil, {}, 0, nil
+	own = { n = 0, hp = 1, t = -SELF_AGAIN_MS, due = false }
+	hand, dev = { id = nil, t = 0, done = {} }, { up = false, done = false }
+	scan_t, watch_t, bypass_t = 0, 0, -1
+end
+
+function on_game_start()
+	RegisterScriptCallback("on_before_key_press", on_before_key_press)
+	RegisterScriptCallback("on_before_key_release", on_key_release)
+	RegisterScriptCallback("on_key_release", on_key_release)
+	RegisterScriptCallback("actor_on_net_destroy", reset)
+	zm_core.on("limb_treated", function() counts = nil end, "core")
+	zm_core.tick("core", 0, update)
+end

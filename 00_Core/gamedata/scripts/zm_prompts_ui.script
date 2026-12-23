@@ -1,0 +1,118 @@
+--[[
+	Zone Milsim - drawing of the prompts (zm_prompts_ui)
+	Dots on wounded limbs, the lines beside the chosen one and the line at the lower centre.
+	A HUD window without input; what to show comes from zm_prompts.frame().
+--]]
+
+local HUD, SHOWN, failed = nil, false, false
+local DOT, DOT_SEL, LINE_H = 9, 15, 17
+local BOTTOM_X, BOTTOM_Y = 512, 640
+local RGB = { serious = { 240, 200, 70 }, critical = { 235, 70, 60 }, none = { 215, 215, 210 } }
+
+class "ZmPrompts" (CUIScriptWnd)
+
+function ZmPrompts:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local ok, r = pcall(utils_xml.screen_ratio)
+	self.r = ok and type(r) == "number" and r > 0 and r or 1
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_prompts.xml")
+	self.back, self.low_back = xml:InitStatic("strip", self), xml:InitStatic("strip", self)
+	self.bar, self.low_bar = xml:InitStatic("strip", self), xml:InitStatic("strip", self)
+	self.back:SetTextureColor(GetARGB(120, 0, 0, 0)) ; self.low_back:SetTextureColor(GetARGB(120, 0, 0, 0))
+	self.bar:SetTextureColor(GetARGB(220, 238, 196, 112)) ; self.low_bar:SetTextureColor(GetARGB(220, 238, 196, 112))
+	self.dots, self.lines = {}, {}
+	for i = 1, 6 do self.dots[i] = xml:InitStatic("dot", self) end
+	for i = 1, 3 do self.lines[i] = { wnd = xml:InitTextWnd(i == 1 and "title" or "line", self), w = 0 } end
+	self.low = { wnd = xml:InitTextWnd("line", self), w = 0 }
+	self:Draw(nil)
+end
+
+function ZmPrompts:__finalize() HUD, SHOWN = nil, false end
+
+local function put(wnd, x, y, w, h)
+	wnd:SetWndPos(vector2():set(x, y))
+	wnd:SetWndSize(vector2():set(w, h))
+end
+
+-- Sets a line and measures it once per text.
+local function write(l, s)
+	if l.text == s then return end
+	l.text = s
+	l.wnd:SetText(s)
+	l.wnd:AdjustWidthToText()
+	l.w = l.wnd:GetWidth()
+end
+
+function ZmPrompts:Draw(f)
+	local r = self.r
+	for i, d in ipairs(self.dots) do
+		local p = f and f.dots[i]
+		d:Show(p ~= nil)
+		if p then
+			local c, s = RGB[p.state] or RGB.none, p.sel and DOT_SEL or DOT
+			put(d, p.x - s * r / 2, p.y - s / 2, s * r, s)
+			d:SetTextureColor(GetARGB(p.sel and 255 or 190, c[1], c[2], c[3]))
+		end
+	end
+	local t = f and f.text
+	local n, w = 0, 0
+	for i, l in ipairs(self.lines) do
+		local s = t and t[i]
+		l.wnd:Show(s ~= nil)
+		if s then write(l, s) ; n, w = n + 1, math.max(w, l.w) end
+	end
+	self.back:Show(n > 0)
+	self.bar:Show(n > 0 and f.part ~= nil)
+	if n > 0 then
+		local x, y = f.x + 14 * r, math.max(4, math.min(764 - n * LINE_H, f.y - n * LINE_H / 2))
+		if x + w > 1016 then x = f.x - 14 * r - w end
+		put(self.back, x - 4 * r, y - 2, w + 8 * r, n * LINE_H + 4)
+		for i = 1, n do self.lines[i].wnd:SetWndPos(vector2():set(x, y + (i - 1) * LINE_H)) end
+		if f.part then put(self.bar, x - 4 * r, y + n * LINE_H + 2, (w + 8 * r) * f.part, 3) end
+	end
+	local s = f and f.bottom
+	self.low.wnd:Show(s ~= nil) ; self.low_back:Show(s ~= nil)
+	self.low_bar:Show(s ~= nil and f.bottom_part ~= nil)
+	if s then
+		write(self.low, s)
+		local lw = self.low.w
+		local x = BOTTOM_X - lw / 2
+		put(self.low_back, x - 8 * r, BOTTOM_Y - 3, lw + 16 * r, LINE_H + 6)
+		self.low.wnd:SetWndPos(vector2():set(x, BOTTOM_Y))
+		if f.bottom_part then put(self.low_bar, x - 8 * r, BOTTOM_Y + LINE_H + 3, (lw + 16 * r) * f.bottom_part, 3) end
+	end
+end
+
+function ZmPrompts:Update()
+	CUIScriptWnd.Update(self)
+	if failed then return end
+	local ok, err = pcall(function() self:Draw(zm_prompts.frame()) end)
+	if not ok then
+		failed = true
+		zm_core.log("prompts", "drawing stopped: %s", tostring(err))
+		pcall(function() self:Draw(nil) end)
+	end
+end
+
+function show(on)
+	if on == SHOWN then return end
+	if on then
+		if failed then return end
+		if not HUD then HUD = ZmPrompts() end
+		get_hud():AddDialogToRender(HUD)
+	elseif HUD then
+		HUD:Draw(nil)
+		get_hud():RemoveDialogToRender(HUD)
+	end
+	SHOWN = on
+end
+
+local function on_net_destroy()
+	if HUD and SHOWN then pcall(function() get_hud():RemoveDialogToRender(HUD) end) end
+	HUD, SHOWN, failed = nil, false, false
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
+end

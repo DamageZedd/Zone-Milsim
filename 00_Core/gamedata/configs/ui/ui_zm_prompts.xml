@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Zone Milsim prompts: templates, placed by zm_prompts_ui in 1024x768 -->
+<w>
+	<strip x="0" y="0" width="100" height="20" stretch="1">
+		<texture>ui_zm_prompt_fill</texture>
+	</strip>
+	<dot x="0" y="0" width="12" height="12" stretch="1">
+		<texture>ui_zm_prompt_dot</texture>
+	</dot>
+	<title x="0" y="0" width="300" height="17">
+		<text font="letterica16" r="238" g="214" b="160" align="l" vert_align="c"/>
+	</title>
+	<line x="0" y="0" width="300" height="17">
+		<text font="letterica16" r="230" g="230" b="225" align="l" vert_align="c"/>
+	</line>
+</w>

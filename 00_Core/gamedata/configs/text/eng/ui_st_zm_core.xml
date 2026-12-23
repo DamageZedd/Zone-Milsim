@@ -87,6 +87,12 @@
 	<string id="ui_mcm_zm_core_f13_enabled_desc">
 		<text>Unsuppressed blasts cause temporary ringing unless wearing earplugs or active headsets (ComTacs).</text>
 	</string>
+	<string id="ui_mcm_zm_core_hints">
+		<text>Key hints</text>
+	</string>
+	<string id="ui_mcm_zm_core_hints_desc">
+		<text>Shows for a few seconds which key works a scope, sight or device when you take it up, and how to treat yourself when you are wounded.</text>
+	</string>
 	<string id="ui_mcm_zm_core_debug">
 		<text>Debug logging</text>
 	</string>

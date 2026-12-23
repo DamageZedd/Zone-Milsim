@@ -591,22 +591,23 @@ end
 
 local function on_key_press(dik)
 	if not zm_core.enabled(FID) then return end
-	if dik ~= tonumber(cfg("key", -1)) then return end
+	if not zm_core.is_key(dik, FID, "key") then return end
 	if ui_call("is_open") then return end
 	ui_call("open", pick_target())
 end
 
 -- ----------------------------------------------------------------- feature contract
-local DEFAULT_KEY = (DIK_keys ~= nil and DIK_keys.DIK_F6) or 64
+local DEFAULT_KEY = -1      -- unbound: the use key treats by looking (zm_prompts)
 
 zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f02",
-	defaults = { key = DEFAULT_KEY },
+	defaults = { key = DEFAULT_KEY, limb_dots = true },
 
 	mcm_options = function()
 		return {
 			{ id = "desc", type = "desc", text = "ui_mcm_zm_f02_desc" },
+			{ id = "limb_dots", type = "check", val = 1, def = true },
 			{ id = "key", type = "key_bind", val = 2, def = DEFAULT_KEY },
 			{ id = "range_m", type = "track", val = 2, min = 1.5, max = 5, step = 0.5, def = 3 },
 			{ id = "time_mult", type = "track", val = 2, min = 0.25, max = 3, step = 0.25, def = 1 },

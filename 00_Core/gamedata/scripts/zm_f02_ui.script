@@ -219,7 +219,7 @@ end
 function ZmF02Triage:OnKeyboard(dik, keyboard_action)
 	local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
 	if res == false and keyboard_action == ui_events.WINDOW_KEY_PRESSED then
-		if dik == DIK_keys.DIK_ESCAPE or dik == tonumber(zm_core.cfg("f02", "key")) then
+		if dik == DIK_keys.DIK_ESCAPE or zm_core.is_key(dik, "f02", "key") then
 			self:Close()
 		end
 	end

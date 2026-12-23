@@ -8,13 +8,19 @@
 		<text>Inspect yourself or a companion limb by limb: bandage, tourniquet, splint and treat wounds.</text>
 	</string>
 	<string id="ui_mcm_zm_f02_desc">
-		<text>Where you are hit and whether your armor stops the round decides the wound. Press the triage key while looking at a companion (or at nothing, for yourself) to treat each limb with bandages, tourniquets, splints, medkits or surgery kits.</text>
+		<text>Where you are hit and whether your armor stops the round decides the wound. Look at a wounded companion: a dot marks each limb that needs care, and a tap of the use key treats the one you look at. Hold the use key while looking at nothing to treat yourself.</text>
 	</string>
 	<string id="ui_mcm_zm_f02_key">
-		<text>Triage key</text>
+		<text>Triage screen key (optional)</text>
 	</string>
 	<string id="ui_mcm_zm_f02_key_desc">
-		<text>Opens the triage screen for the companion under your crosshair, or for yourself.</text>
+		<text>Unbound by default. Opens the full triage screen for the companion under your crosshair, or for yourself.</text>
+	</string>
+	<string id="ui_mcm_zm_f02_limb_dots">
+		<text>Dots on wounded limbs</text>
+	</string>
+	<string id="ui_mcm_zm_f02_limb_dots_desc">
+		<text>Marks the limbs of a wounded companion and lets the use key treat the one you look at. When off, bind the triage screen key to treat companions.</text>
 	</string>
 	<string id="ui_mcm_zm_f02_range_m">
 		<text>Companion reach (m)</text>
@@ -216,6 +222,6 @@
 		<text>IV Saline Bag (500 mL 0.9% NaCl)</text>
 	</string>
 	<string id="st_zm_f02_saline_descr">
-		<text>Sterile Baxter Viaflex 500 mL 0.9 percent Sodium Chloride intravenous fluid bag with medication additive port and twist-off administration outlet.\n\n%c[ui_gray_2]HOW TO USE (COMBAT TRIAGE):%c[default]\n1. Stop all arterial/heavy bleeding first (tourniquet or bandage).\n2. Open the Limb Triage screen (F02 key) on yourself or a downed/wounded companion.\n3. Select an arm and apply IV Saline to restore lost blood volume and clear hypovolemic shock. Moving or taking fire interrupts the drip.</text>
+		<text>Sterile Baxter Viaflex 500 mL 0.9 percent Sodium Chloride intravenous fluid bag with medication additive port and twist-off administration outlet.\n\n%c[ui_gray_2]HOW TO USE (COMBAT TRIAGE):%c[default]\n1. Stop all arterial/heavy bleeding first (tourniquet or bandage).\n2. Hold the use key while looking at nothing to open the Limb Triage screen on yourself.\n3. Select an arm and apply IV Saline to restore lost blood volume and clear hypovolemic shock. Moving or taking fire interrupts the drip.</text>
 	</string>
 </string_table>

@@ -148,6 +148,10 @@
 	<string id="encyclopedia_zone_milsim_medical_text">
 		<text>
 			%c[pda_yellow]TACTICAL FIELD MEDICINE (F02 / F03 / F10)%c[ui_gray_1]
+			\n \n%c[pda_green]Treating a Companion%c[ui_gray_1]
+			\nLook at a wounded companion up close. A dot marks each limb that needs care. Tap the %c[pda_white]use key%c[ui_gray_1] to treat the one you look at. %c[pda_white]Hold%c[ui_gray_1] it to drag a downed stalker and tap it to let go.
+			\n \n%c[pda_green]Treating Yourself%c[ui_gray_1]
+			\nWhile wounded, look at nothing and %c[pda_white]hold the use key%c[ui_gray_1] to open the triage screen.
 			\n \n%c[pda_green]IV Saline Bag (500 mL)%c[ui_gray_1]
 			\nSevere bleeding drains blood volume, causing Tunnel Vision, desaturation, and stamina collapse even after you stop the bleed. Use an %c[pda_white]IV Saline Bag%c[ui_gray_1] in cover to restore blood volume via a field infusion.
 			\n \n%c[pda_green]Field Splint%c[ui_gray_1]
@@ -205,6 +209,7 @@
 			%c[pda_yellow]DEFAULT CONTROLS &amp; MCM CONFIGURATION%c[ui_gray_1]
 			\nAll Zone Milsim modules (F01 through F13) can be toggled, tuned, and rebound at any time inside %c[pda_white]Mod Configuration Menu (MCM) -&gt; Zone Milsim%c[ui_gray_1].
 			\n \n%c[pda_green]Core Keybinds%c[ui_gray_1]
+			\n- %c[pda_white]Use key:%c[ui_gray_1] Tap to treat the wounded limb you look at, hold to drag a downed stalker or to treat yourself (F02 / F04).
 			\n- %c[pda_white]O (Detector Slot):%c[ui_gray_1] Draw / holster Kestrel 5700X or Trimble Nomad in left hand.
 			\n- %c[pda_white]5 (Binocular Slot):%c[ui_gray_1] Draw / holster Vector 21 Nite LRF.
 			\n- %c[pda_white]Page Up / Page Down:%c[ui_gray_1] Step scope zeroing distance up / down (F05, configurable in MCM).
