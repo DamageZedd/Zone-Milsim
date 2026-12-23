@@ -250,7 +250,7 @@ test("f05 impacts: hole and effect by material at any distance, larger farther a
 	eq(hit("earth", 10), 0, "the engine's own is enough") ; local n, h = hit("earth", 60) ; ok(n >= 1) ; eq(h, nil, "the engine still makes this hole")
 	n, h = hit("bricks", 200) ; ok(n >= 1) ; eq(h[1], "zm_hole_brick") ; ok(h[2] > 0.4 and h[2] < 0.6, h[2]) ; local _, far = hit("bricks", 900) ; ok(far[2] > h[2] and far[2] <= 0.9)
 	for m, s in pairs({ concrete = "concrete", wooden_board = "wood", metal_plate = "metal", asphalt = "asphalt", tree_trunk = "wood", sand = "ground" }) do local _, x = hit(m, 300) ; eq(x[1], "zm_hole_" .. s) ; ok(#played >= 1, m) end
-	local near_n, far_n = (hit("sand", 80)), (hit("sand", 400)) ; eq(near_n, 7, "laid over each other") ; eq(far_n, 14, "a taller one")
+	local near_n, far_n = (hit("sand", 80)), (hit("sand", 400)) ; eq(near_n, 4, "laid over each other") ; eq(far_n, 17, "a taller one and a dense heap")
 	hit("sand", 80) ; local first = #played ; for _ = 1, 40 do H.clock = H.clock + 100 ; I.tick(H.clock) end ; eq(#played, first + 18, "hangs until the recoil is over, then ends")
 	H.clock = H.clock + 2000 ; I.tick(H.clock) ; played = {} ; for i = 1, 40 do H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 100 + i, target_id = 65535, material = "materials\\sand", position = { x = i, y = 0, z = 80 }, direction = { x = 0, y = 0, z = 1 } }) end ; ok(#played <= 2 * 7 + 12 * 3, "long bursts stay cheap: " .. #played)
 	n, h = hit("bush", 300) ; ok(n >= 1) ; eq(h, nil) ; eq(hit("bush", 302), 0, "leaves once per bullet")

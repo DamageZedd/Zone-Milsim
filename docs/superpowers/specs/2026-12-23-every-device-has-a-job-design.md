@@ -62,9 +62,10 @@ Checked in the game, all dry-run stages pass:
   44 effects of a burst cost 0.8 ms together, no change in frame rate.
 - Tracers show. Contact dot shows for 8 s. A broken leg slows walking from 1.84 to 1.28 m/s. Low crouch braces.
 
-The soil effect put in clear air is plain at 300 m and faint at 390 m. A real impact beyond 170 m was not seen: Yantar is
-overgrown, leaves stand before every such spot found. Sparks on metal were not seen either, they last a tenth of a second.
-The stage `squad` skips the contact report when the companion does not see the target by himself.
+Later the same morning, looked at with the scope wheeled up to 10x (it starts at 3x): real shots show on soil at 306 m
+and on concrete at 122 m, embers on metal at 155 m (at 3x). A bolt-action's view is back two seconds after the shot, so
+effects must last longer than that. The large effects (`expl_wall_dust`, `explosion_concrete_box`) hide the target at 10x.
+The companion's contact report works (stage `contact`): 16 s for an unarmed enemy 40 m away in his view.
 
 Testing: start the game with the extra argument `-always_active`, then it goes on running in the background. Run the
 dry-run stage `target` before stages that need a shooter. A test bullet with the player's gun as `senderweapon` is

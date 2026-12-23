@@ -201,7 +201,7 @@ end
 
 -- ----------------------------------------------------------------- stages
 local STAGES = {}
-local ORDER = { "setup", "target", "lase", "kestrel", "nomad", "shots", "impacts", "chain", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff", "story", "kill" }
+local ORDER = { "setup", "target", "lase", "kestrel", "nomad", "shots", "impacts", "chain", "feel", "hearing", "keys", "contact", "squad", "suppression", "wound", "downed", "casualty", "iff", "story", "kill" }
 
 function STAGES.setup()
 	stage("setup", "gear, keys and features")
@@ -660,17 +660,39 @@ function STAGES.keys()
 	local z = zm_f05_zeroing.get_zero(run.rifle or db.actor:active_item():id()) ; press(key("f05", "key_up")) ; wait(200)
 	local id = db.actor:active_item():id() ; check("zero key steps once", zm_f05_zeroing.get_zero(id) == z + 100, z + 100, zm_f05_zeroing.get_zero(id), "key") ; press(key("f05", "key_down"))
 end
+-- An enemy in plain view of the companion, some 40 m away.
+function STAGES.contact()
+	stage("contact", "the companion reports an enemy he sees")
+	local f = friend()
+	if not check("a companion is near", f ~= nil, "within 40 m", f and f:character_name() or "nobody") then return end
+	local old, oldpos, near = run.target, run.tpos, nil
+	for _, d in ipairs({ 40, 32, 25, 50 }) do
+		for _, l in ipairs(lanes(d, 4)) do
+			if seen(T3(f:bone_position("bip01_head")), { x = l.pos.x, y = l.pos.y + 1.4, z = l.pos.z }, f) then near = l break end
+		end
+		if near then break end
+	end
+	local o = near and spawn_target(near)
+	if not check("an enemy in his view", o ~= nil, "online", near and fmt("%.0f m", near.d) or "no spot") then run.target, run.tpos = old, oldpos return end
+	local id, arms = run.target, {}
+	o:iterate_inventory(function(_, i) if IsWeapon(i) or IsGrenade(i) then arms[#arms + 1] = i end end, o)
+	for _, i in ipairs(arms) do alife_release(i) end
+	wait(1500) ; local t0 = now()
+	pcall(function() o:force_set_goodwill(-3000, db.actor) ; o:force_set_goodwill(-3000, f) ; f:force_set_goodwill(-3000, o) end)
+	local e = till(function() local x = got("contact_spotted", t0) return x and x[1].npc_id == id and x end, 20000)
+	check("companion reports the contact", e ~= nil, "report on him", e and fmt("%.0f m, bearing %d, after %.1f s", e[1].dist_m, e[1].dir_deg, (e.t - t0) / 1000) or "none; he sees him: " .. tostring(f:see(o)))
+	pcall(function() alife_release(alife_object(id)) end)
+	run.target, run.tpos = old, oldpos
+end
+
 function STAGES.squad()
-	stage("squad", "contact report and suppressive fire")
+	stage("squad", "suppressive fire")
 	local f = friend()
 	if not check("a companion is near", f ~= nil, "within 40 m", f and f:character_name() or "nobody") then return end
 	if not (target() and target():alive()) then run.lane = run.lane or lanes(200)[1] ; if not check("a living target", run.lane ~= nil and spawn_target(run.lane) ~= nil, "online", run.lane and "spawned" or "no free line of sight") then return end ; wait(2500) end
 	local o, t0 = target(), now()
 	pcall(function() o:force_set_goodwill(-3000, db.actor) ; o:force_set_goodwill(-3000, f) ; f:force_set_goodwill(-3000, o) end)
 	pcall(function() f:enable_memory_object(o, true) ; f:make_object_visible_somewhen(o) end)
-	local e = till(function() local x = got("contact_spotted", t0) return x and x[1].npc_id == run.target and x end, 15000)
-	local en = f:best_enemy()
-	check("companion reports the contact", e ~= nil or (en == nil and nil), "report on the target", e and fmt("%.0f m, bearing %d", e[1].dist_m, e[1].dir_deg) or "none; the companion's enemy: " .. tostring(en and en:name()))
 	t0 = now() ; press(key("f07", "key_suppress"))
 	local s = till(function() return got("f07_suppress_order", t0) end, 1500)
 	if not s then face({ x = device().cam_pos.x + device().cam_dir.x * 40, y = device().cam_pos.y - 4, z = device().cam_pos.z + device().cam_dir.z * 40 }) ; press(key("f07", "key_suppress")) ; s = till(function() return got("f07_suppress_order", t0) end, 1500) end

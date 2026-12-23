@@ -15,18 +15,29 @@ local HOLE_TTL_S, PUFF_MS, PER_S, FULL_PER_S = 300, 220, 14, 2
 
 -- Chosen by measuring and looking at 40 and 150 m: the bullet effects of the game (hit_fx) cannot be
 -- seen from there at all, and one puff is too thin behind a scope's glass and gone before the recoil
--- lets you look. So a few are laid over each other, again and again for a second and a half, each a
+-- lets you look. So a few are laid over each other, again and again for two and a half seconds, each a
 -- little farther downwind: the dust hangs, drifts and thins out. All are in the vanilla library.
 local DUST, COLUMN, SOIL = "explosions\\explosion_concrete_box", "explosions\\effects\\expl_smoke_02", "_samples_particles_\\explode_radial_dust"
 local WISP, SPARKS = "explosions\\effects\\expl_concrete_box_smoke", "explosions\\effects\\expl_sparks_grenade"
+local EMBERS = "damage_fx\\effects\\expl_10_sparks_01"      -- glowing bits that fall for most of a second
+local HOLD_MS = { [EMBERS] = 500 }
 local LEAVES, CHIPS, WATER, GLASS = "hit_fx\\hit_leaves_01", "hit_fx\\hit_wood_01", "hit_fx\\hit_water_01", "hit_fx\\hit_glass_01"
 local FAR_M, AGAIN_MS, DRIFT = 60, 250, 0.15          -- from here on the large puffs, two to three metres wide
 
+-- COLUMN is half a metre wide, looked at through 10x at 122 m; DUST there hid the wall for metres.
 -- near and far: lists of { effect, how many at once, how many times }
-local EARTH = { { { WISP, 1, 1 } }, { { COLUMN, 2, 1 }, { SOIL, 2, 1 }, { DUST, 3, 7 } } }
-local HARD = { { { WISP, 1, 1 } }, { { DUST, 3, 7 } } }
-local METAL = { { { SPARKS, 1, 1 } }, { { SPARKS, 2, 2 }, { DUST, 1, 5 } } }
-local WOODEN = { { { CHIPS, 2, 1 }, { WISP, 1, 1 } }, { { CHIPS, 1, 1 }, { DUST, 1, 7 } } }
+local EARTH = { { { WISP, 1, 1 } }, { { COLUMN, 2, 10 }, { SOIL, 2, 1 } } }
+local HARD = { { { WISP, 1, 1 } }, { { COLUMN, 2, 10 }, { DUST, 1, 1 } } }
+local METAL = { { { SPARKS, 1, 1 } }, { { SPARKS, 2, 2 }, { EMBERS, 2, 5 }, { COLUMN, 1, 8 } } }
+local WOODEN = { { { CHIPS, 2, 1 }, { WISP, 1, 1 } }, { { CHIPS, 1, 1 }, { COLUMN, 1, 10 } } }
+-- Past DISTANT_M haze and the reticle swallow all that (looked at 309 m): a dense heap on top,
+-- at once and again: at 10x a bolt-action's view is only back two seconds after the shot.
+-- { effect, how many, spread in m, again after so many ms }
+local DISTANT_M = 180
+local BROWN = { { COLUMN, 9, 0.3, { 800, 1400, 2000, 2600 } } }
+local PALE = BROWN      -- nothing paler can be seen from there
+local DISTANT = { ground = BROWN, wood = BROWN, brick = PALE, asphalt = PALE, concrete = PALE, metal = PALE }
+
 -- First match in the material's name wins: { part of the name, hole, { near, far } }
 local MATERIALS = {
 	{ "water", nil, { { { WATER, 1, 1 } }, { { WATER, 2, 1 }, { DUST, 2, 4 } } } },
@@ -35,7 +46,7 @@ local MATERIALS = {
 	{ "tree", "wood", WOODEN },
 	{ "wood", "wood", WOODEN },
 	{ "furniture", "wood", WOODEN },
-	{ "brick", "brick", { { { WISP, 1, 1 } }, { { SOIL, 2, 1 }, { DUST, 3, 7 } } } },
+	{ "brick", "brick", { { { WISP, 1, 1 } }, { { SOIL, 2, 1 }, { COLUMN, 2, 10 } } } },
 	{ "asphalt", "asphalt", HARD },
 	{ "concrete", "concrete", HARD },
 	{ "beton", "concrete", HARD },
@@ -67,7 +78,7 @@ function look_of(material)
 	if e == nil then
 		e = false
 		for _, x in ipairs(MATERIALS) do
-			if material:find(x[1], 1, true) then e = { hole = x[2], near = x[3][1], far = x[3][2] } break end
+			if material:find(x[1], 1, true) then e = { hole = x[2], near = x[3][1], far = x[3][2], distant = DISTANT[x[2] or ""] or x[3][2] == EARTH[2] and BROWN or nil } break end
 		end
 		by_name[material] = e
 	end
@@ -93,7 +104,7 @@ end
 function play(name, x, y, z)
 	local o = particles_object(name)
 	o:play_at_pos(vector():set(x, y, z))
-	playing[#playing + 1] = { o, zm_core.now() + PUFF_MS }      -- held, else it may be collected at once
+	playing[#playing + 1] = { o, zm_core.now() + (HOLD_MS[name] or PUFF_MS) }      -- held, else it may be collected at once
 end
 
 function hole(section, pos, dir, size)
@@ -138,6 +149,19 @@ local function on_bullet_impact(b)
 				for n = 1, full and e[3] - 1 or 0 do
 					local s = n * AGAIN_MS / 1000
 					for _ = 1, e[2] do later[#later + 1] = { t + n * AGAIN_MS, e[1], x + wx * s + stray(2), y + up, z + wz * s + stray(2) } end
+				end
+			end
+		end
+		if dist >= DISTANT_M and look.distant then
+			for _, e in ipairs(look.distant) do
+				for n = 1, full and e[2] or 2 do      -- a round heap, not a heap of one
+					local a, rad = n * 2.4, e[3] * math.sqrt(n - 1)
+					local ox, oy, oz = math.sin(a) * rad, math.abs(math.cos(a)) * rad, math.sin(a * 1.7) * rad * 0.5
+					play(e[1], x + ox, y + oy, z + oz)
+					for _, ms in ipairs(full and e[4] or {}) do
+						local s = ms / 1000
+						later[#later + 1] = { t + ms, e[1], x + ox + wx * s, y + oy, z + oz + wz * s }
+					end
 				end
 			end
 		end
