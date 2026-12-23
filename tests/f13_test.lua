@@ -76,3 +76,16 @@ test("f13 wearable ComTac V toggles protection, volume levels & double-hearing P
 	eq(zm_f13_hearing.protection_mult(), 0.03)
 	done()
 end)
+
+test("f13 reads the silencer from engine weapons through cast_Weapon()", function()
+	setup()
+	local function engine_wpn(silenced)
+		local c = { IsSilencerAttached = function() return silenced end, GetHitPower = function() return 1.0 end }
+		return { cast_Weapon = function() return c end }
+	end
+	H.fire("actor_on_weapon_fired", db.actor, engine_wpn(true))
+	eq(zm_f13_hearing.get_trauma(), 0)
+	H.fire("actor_on_weapon_fired", db.actor, engine_wpn(false))
+	ok(zm_f13_hearing.get_trauma() > 0, "loud shot heard")
+	done()
+end)

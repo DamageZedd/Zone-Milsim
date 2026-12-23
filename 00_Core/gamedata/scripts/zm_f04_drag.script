@@ -62,7 +62,7 @@ local function try(fn, ...)
 end
 
 local function vec3(x, y, z)
-	if type(vector) == "function" then return vector():set(x, y, z) end
+	if vector ~= nil then return vector():set(x, y, z) end
 	return { x = x, y = y, z = z }
 end
 

@@ -51,3 +51,14 @@ test("f12 barrel heat accumulates, triggers mirage when zoomed, and cools down",
 	eq(level.ppe[99312], nil)
 	done()
 end)
+
+test("f12 works with engine weapons, whose functions are on cast_Weapon()", function()
+	local flat = { GetAmmoElapsed = function() return 2 end, GetAmmoMagSize = function() return 30 end, IsZoomed = function() return true end }
+	local w = { id = function() return 52 end, get_ammo_in_magazine = function() return 2 end, cast_Weapon = function() return flat end }
+	setup(w)
+	local m = zm_f12_weapons.get_mag_state()
+	eq(m.elapsed, 2) ; eq(m.mag_size, 30)
+	H.fire("on_key_press", 51)
+	eq(actor_menu.msgs[#actor_menu.msgs], "ui_st_zm_f12_mag_almost_empty")
+	done()
+end)

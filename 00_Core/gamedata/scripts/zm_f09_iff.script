@@ -197,14 +197,14 @@ local function nv_active()
 end
 
 local function new_light()
-	if type(script_light) ~= "function" then return nil end
+	if script_light == nil then return nil end
 	local ok, l = pcall(script_light)
 	if not ok or not l then return nil end
 	pcall(function()
 		l.range = cfg("strobe_range") or 4
 		l.shadow = false
 		l.volumetric = false
-		if type(fcolor) == "function" then l.color = fcolor():set(0.85, 0.9, 1, 1) end
+		if fcolor ~= nil then l.color = fcolor():set(0.85, 0.9, 1, 1) end
 	end)
 	return l
 end
@@ -213,7 +213,7 @@ local function head(npc)
 	local p = safe(npc, "bone_position", "bip01_head") or safe(npc, "position")
 	if not p then return nil end
 	local y = p.y + 0.2
-	if type(vector) == "function" then return vector():set(p.x, y, p.z) end
+	if vector ~= nil then return vector():set(p.x, y, p.z) end
 	return { x = p.x, y = y, z = p.z }
 end
 

@@ -44,7 +44,11 @@ local function hud_msg(text, secs)
 end
 
 local function safe(obj, method, ...)
-	if not obj or type(obj[method]) ~= "function" then return nil end
+	if not obj then return nil end
+	if type(obj[method]) ~= "function" then      -- the engine keeps weapon functions on cast_Weapon()
+		obj = type(obj.cast_Weapon) == "function" and obj:cast_Weapon() or nil
+		if not obj or type(obj[method]) ~= "function" then return nil end
+	end
 	local ok, res = pcall(obj[method], obj, ...)
 	return ok and res or nil
 end
@@ -64,7 +68,7 @@ local function r_ini_num(sec, key)
 		local ok, v = pcall(SYS_GetParam, 2, sec, key)
 		if ok and type(v) == "number" and v > 0 then return v end
 	end
-	if type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
+	if ini_sys ~= nil and type(ini_sys.r_float_ex) == "function" then
 		local ok, v = pcall(ini_sys.r_float_ex, ini_sys, sec, key)
 		if ok and type(v) == "number" and v > 0 then return v end
 	end

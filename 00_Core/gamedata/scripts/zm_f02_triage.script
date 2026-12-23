@@ -261,7 +261,7 @@ function apply_treatment(id, limb, kind, section)
 		if id == ACTOR then tq_warned[limb] = false end
 		npc_heal(id, NPC_SURGERY_HP)
 	elseif kind == "saline" then
-		if type(sound_object) == "function" and db and db.actor then
+		if sound_object ~= nil and db and db.actor then
 			local ok, snd = pcall(sound_object, "zm\\zm_saline_prime")
 			if ok and snd then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
 		end
@@ -321,7 +321,7 @@ function start(id, limb, kind)
 	hit_flag = false
 	last_status = "working"
 	if kind == "saline" then
-		if type(sound_object) == "function" and db and db.actor then
+		if sound_object ~= nil and db and db.actor then
 			local ok, snd = pcall(sound_object, "zm\\zm_saline_cap")
 			if ok and snd then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
 		end
@@ -365,10 +365,12 @@ end
 -- GAMMA ADB applies player damage inside actor_on_before_hit (shit.power = 0), so
 -- hits are cached here and the health actually lost is measured next update.
 local pending = {}
+local last_h = nil -- health at the last update: GAMMA ADB lowers it before our hit handler runs
+local BLOCKED_MIN_LOSS = 0.004 -- health; more than bleeding or regeneration moves in one frame
 
 local KIND_OF_HIT = nil
 local function hit_kind(t)
-	if not KIND_OF_HIT and type(hit) == "table" then
+	if not KIND_OF_HIT and hit ~= nil then
 		KIND_OF_HIT = { [hit.fire_wound] = "bullet", [hit.wound] = "cut",
 			[hit.explosion] = "blast", [hit.strike] = "blunt" }
 	end
@@ -383,9 +385,11 @@ local function on_before_hit(shit, bone_id, flags)
 	if not zm_core.enabled(FID) then return end
 	local a = db.actor
 	if not (a and shit) then return end
-	if flags and flags.ret_value == false then return end
+	-- GAMMA ADB also sets ret_value = false on hits it has just applied itself, so a
+	-- blocked hit only counts if health was really lost (see resolve_pending).
+	local blocked = flags ~= nil and flags.ret_value == false
 	local kind = hit_kind(shit.type)
-	if cur then hit_flag = true end
+	if cur and not blocked then hit_flag = true end
 	if not kind then return end
 	local w = wounds()
 	local zone = w.zone_from_bone(a, bone_id)
@@ -393,8 +397,8 @@ local function on_before_hit(shit, bone_id, flags)
 	if kind == "bullet" then
 		pen = w.actor_penetrated(w.ammo_of_hit(shit), bone_id, zone)
 	end
-	pending[#pending + 1] = { bone = bone_id, kind = kind, pen = pen,
-		power = tonumber(shit.power) or 0, h0 = tonumber(a.health) or 1 }
+	pending[#pending + 1] = { bone = bone_id, kind = kind, pen = pen, blocked = blocked,
+		power = tonumber(shit.power) or 0, h0 = mmax(last_h or 0, tonumber(a.health) or 1) }
 end
 
 local function resolve_pending()
@@ -404,10 +408,19 @@ local function resolve_pending()
 	local a = db.actor
 	if not is_alive(a) then return end
 	local hp = tonumber(a.health) or 0
+	-- The engine reports one impact twice and GAMMA ADB blocks the repeat: blocked hits
+	-- only count when nothing else landed this frame, and then only the first one.
+	local hits, first_blocked = {}, nil
+	for _, p in ipairs(list) do
+		if not p.blocked then hits[#hits + 1] = p else first_blocked = first_blocked or p end
+	end
+	if #hits == 0 and first_blocked and first_blocked.h0 - hp > BLOCKED_MIN_LOSS then hits[1] = first_blocked end
+	if #hits == 0 then return end
+	if cur then hit_flag = true end
 	local w = wounds()
 	local lethal = false
-	for _, p in ipairs(list) do
-		local dmg = mmax(0, p.h0 - hp) / #list
+	for _, p in ipairs(hits) do
+		local dmg = mmax(0, p.h0 - hp) / #hits
 		if dmg <= 0 then dmg = mmin(1, p.power) * 0.3 end
 		local zone, limb = w.zone_from_bone(a, p.bone)
 		local wd = w.classify(zone, limb, { penetrated = p.pen, dmg = dmg, kind = p.kind })
@@ -528,6 +541,7 @@ end
 
 local function fast_tick(now)
 	resolve_pending()
+	last_h = db.actor and tonumber(db.actor.health) or nil
 	update_action(now)
 end
 
@@ -608,7 +622,7 @@ zm_feature = {
 	end,
 
 	on_enable = function()
-		pending, hit_flag = {}, false
+		pending, hit_flag, last_h = {}, false, nil
 		zm_core.dbg(FID, "enabled")
 	end,
 

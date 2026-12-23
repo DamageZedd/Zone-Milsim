@@ -246,6 +246,55 @@ test("f02 lethal_wounds off: lethal flagged but no kill", function()
 	done()
 end)
 
+-- GAMMA ADB runs first: it takes the health itself, zeroes shit.power and sets ret_value = false.
+test("f02 player hit already applied by GAMMA still wounds, with the damage really taken", function()
+	local core, tri = boot(nil, { ini = {} })
+	local a = first_update(core)
+	tri.set_rng(function() return 0.9 end)
+	H.clock = 10 ; H.fire("actor_on_update")
+	local got
+	core.on("f02_wound", function(_, wd) got = wd end, "core")
+	a.health = 0.8
+	H.fire("actor_on_before_hit", { type = 6, power = 0 }, 3, { ret_value = false })
+	H.clock = 20 ; H.fire("actor_on_update")
+	ok(got, "claw wound recorded") ; eq(got.limb, "leftleg")
+	ok(math.abs(got.dmg - 0.2) < 1e-6, "damage measured from before the hit")
+	ok(core.get_limbs(0).leftleg.bleed > 0, "bleeding")
+	done()
+end)
+
+test("f02 one impact reported twice makes one wound", function()
+	local core, tri = boot(nil, { ini = {} })
+	local a = first_update(core)
+	tri.set_rng(function() return 0.9 end)
+	H.clock = 10 ; H.fire("actor_on_update")
+	local n = 0
+	core.on("f02_wound", function() n = n + 1 end, "core")
+	a.health = 0.8
+	H.fire("actor_on_before_hit", { type = 6, power = 0 }, 3, { ret_value = false })
+	H.fire("actor_on_before_hit", { type = 6, power = 0 }, 3, { ret_value = false })
+	H.clock = 20 ; H.fire("actor_on_update")
+	eq(n, 1, "claw")
+	a.health = 0.6
+	H.fire("actor_on_before_hit", { type = 8, power = 0 }, 3, { ret_value = true })
+	H.fire("actor_on_before_hit", { type = 8, power = 0 }, 3, { ret_value = false })
+	H.clock = 30 ; H.fire("actor_on_update")
+	eq(n, 2, "bullet")
+	done()
+end)
+
+test("f02 player hit cancelled by another mod makes no wound", function()
+	local core, tri = boot(nil, { ini = {} })
+	first_update(core)
+	H.clock = 10 ; H.fire("actor_on_update")
+	local got
+	core.on("f02_wound", function(_, wd) got = wd end, "core")
+	H.fire("actor_on_before_hit", { type = 6, power = 0 }, 3, { ret_value = false })
+	H.clock = 20 ; H.fire("actor_on_update")
+	eq(got, nil)
+	done()
+end)
+
 -- ---------------------------------------------------------------- companion hit flow
 test("f02 companion hit via core limb_damaged adds wound; floor marks downed", function()
 	local core, tri = boot()

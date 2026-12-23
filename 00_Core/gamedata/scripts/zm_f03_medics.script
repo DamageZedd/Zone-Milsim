@@ -71,7 +71,7 @@ end
 
 local function is_friend(npc)
 	local rel = try(function() return npc:relation(db.actor) end)
-	local friend = type(game_object) == "table" and game_object.friend or 0
+	local friend = game_object ~= nil and game_object.friend or 0
 	return rel ~= nil and rel == friend
 end
 

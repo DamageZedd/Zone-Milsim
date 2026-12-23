@@ -83,7 +83,7 @@ function menu_comtac_vol(obj)
 end
 
 local function play_zm_sound(name)
-	if type(sound_object) ~= "function" or not (db and db.actor) then return end
+	if sound_object == nil or not (db and db.actor) then return end
 	local ok, snd = pcall(sound_object, "zm\\" .. name)
 	if ok and snd then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
 end
@@ -119,14 +119,14 @@ function toggle_comtac()
 end
 
 function is_indoors()
-	if type(device) ~= "function" or type(ray_pick) ~= "function" or not (db and db.actor) then return false end
+	if type(device) ~= "function" or ray_pick == nil or not (db and db.actor) then return false end
 	local dev = device()
 	if not (dev and dev.cam_pos) then return false end
-	local flags = (type(rq_target) == "table" and rq_target.rqtStatic) or 1
+	local flags = (rq_target ~= nil and rq_target.rqtStatic) or 1
 	local ok, dist = pcall(function()
 		local up = vector and vector():set(0, 1, 0) or { x = 0, y = 1, z = 0 }
 		local pick = ray_pick(dev.cam_pos, up, 8.0, flags, db.actor)
-		return pick:get_distance()
+		return pick:query() and pick:get_distance() or nil
 	end)
 	return ok and type(dist) == "number" and dist > 0.2 and dist < 8.0
 end
@@ -192,6 +192,8 @@ local function on_weapon_fired(obj, wpn)
 		if ok_w then w = aw end
 	end
 	if not w then return end
+	-- the engine keeps weapon functions on cast_Weapon()
+	if type(w.IsSilencerAttached) ~= "function" and type(w.cast_Weapon) == "function" then w = w:cast_Weapon() or w end
 	local ok_s, sil = pcall(function() return w:IsSilencerAttached() end)
 	if ok_s and sil == true then return end
 	local base = 0.14
@@ -204,7 +206,7 @@ end
 
 local function on_before_hit(shit)
 	if not zm_core.enabled(FID) or not shit then return end
-	if type(hit) == "table" and shit.type == hit.explosion then
+	if hit ~= nil and shit.type == hit.explosion then
 		add_blast(0.55, is_indoors())
 	end
 end

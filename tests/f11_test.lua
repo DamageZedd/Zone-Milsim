@@ -306,9 +306,10 @@ end)
 
 -- In the engine these are luabind classes/instances: type() is "userdata", so a check
 -- for "table"/"function" silently switches the code behind it off (stubs here are tables).
-test("devices never check engine classes for a plain Lua type", function()
-	for _, f in ipairs({ "zm_f05_zeroing", "zm_f06_rangefinding", "zm_f06_vector21_ui", "zm_f11_ballistics", "zm_f11_interactive_ui",
-		"zm_f11_kestrel_ui", "zm_f11_calc_ui", "zm_f11_finger", "zm_f11_program", "zm_f11_carry" }) do
+test("scripts never check engine classes for a plain Lua type", function()
+	for _, f in ipairs({ "zm_core", "zm_f01_downed", "zm_f02_triage", "zm_f02_ui", "zm_f02_wounds", "zm_f03_medics", "zm_f04_drag", "zm_f05_zeroing",
+		"zm_f06_rangefinding", "zm_f06_vector21_ui", "zm_f07_callouts", "zm_f08_suppression", "zm_f09_iff", "zm_f10_injuries", "zm_f11_ballistics",
+		"zm_f11_interactive_ui", "zm_f11_kestrel_ui", "zm_f11_calc_ui", "zm_f11_finger", "zm_f11_program", "zm_f11_carry", "zm_f12_weapons", "zm_f13_hearing" }) do
 		local h = assert(io.open("00_Core/gamedata/scripts/" .. f .. ".script", "rb"))
 		local s = h:read("*a") ; h:close()
 		for _, n in ipairs({ "ini_sys", "rq_target", "ray_pick", "vector", "sound_object", "game_object", "hit", "script_light", "fcolor", "DIK_keys", "ui_events", "key_bindings" }) do

@@ -194,7 +194,7 @@ local function slot_class(slot)
 	local ok_o, obj = pcall(a.item_in_slot, a, slot)
 	if not (ok_o and obj) then return nil end
 	local frac = 1
-	if type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
+	if ini_sys ~= nil and type(ini_sys.r_float_ex) == "function" then
 		local ok_s, sec = pcall(obj.section, obj)
 		if ok_s and sec then
 			local ok_f, f = pcall(ini_sys.r_float_ex, ini_sys, sec, "hit_fraction_actor")
@@ -237,7 +237,7 @@ function actor_armor(bone_id, zone)
 end
 
 function ammo_ap(ammo_section)
-	if not (ammo_section and type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function") then return 0 end
+	if not (ammo_section and ini_sys ~= nil and type(ini_sys.r_float_ex) == "function") then return 0 end
 	local ok, ap = pcall(ini_sys.r_float_ex, ini_sys, ammo_section, "k_ap")
 	return (ok and type(ap) == "number" and ap or 0) * 10
 end

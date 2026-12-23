@@ -195,11 +195,14 @@ function order_suppressive_fire(target_pos)
 	if not actor then return 0 end
 	local apos = safe(actor, "position")
 	if not apos then return 0 end
-	if not target_pos and type(device) == "function" and type(ray_pick) == "function" then
+	if not target_pos and type(device) == "function" and ray_pick ~= nil then
 		local dev = device()
 		if dev and dev.cam_pos and dev.cam_dir then
-			local flags = (type(rq_target) == "table" and rq_target.rqtBoth) or 3
-			local ok, d = pcall(function() return ray_pick(dev.cam_pos, dev.cam_dir, 150, flags, actor):get_distance() end)
+			local flags = (rq_target ~= nil and rq_target.rqtBoth) or 3
+			local ok, d = pcall(function() 
+				local pick = ray_pick(dev.cam_pos, dev.cam_dir, 150, flags, actor)
+				return pick:query() and pick:get_distance() or nil
+			end)
 			if ok and type(d) == "number" and d > 2 and d < 150 then
 				target_pos = {
 					x = dev.cam_pos.x + dev.cam_dir.x * d,
