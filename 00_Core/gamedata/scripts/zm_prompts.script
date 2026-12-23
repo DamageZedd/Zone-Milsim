@@ -67,6 +67,21 @@ function E.press(dik) level.press_action(dik) ; level.release_action(dik) end
 function E.let_go(dik) level.release_action(dik) end
 function E.msg(id) actor_menu.set_msg(1, game.translate_string(id), 3) end
 
+-- Interaction Dot Marks shows its own prompt on a wounded stalker and takes the use key for it.
+-- It has switches for other mods: off while a prompt of ours is on a body, on again after.
+local marks_off = false
+function E.dot_marks(on)
+	local m = rawget(_G, "ui_hud_dotmarks")
+	if not m or type(m.set_killswitch) ~= "function" then return end
+	m.set_killswitch(not on, "input")
+	m.set_killswitch(not on, "markloop")
+end
+local function dot_marks(on)
+	if on == not marks_off then return end
+	marks_off = not on
+	pcall(E.dot_marks, on)
+end
+
 -- ----------------------------------------------------------------- key names
 local MOUSE = { MOUSE_1 = "lmb", MOUSE_2 = "rmb", MOUSE_3 = "mmb" }
 
@@ -386,6 +401,7 @@ local bypass_t = -1
 
 local function give_back(dik)
 	bypass_t = now() + BYPASS_MS
+	dot_marks(true)                          -- it may have a use for the key
 	E.press(dik)
 end
 
@@ -437,7 +453,7 @@ end
 -- ----------------------------------------------------------------- upkeep
 local scan_t, watch_t, logged = 0, 0, false
 
-local function clear() body, act, text, press = nil, nil, nil, nil end
+local function clear() body, act, text, press = nil, nil, nil, nil ; dot_marks(true) end
 
 local function step(t)
 	if hint and t >= hint.t_end then hint = nil end
@@ -448,7 +464,11 @@ local function step(t)
 		held(p)
 		scan_t = 0
 	end
-	if t >= scan_t then scan_t = t + SCAN_MS ; scan(t) end
+	if t >= scan_t then
+		scan_t = t + SCAN_MS
+		scan(t)
+		if t >= bypass_t then dot_marks(not (act and (act.kind == "body" or act.kind == "drag"))) end
+	end
 	watch_job()
 	if t >= watch_t and not (act and act.kind == "drag") then
 		watch_t = t + WATCH_MS

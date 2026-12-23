@@ -292,3 +292,15 @@ T("every prompt string exists", function()
 	for _, w in ipairs({ "internal", "arterial", "heavy", "bleeding", "fracture", "damage" }) do need("wound_" .. w) end
 	for _, k in ipairs({ "bandage", "tourniquet", "splint", "medkit", "surgery" }) do need("no_" .. k) end
 end)
+
+T("Interaction Dot Marks steps aside while a body prompt is up, and gets its key back", function()
+	boot()
+	local sw = {} ; rawset(_G, "ui_hud_dotmarks", { set_killswitch = function(off, what) sw[what] = off end })
+	local n = patient() ; tick(100) ; ok(not sw.input)
+	wound(7, "torso", { bleed = 3 }) ; fx.items.bandage = 1 ; look(n._bone.bip01_spine1)
+	tick(100) ; ok(sw.input and sw.markloop, "off")
+	fx.target = nil ; fx.dir = vec(1, 0, 0) ; tick(100) ; ok(sw.input == false and sw.markloop == false, "on again")
+	fx.target = n ; look(n._bone.bip01_spine1) ; tick(100) ; ok(sw.input) ; fx.menu = true ; tick(100) ; ok(sw.input == false, "menu")
+	fx.menu = false ; tick(100) ; ok(sw.input) ; H.fire("actor_on_net_destroy") ; ok(sw.input == false, "level change")
+	rawset(_G, "ui_hud_dotmarks", nil)
+end)
