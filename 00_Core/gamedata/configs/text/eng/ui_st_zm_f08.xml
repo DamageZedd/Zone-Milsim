@@ -42,6 +42,12 @@
 	<string id="ui_mcm_zm_f08_recoil_mult_desc">
 		<text>Weapon recoil multiplier when fully suppressed (1 = off).</text>
 	</string>
+	<string id="ui_mcm_zm_f08_rest_recoil">
+		<text>Recoil when braced</text>
+	</string>
+	<string id="ui_mcm_zm_f08_rest_recoil_desc">
+		<text>Weapon recoil multiplier while the weapon is braced on cover or the ground (1 = off).</text>
+	</string>
 	<string id="ui_mcm_zm_f08_blur">
 		<text>Blur</text>
 	</string>

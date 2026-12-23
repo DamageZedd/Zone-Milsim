@@ -3,6 +3,10 @@
 	Companions call out contacts with direction and distance ("Contact, northeast,
 	200 meters!"). Without a radio only companions within voice range report; with
 	the field radio (zm_f07_radio) in the player's inventory any online companion does.
+	A radio report also puts a dot on the reported place (zm_f07_dot_ui). Ringing ears
+	(F13) drown shouts, and the radio too unless the ComTac is worn.
+	The suppressive fire order tells companions about the enemies near the marked point;
+	F08 keeps those enemies' heads down.
 	Design: docs/features/f07.md
 --]]
 
@@ -13,6 +17,12 @@ local KESTREL = "zm_kestrel"
 local SCAN_MS = 1500
 local MAX_COOLDOWNS = 64
 local BUDDY_LASE_CD_S = 8
+local DOT_MS, MAX_DOTS = 8000, 3
+local DEAF_TRAUMA, DEAF_NOTE_MS = 0.35, 30000
+local MARK_M, MARK_RADIUS_M = 1000, 10
+local ORDER_MEMORY_MS = 600000 -- longer than any combat mod lets an NPC remember an unseen enemy
+local REPORTED_MS = 60000 -- a contact reported this lately is no secret
+local ENEMY = 2 -- game_object.enemy
 
 local floor, atan2, deg = math.floor, math.atan2, math.deg
 
@@ -24,6 +34,8 @@ local FALLBACK = {
 	ui_st_zm_f07_close = "Contact, %s, close!",
 	ui_st_zm_f07_clock = "%s o'clock",
 	ui_st_zm_f07_radio = "[Radio] ",
+	ui_st_zm_f07_deaf_voice = "You cannot make out what they are shouting",
+	ui_st_zm_f07_deaf_radio = "You cannot make out the radio",
 	ui_st_zm_f07_brg_fmt = " (BRG %03d)",
 	ui_st_zm_f07_lase_ack = "[Radio] Copy target, BRG %03d, %d meters. Eyes on.",
 	ui_st_zm_f07_dir_n = "north", ui_st_zm_f07_dir_ne = "northeast",
@@ -83,9 +95,13 @@ local last_contact = {} -- [enemy_id] = time (ms) of the last callout
 local cd_count = 0
 local last_any = nil
 local last_lase_ack = nil
+local last_deaf = nil
+local dots = {}    -- reported places { x, y, z, t_end }
+local ordered = {} -- [enemy_id] = until (ms): companions know it from the player's order only
 
 local function reset_state()
 	last_contact, cd_count, last_any, last_lase_ack = {}, 0, nil, nil
+	last_deaf, dots, ordered = nil, {}, {}
 end
 
 local function prune(now, cd_ms)
@@ -131,7 +147,51 @@ local function announce(npc, actor, text)
 	end
 end
 
--- Returns true when a callout was made.
+-- ------------------------------------------------------------- hearing (F13)
+local function hearing()
+	local h = zm_core.enabled("f13") and _G.zm_f13_hearing
+	return type(h) == "table" and h or nil
+end
+
+function can_hear(via_radio)
+	local h = hearing()
+	if not h or type(h.get_trauma) ~= "function" then return true end
+	if (tonumber(h.get_trauma()) or 0) < DEAF_TRAUMA then return true end
+	return via_radio and type(h.comtac_active) == "function" and h.comtac_active() == true or false
+end
+
+local function note_unheard(via_radio, now)
+	if last_deaf and now - last_deaf < DEAF_NOTE_MS then return end
+	last_deaf = now
+	local text = tr(via_radio and "ui_st_zm_f07_deaf_radio" or "ui_st_zm_f07_deaf_voice")
+	if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
+		pcall(actor_menu.set_msg, 1, text, 3)
+	else
+		safe(db.actor, "give_game_news", tr("ui_st_zm_f07_name"), text, "ui_iconsTotal_grouping", 0, 3000)
+	end
+end
+
+-- ------------------------------------------------------------- dot on the reported place
+function contact_dots(now)
+	now = now or zm_core.now()
+	for i = #dots, 1, -1 do
+		if now >= dots[i].t_end then table.remove(dots, i) end
+	end
+	return dots
+end
+
+local function show_dots(now)
+	local ui = rawget(_G, "zm_f07_dot_ui")
+	if ui then pcall(ui.show, #contact_dots(now) > 0) end
+end
+
+local function add_dot(p, now)
+	if #contact_dots(now) >= MAX_DOTS then table.remove(dots, 1) end
+	dots[#dots + 1] = { x = p.x, y = p.y + 1.2, z = p.z, t_end = now + DOT_MS }
+	show_dots(now)
+end
+
+-- Returns true when a callout was made, false and "unheard" when the player's ears ring.
 local function consider(npc, enemy, actor, apos, now, via_radio)
 	local eid = enemy:id()
 	local cd_ms = (cfg("contact_cd_s") or 30) * 1000
@@ -140,6 +200,8 @@ local function consider(npc, enemy, actor, apos, now, via_radio)
 	local epos = safe(enemy, "position")
 	local d = zm_core.dist(epos, apos)
 	if not d or d > (cfg("max_dist_m") or 300) then return false end
+
+	if not can_hear(via_radio) then return false, "unheard" end
 
 	local b = bearing(epos.x - apos.x, epos.z - apos.z)
 	local rd = round_dist(d)
@@ -157,6 +219,7 @@ local function consider(npc, enemy, actor, apos, now, via_radio)
 	last_any = now
 	prune(now, cd_ms)
 	announce(npc, actor, text)
+	if via_radio and cfg("contact_dot") then add_dot(epos, now) end
 	zm_core.emit("contact_spotted", { npc_id = eid, dir_deg = b, dist_m = d, by_id = npc:id(), via_radio = via_radio, has_brg = has_brg })
 	return true
 end
@@ -172,22 +235,98 @@ function scan(now)
 	local voice_m = cfg("voice_m") or 60
 	local range = has_radio(actor) and math.max(voice_m, cfg("radio_m") or 1000) or voice_m
 	local need_sight = cfg("need_sight")
+	local unheard = nil
 	for _, id in ipairs(zm_core.get_companions()) do
 		local npc = level.object_by_id(id)
 		if npc and safe(npc, "alive") and not zm_core.is_npc_downed(id) then
 			local d = zm_core.dist(safe(npc, "position"), apos)
 			if d and d <= range then
 				local enemy = safe(npc, "best_enemy")
-				if enemy and safe(enemy, "alive") and enemy:id() ~= id
-					and (not need_sight or safe(npc, "see", enemy)) then
-					if consider(npc, enemy, actor, apos, now, d > voice_m) then return end
+				if enemy and safe(enemy, "alive") and enemy:id() ~= id then
+					local eid = enemy:id()
+					local seen = safe(npc, "see", enemy)
+					if seen then ordered[eid] = nil end
+					-- An enemy known only from the player's order is not given away.
+					if seen or not need_sight and now >= (ordered[eid] or 0) then
+						local via_radio = d > voice_m
+						local told, why = consider(npc, enemy, actor, apos, now, via_radio)
+						if told then return end
+						if why then unheard = unheard or { radio = via_radio } end
+					end
 				end
 			end
 		end
 	end
+	if unheard then note_unheard(unheard.radio, now) end
 end
 
 local DEFAULT_KEY_SUPPRESS = (DIK_keys ~= nil and DIK_keys.DIK_SEMICOLON) or 39
+
+-- Point the player looks at, nil when it is the sky or too far.
+local function looked_at(actor)
+	if type(device) ~= "function" or ray_pick == nil then return nil end
+	local dev = device()
+	local p, dir = dev and dev.cam_pos, dev and dev.cam_dir
+	if not (p and dir) then return nil end
+	local ok, d = pcall(function()
+		local q = ray_pick()
+		q:set_position(p)
+		q:set_direction(dir)
+		q:set_flags((rq_target ~= nil and rq_target.rqtBoth) or 3)
+		q:set_range(MARK_M)
+		q:set_ignore_object(actor)
+		return q:query() and q:get_distance() or nil
+	end)
+	if not ok or type(d) ~= "number" or d <= 2 or d >= MARK_M then return nil end
+	return { x = p.x + dir.x * d, y = p.y + dir.y * d, z = p.z + dir.z * d }
+end
+
+local function is_enemy_of(o, other) return safe(o, "relation", other) == ENEMY end
+
+-- Living stalkers and mutants near the point: { id, obj, foe = enemy of the player }.
+local function creatures_near(point, actor)
+	local list, seen = {}, { [zm_core.ACTOR_ID] = true }
+	local function add(o)
+		local id = o and safe(o, "id")
+		if not id or seen[id] then return end
+		seen[id] = true
+		if not safe(o, "alive") or zm_core.is_companion(id) or zm_core.is_npc_downed(id) then return end
+		local d = zm_core.dist(safe(o, "position"), point)
+		if d and d <= MARK_RADIUS_M then list[#list + 1] = { id = id, obj = o, foe = is_enemy_of(o, actor) } end
+	end
+	for _, id in ipairs(db.OnlineStalkers or {}) do add(level.object_by_id(id)) end
+	if type(level.iterate_nearest) == "function" and vector ~= nil and type(IsMonster) == "function" then
+		pcall(function()
+			level.iterate_nearest(vector():set(point.x, point.y, point.z), MARK_RADIUS_M, function(o)
+				if o and IsMonster(o) then add(o) end
+				return false
+			end)
+		end)
+	end
+	return list
+end
+
+-- Makes the companion know and fight the enemies near the point. Adds their ids to enemies.
+local function point_out(npc, list, enemies, now)
+	for _, c in ipairs(list) do
+		local hostile = is_enemy_of(npc, c.obj)
+		if hostile or c.foe then
+			if not hostile and type(IsStalker) == "function" and IsStalker(c.obj) then
+				safe(npc, "force_set_goodwill", -3000, c.obj)
+				safe(c.obj, "force_set_goodwill", -3000, npc)
+			end
+			safe(npc, "make_object_visible_somewhen", c.obj)
+			safe(npc, "enable_memory_object", c.obj, true)
+			if not c.told then
+				c.told = true
+				enemies[#enemies + 1] = c.id
+			end
+			local t = last_contact[c.id]
+			local known = t and now - t < REPORTED_MS
+			if not known and not safe(npc, "see", c.obj) then ordered[c.id] = now + ORDER_MEMORY_MS end
+		end
+	end
+end
 
 function order_suppressive_fire(target_pos)
 	if not zm_core.enabled(FID) then return 0 end
@@ -195,28 +334,15 @@ function order_suppressive_fire(target_pos)
 	if not actor then return 0 end
 	local apos = safe(actor, "position")
 	if not apos then return 0 end
-	if not target_pos and type(device) == "function" and ray_pick ~= nil then
-		local dev = device()
-		if dev and dev.cam_pos and dev.cam_dir then
-			local flags = (rq_target ~= nil and rq_target.rqtBoth) or 3
-			local ok, d = pcall(function() 
-				local pick = ray_pick(dev.cam_pos, dev.cam_dir, 150, flags, actor)
-				return pick:query() and pick:get_distance() or nil
-			end)
-			if ok and type(d) == "number" and d > 2 and d < 150 then
-				target_pos = {
-					x = dev.cam_pos.x + dev.cam_dir.x * d,
-					y = dev.cam_pos.y + dev.cam_dir.y * d,
-					z = dev.cam_pos.z + dev.cam_dir.z * d,
-				}
-			end
-		end
-	end
+	target_pos = target_pos or looked_at(actor)
 	if not target_pos then return 0 end
 	local voice_m = cfg("voice_m") or 60
 	local range = has_radio(actor) and math.max(voice_m, cfg("radio_m") or 1000) or voice_m
 	local responder, count = nil, 0
 	if not (level and level.object_by_id) then return 0 end
+	local now = zm_core.now()
+	for id, t in pairs(ordered) do if now >= t then ordered[id] = nil end end
+	local near, enemies = nil, {}
 	for _, id in ipairs(zm_core.get_companions()) do
 		local npc = level.object_by_id(id)
 		if npc and safe(npc, "alive") and not zm_core.is_npc_downed(id) then
@@ -224,6 +350,8 @@ function order_suppressive_fire(target_pos)
 			if d and d <= range then
 				count = count + 1
 				responder = responder or npc
+				near = near or creatures_near(target_pos, actor)
+				point_out(npc, near, enemies, now)
 			end
 		end
 	end
@@ -236,7 +364,8 @@ function order_suppressive_fire(target_pos)
 	elseif type(actor.give_game_news) == "function" then
 		pcall(actor.give_game_news, actor, name, msg, "ui_inGame2_PD_Lider", 0, 4000)
 	end
-	zm_core.emit("f07_suppress_order", { pos = target_pos, count = count, by_id = responder and safe(responder, "id") })
+	-- enemies is for the scripts: the player is never told whether anybody is there
+	zm_core.emit("f07_suppress_order", { pos = target_pos, count = count, by_id = responder and safe(responder, "id"), enemies = enemies })
 	return count
 end
 
@@ -281,6 +410,10 @@ function on_vector21_lased(e)
 
 	local buddy = find_radio_buddy(actor, apos)
 	if not buddy then return false end
+	if not can_hear(true) then
+		note_unheard(true, now)
+		return false
+	end
 
 	local azim = tonumber(e.azimuth) or tonumber(e.azim_deg) or 0
 	local brg = floor(azim + 0.5) % 360
@@ -314,7 +447,7 @@ zm_feature = {
 	defaults = {
 		use_clock = false, voice_m = 60, radio_m = 1000, max_dist_m = 300,
 		contact_cd_s = 30, global_cd_s = 4, need_sight = true, voice = true,
-		center_text = false, key_suppress = DEFAULT_KEY_SUPPRESS,
+		center_text = false, contact_dot = true, key_suppress = DEFAULT_KEY_SUPPRESS,
 	},
 
 	mcm_options = function()
@@ -325,6 +458,7 @@ zm_feature = {
 			{ id = "need_sight", type = "check", val = 1, def = true },
 			{ id = "voice", type = "check", val = 1, def = true },
 			{ id = "center_text", type = "check", val = 1, def = false },
+			{ id = "contact_dot", type = "check", val = 1, def = true },
 			{ id = "voice_m", type = "track", val = 2, min = 10, max = 200, step = 5, def = 60 },
 			{ id = "radio_m", type = "track", val = 2, min = 100, max = 2000, step = 50, def = 1000 },
 			{ id = "max_dist_m", type = "track", val = 2, min = 50, max = 600, step = 25, def = 300 },
@@ -339,6 +473,7 @@ zm_feature = {
 
 	on_disable = function()
 		reset_state()
+		show_dots()
 	end,
 
 	save = function(t) end,
@@ -348,8 +483,12 @@ zm_feature = {
 	end,
 }
 
+local function on_net_destroy() dots = {} end
+
 function on_game_start()
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
 	RegisterScriptCallback("on_key_press", on_key_press)
 	zm_core.on("vector21_lased", on_vector21_lased, FID)
 	zm_core.tick(FID, SCAN_MS, scan)
+	zm_core.tick(FID, 250, show_dots)
 end

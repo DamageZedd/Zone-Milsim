@@ -122,10 +122,15 @@ function is_indoors()
 	if type(device) ~= "function" or ray_pick == nil or not (db and db.actor) then return false end
 	local dev = device()
 	if not (dev and dev.cam_pos) then return false end
-	local flags = (rq_target ~= nil and rq_target.rqtStatic) or 1
+	local flags = (rq_target ~= nil and rq_target.rqtStatic) or 2
 	local ok, dist = pcall(function()
 		local up = vector and vector():set(0, 1, 0) or { x = 0, y = 1, z = 0 }
-		local pick = ray_pick(dev.cam_pos, up, 8.0, flags, db.actor)
+		local pick = ray_pick()
+		pick:set_position(dev.cam_pos)
+		pick:set_direction(up)
+		pick:set_flags(flags)
+		pick:set_range(8.0)
+		pick:set_ignore_object(db.actor)
 		return pick:query() and pick:get_distance() or nil
 	end)
 	return ok and type(dist) == "number" and dist > 0.2 and dist < 8.0

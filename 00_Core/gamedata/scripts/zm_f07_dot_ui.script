@@ -1,0 +1,72 @@
+--[[
+	Zone Milsim - F07 dots on reported contacts (zm_f07_dot_ui)
+	A HUD window without input, built like zm_prompts_ui and with its dot. What to show
+	comes from zm_f07_callouts.contact_dots(); the dots stay where the enemy was reported.
+--]]
+
+local HUD, SHOWN, failed = nil, false, false
+local MAX, SIZE, FADE_MS = 3, 11, 2000
+
+class "ZmContactDots" (CUIScriptWnd)
+
+function ZmContactDots:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local ok, r = pcall(utils_xml.screen_ratio)
+	self.r = ok and type(r) == "number" and r > 0 and r or 1
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_prompts.xml")
+	self.dots = {}
+	for i = 1, MAX do self.dots[i] = xml:InitStatic("dot", self) end
+	self:Draw({}, 0)
+end
+
+function ZmContactDots:__finalize() HUD, SHOWN = nil, false end
+
+function ZmContactDots:Draw(list, now)
+	for i, d in ipairs(self.dots) do
+		local p, x, y = list[i], nil, nil
+		if p then x, y = zm_prompts.E.project(p) end
+		d:Show(x ~= nil)
+		if x then
+			d:SetWndPos(vector2():set(x - SIZE * self.r / 2, y - SIZE / 2))
+			d:SetWndSize(vector2():set(SIZE * self.r, SIZE))
+			local part = math.max(0, math.min(1, (p.t_end - now) / FADE_MS))
+			d:SetTextureColor(GetARGB(math.floor(220 * part), 235, 70, 60))
+		end
+	end
+end
+
+function ZmContactDots:Update()
+	CUIScriptWnd.Update(self)
+	if failed then return end
+	local ok, err = pcall(function()
+		local now = zm_core.now()
+		self:Draw(zm_prompts.E.menu_open() and {} or zm_f07_callouts.contact_dots(now), now)
+	end)
+	if not ok then
+		failed = true
+		zm_core.log("f07", "drawing stopped: %s", tostring(err))
+		pcall(function() self:Draw({}, 0) end)
+	end
+end
+
+function show(on)
+	if on == SHOWN then return end
+	if on then
+		if failed then return end
+		if not HUD then HUD = ZmContactDots() end
+		get_hud():AddDialogToRender(HUD)
+	elseif HUD then
+		get_hud():RemoveDialogToRender(HUD)
+	end
+	SHOWN = on
+end
+
+local function on_net_destroy()
+	if HUD and SHOWN then pcall(function() get_hud():RemoveDialogToRender(HUD) end) end
+	HUD, SHOWN, failed = nil, false, false
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
+end

@@ -89,3 +89,25 @@ test("f13 reads the silencer from engine weapons through cast_Weapon()", functio
 	ok(zm_f13_hearing.get_trauma() > 0, "loud shot heard")
 	done()
 end)
+
+test("f13 indoors: an upward ray set up through setters, static geometry only", function()
+	setup()
+	local ray, hit_m
+	rawset(_G, "device", function() return { cam_pos = { x = 0, y = 2, z = 0 } } end)
+	rawset(_G, "ray_pick", function(...)
+		eq(select("#", ...), 0, "no constructor arguments")
+		ray = {}
+		for _, k in ipairs({ "position", "direction", "flags", "range", "ignore_object" }) do
+			ray["set_" .. k] = function(self, x) self[k] = x end
+		end
+		function ray:query() return hit_m ~= nil end
+		function ray:get_distance() return hit_m end
+		return ray
+	end)
+	eq(zm_f13_hearing.is_indoors(), false)
+	hit_m = 3
+	eq(zm_f13_hearing.is_indoors(), true)
+	eq(ray.flags, 2) ; eq(ray.range, 8) ; eq(ray.direction.y, 1)
+	rawset(_G, "device", nil) ; rawset(_G, "ray_pick", nil)
+	done()
+end)

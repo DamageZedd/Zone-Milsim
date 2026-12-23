@@ -267,3 +267,40 @@ run("f08 first update prunes cover records of despawned NPCs", function()
 	eq(m.zone_milsim.f08.npcs[40], 1040, "existing kept")
 	eq(m.zone_milsim.f08.npcs[41], nil, "despawned pruned")
 end)
+
+run("f08 a suppressive fire order keeps the enemies there in cover for a while", function()
+	local core, f = boot()
+	local e, c = make_stalker(60, v(80, 0, 0)), make_stalker(61, v(80, 0, 0))
+	H.add_companion_squad(1, { 61 })
+	H.clock = 1000
+	core.emit("f07_suppress_order", { pos = v(80, 0, 0), count = 1, enemies = { 60, 61, 999 } })
+	eq(load_var(e, "fight_from_point"), 1060) ; eq(load_var(c, "fight_from_point"), nil)
+	f.update(15000) ; eq(load_var(e, "fight_from_point"), 1060)
+	f.update(16100) ; eq(load_var(e, "fight_from_point"), nil)
+	core.emit("f07_suppress_order", { pos = v(80, 0, 0), count = 1 })
+	eq(load_var(e, "fight_from_point"), nil, "event without enemies")
+end)
+
+run("f08 a braced weapon kicks less, with and without suppression, and is restored", function()
+	local core, f = boot()
+	local w = make_weapon(201, 1.0, 0.5)
+	local rested = true
+	db.actor._wpn = w
+	zm_f11_ballistics.is_rested = function() return rested end
+	f.update(1000)
+	ok(near(w._cam, 0.6) and near(w._zoom, 0.3), "braced: " .. w._cam)
+	f.update(1100) ; ok(near(w._cam, 0.6), "not applied twice")
+	H.clock = 1100
+	f.add_power(1.0) ; f.update(1100)
+	ok(near(w._cam, 0.84), "both: " .. w._cam)
+	rested = false
+	f.update(1200) ; ok(near(w._cam, 1.4), "suppressed only")
+	f.update(90000) ; ok(near(w._cam, 1.0) and near(w._zoom, 0.5), "restored")
+	rested = true
+	f.update(90100)
+	local m = {} ; H.fire("save_state", m)
+	ok(near(w._cam, 1.0), "restored in save")
+	f.update(90200) ; ok(near(w._cam, 0.6))
+	H.mcm_values["zm/core/f11_enabled"] = false ; core.refresh_settings()
+	f.update(90300) ; ok(near(w._cam, 1.0), "F11 off")
+end)

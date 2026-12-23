@@ -3,7 +3,8 @@
 	Player: near misses / nearby impacts / hits build suppression (0..1) that drives a
 	camera flinch, a cam-recoil multiplier and (without Dynamic Suppression) a blur.
 	NPCs: non-companions under fire get vanilla's fight-from-cover behaviour by setting
-	their "fight_from_point" pstor var for a while.
+	their "fight_from_point" pstor var for a while. The same happens to the enemies near the
+	point of a suppressive fire order (F07). A braced weapon (F11) kicks less.
 	Design: docs/features/f08.md
 --]]
 
@@ -110,11 +111,17 @@ local function restore_recoil()
 	recoil = nil
 end
 
+local function is_rested()
+	local m = zm_core.enabled("f11") and _G.zm_f11_ballistics
+	return type(m) == "table" and type(m.is_rested) == "function" and m.is_rested() == true
+end
+
 local function apply_recoil(actor)
 	local item = safe(actor, "active_item")
 	local id = item and safe(item, "id")
 	if recoil and recoil.id ~= id then restore_recoil() end
-	if power_v <= 0 or not id then restore_recoil() return end
+	local rested = is_rested()
+	if power_v <= 0 and not rested or not id then restore_recoil() return end
 	local w = as_weapon(item)
 	if not w then return end
 	if not recoil then
@@ -123,6 +130,7 @@ local function apply_recoil(actor)
 		recoil = { id = id, cam = cam, zoom = zoom, mult = 1 }
 	end
 	local mult = 1 + power_v * ((cfg("recoil_mult") or 1.4) - 1)
+	if rested then mult = mult * (cfg("rest_recoil") or 0.6) end
 	if abs(mult - recoil.mult) > 0.01 then
 		recoil.mult = mult
 		safe(w, "SetCamDispersion", recoil.cam * mult)
@@ -214,6 +222,17 @@ local function release(id, c)
 	covered[id] = nil
 	cover_n = max(0, cover_n - 1)
 	return true
+end
+
+-- Suppressive fire order (F07): the enemies near the marked point keep their heads down.
+local function on_suppress_order(e)
+	if type(e) ~= "table" or type(e.enemies) ~= "table" or not cfg("npc_cover") then return end
+	if not (level and level.object_by_id) then return end
+	local now = zm_core.now()
+	for _, id in ipairs(e.enemies) do
+		local obj = level.object_by_id(id)
+		if obj and (type(IsStalker) ~= "function" or IsStalker(obj)) then suppress_npc(id, now) end
+	end
 end
 
 local function update_cover(now)
@@ -325,7 +344,7 @@ end
 -- ------------------------------------------------------------- tick
 function update(now)
 	now = now or zm_core.now()
-	if power_v <= 0 and not recoil and not blur_on and cover_n == 0 then
+	if power_v <= 0 and not recoil and not blur_on and cover_n == 0 and not is_rested() then
 		last_update = now
 		return
 	end
@@ -378,7 +397,7 @@ zm_feature = {
 
 	defaults = {
 		flyby_m = 2.0, impact_m = 3.0, hit_add = 0.3, decay_ps = 0.25, shake = 0.6,
-		recoil_mult = 1.4, blur = true, friendly_suppress = false,
+		recoil_mult = 1.4, rest_recoil = 0.6, blur = true, friendly_suppress = false,
 		npc_cover = true, npc_m = 3.0, npc_cover_s = 15,
 	},
 
@@ -391,6 +410,7 @@ zm_feature = {
 			{ id = "decay_ps", type = "track", val = 2, min = 0.05, max = 1, step = 0.05, def = 0.25 },
 			{ id = "shake", type = "track", val = 2, min = 0, max = 1, step = 0.05, def = 0.6 },
 			{ id = "recoil_mult", type = "track", val = 2, min = 1, max = 3, step = 0.1, def = 1.4 },
+			{ id = "rest_recoil", type = "track", val = 2, min = 0.3, max = 1, step = 0.05, def = 0.6 },
 			{ id = "blur", type = "check", val = 1, def = true },
 			{ id = "friendly_suppress", type = "check", val = 1, def = false },
 			{ id = "npc_cover", type = "check", val = 1, def = true },
@@ -440,6 +460,7 @@ function on_game_start()
 	RegisterScriptCallback("actor_on_hit_callback", actor_on_hit_callback)
 	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
 	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+	zm_core.on("f07_suppress_order", on_suppress_order, FID)
 	zm_core.tick(FID, UPDATE_MS, update)
 	zm_core.tick(FID, NPC_SCAN_MS, refresh_npcs)
 end
