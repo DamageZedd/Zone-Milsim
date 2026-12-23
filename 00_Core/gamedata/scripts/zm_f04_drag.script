@@ -94,9 +94,21 @@ function E.reserve(npc, on, old)
 	return was
 end
 
+-- The game's pose controller answers every end of a motion with its own kneeling pose. While he
+-- is dragged it does not hear about motions.
+function E.hush(npc)
+	try(function() npc:set_callback(callback.script_animation) end)
+end
+
 -- Hands the body back to the game's own wounded animation.
 function E.let_animate(npc)
 	try(function() npc:clear_animations() end)
+	try(function()
+		local sm = db.storage[npc:id()].state_mgr
+		sm.animation.states.current_state = nil      -- it still believes in the pose from before
+		sm.animation.states.anim_marker = nil
+		sm.animation:set_control()
+	end)
 	try(function() state_mgr.set_state(npc, "wounded_heavy", nil, nil, nil, { fast_set = true }) end)
 end
 
@@ -104,6 +116,7 @@ end
 function E.anim(npc, phase, speed)
 	local m = MOTIONS[phase]
 	if not m then return end
+	E.hush(npc)
 	try(function()
 		npc:clear_animations()
 		npc:add_animation(m.npc, true, false)
@@ -122,6 +135,7 @@ function E.anim_hands(speed)
 end
 -- The wounded script may clear his motions: put the current one back when none is left.
 function E.keep_anim(npc, phase)
+	E.hush(npc)
 	try(function() if npc:animation_count() == 0 then npc:add_animation(MOTIONS[phase].npc, true, false) end end)
 end
 

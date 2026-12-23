@@ -27,7 +27,7 @@ local EVENTS = { "vector21_lased", "f06_range_called", "f07_buddy_lase_ack", "f0
 	"f13_ear_ringing", "f13_earplugs_toggled", "f13_comtac_toggled", "contact_spotted", "f07_suppress_order",
 	"suppressed", "f02_wound", "limb_treated", "limb_damaged", "actor_downed", "actor_revived", "actor_bled_out",
 	"f03_revived", "f03_medic_treated", "f10_injured", "f10_healed", "npc_downed", "npc_revived", "npc_died",
-	"f04_drag_start", "f04_drag_end", "friendly_fire" }
+	"npc_retreated", "npc_rejoined", "player_shot_npc", "f04_drag_start", "f04_drag_end", "friendly_fire" }
 
 local function now() return zm_core.now() end
 local function V(x, y, z) return vector():set(x, y, z) end
@@ -182,7 +182,7 @@ end
 
 -- ----------------------------------------------------------------- stages
 local STAGES = {}
-local ORDER = { "setup", "target", "lase", "kestrel", "shots", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff" }
+local ORDER = { "setup", "target", "lase", "kestrel", "shots", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff", "story" }
 
 function STAGES.setup()
 	stage("setup", "gear, keys and features")
@@ -589,7 +589,9 @@ function STAGES.casualty()
 	local g = till(function() return got("f04_drag_start", t0) end, 1500)
 	check("holding use grabs the casualty", g ~= nil, "grabbed", g and "grabbed" or "no", "key")
 	if g then
-		wait(1800) ; local a = T3(f:position()) ; hold("kBACK", true) ; wait(4000) ; hold("kBACK", false) ; wait(200)
+		wait(1800) ; local a = T3(f:position()) ; local bk = bind_to_dik(key_bindings.kBACK) ; hold("kBACK", true) ; local te = now() + 4000 ; repeat M(level.hold_action, bk) ; coroutine.yield() until now() > te ; hold("kBACK", false) ; wait(200)
+		local b = f:bone_position("bip01_head") ; local q = f:bone_position("bip01_l_foot") ; local me = db.actor:position()
+		check("he lies with the head towards you", b:distance_to(me) < q:distance_to(me), "head nearer than feet", fmt("head %.1f m, feet %.1f m", b:distance_to(me), q:distance_to(me)))
 		local moved = len(sub(T3(f:position()), a))
 		check("the casualty comes along", moved > 0.8, "over 0.8 m", fmt("%.1f m", moved))
 		tap("kUSE") ; local en = till(function() return got("f04_drag_end", t0) end, 4000)
@@ -605,6 +607,32 @@ function STAGES.casualty()
 	if not got("npc_revived", t0) then local ok, why = M(zm_f02_triage.start, id, "torso", "medkit") ; if ok then till(function() return not zm_f02_triage.action() end, 9000) else write("      medkit: " .. tostring(why)) end end
 	local rv = till(function() return got("npc_revived", t0) end, 4000)
 	check("your medkit gets them up", rv ~= nil, "revived", rv and "revived" or fmt("health %.2f", f.health), "logic")
+end
+
+function STAGES.story()
+	stage("story", "a story companion goes down and falls back to a camp")
+	local f
+	for _, id in ipairs(zm_core.get_companions()) do local o = level.object_by_id(id) if o and o:alive() and get_object_story_id(id) and len(sub(T3(o:position()), T3(db.actor:position()))) < 60 then f = o end end
+	if not check("a story companion is near", f and true or nil, "one", f and f:character_name() or "nobody") then return end
+	local id, t0, e = f:id(), now(), nil
+	f:set_health_ex(0.4)
+	for _ = 1, 20 do
+		local p = T3(f:bone_position("bip01_spine")) ; local a = { x = p.x + 2, y = p.y + 0.2, z = p.z }
+		if not seen(a, p, f) then a.x = p.x - 2 end
+		incoming(a, p, 0.9) ; e = till(function() return got("npc_downed", t0) end, 500) ; if e or not f:alive() then break end
+	end
+	check("an NPC's bullet downs a story companion", e ~= nil and f:alive(), "downed, alive", f:alive() and (e and "downed" or fmt("still up at %.2f", f.health)) or "dead")
+	if not e then return end
+	wait(12000)
+	check("and they stay down", zm_core.is_npc_downed(id), true, zm_core.is_npc_downed(id))
+	local cf = zm_core.cfg("f01", "companion_bleedout_s")
+	write(fmt("      time left %.0f s of %s", (zm_f01_downed.companion_remaining_ms(id) or 0) / 1000, tostring(cf)))
+	local rt = till(function() return got("npc_retreated", t0) end, (zm_f01_downed.companion_remaining_ms(id) or 0) + 8000)
+	check("nobody helps: they fall back to a camp", rt ~= nil, "a camp", rt and tostring(rt[2]) or "no")
+	wait(4000)
+	local se = alife_object(id) ; local me = alife_object(0)
+	local far = se and (level.object_by_id(id) == nil or len(sub(T3(level.object_by_id(id):position()), T3(db.actor:position()))) > 60)
+	check("they are there, alive and still a companion", se and se:alive() and far and zm_f01_camp.is_away(id), "away and alive", se and fmt("%s, vertex %d (you %d), away %s", se:alive() and "alive" or "dead", se.m_game_vertex_id, me.m_game_vertex_id, tostring(zm_f01_camp.is_away(id))) or "gone")
 end
 
 function STAGES.iff()
