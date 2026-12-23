@@ -7,12 +7,12 @@ N, OUT = 128, "00_Core/gamedata/textures/wm/"
 # name: hole colour, rim colour, rim strength, crack strength, how ragged
 # The engine lays them over the wall as wall * texture * 2: 128 leaves it as it is, less darkens it.
 KINDS = {
-    "concrete": ((8, 8, 9), (186, 184, 179), 0.95, 0.7, 0.30),
-    "brick": ((10, 6, 5), (196, 158, 138), 0.95, 0.5, 0.32),
-    "asphalt": ((5, 5, 6), (190, 190, 190), 0.90, 0.6, 0.28),
+    "concrete": ((8, 8, 9), (222, 220, 214), 0.95, 0.7, 0.30),
+    "brick": ((10, 6, 5), (225, 178, 152), 0.95, 0.5, 0.32),
+    "asphalt": ((5, 5, 6), (222, 222, 222), 0.90, 0.6, 0.28),
     "ground": ((6, 5, 4), (74, 62, 50), 0.90, 0.0, 0.45),
-    "wood": ((8, 6, 4), (205, 178, 132), 0.95, 0.6, 0.38),
-    "metal": ((5, 5, 6), (200, 203, 208), 0.90, 0.0, 0.10),
+    "wood": ((8, 6, 4), (228, 198, 148), 0.95, 0.6, 0.38),
+    "metal": ((5, 5, 6), (226, 229, 235), 0.90, 0.0, 0.10),
 }
 
 
@@ -36,8 +36,8 @@ def draw(kind, seed):
     if kind == "wood":
         x = x * 1.7                        # splinters run along the grain
     r, a = np.hypot(x, y), np.arctan2(y, x)
-    r_hole = 0.24 * (1 + 0.35 * ragged * ring_noise(rng, a, (3, 5, 8, 13)))
-    r_rim = 0.58 * (1 + 0.45 * ragged * ring_noise(rng, a, (2, 3, 5, 7, 11, 17)))
+    r_hole = 0.32 * (1 + 0.35 * ragged * ring_noise(rng, a, (3, 5, 8, 13)))
+    r_rim = 0.64 * (1 + 0.45 * ragged * ring_noise(rng, a, (2, 3, 5, 7, 11, 17)))
     core = 1 - step(r, r_hole * 0.85, r_hole * 1.1)
     chip = 1 - step(r, r_rim * 0.88, r_rim)
     grain = rng.normal(0, 1, (N // 4, N // 4)).repeat(4, 0).repeat(4, 1) * 9 + rng.normal(0, 7, (N, N))
@@ -61,13 +61,13 @@ def draw(kind, seed):
     return np.dstack([col, alpha * 255]).astype(np.float32)
 
 
-def save_dds(path, img, small=True):
-    """small=False: full size only. The exe picks the detail by the size on the screen and would show
-    the wide sheets as an even grey."""
+def save_dds(path, img, levels=99):
+    """levels: how many smaller copies at most. The exe picks one by the size on the screen, and in the
+    small copies of a wide sheet the hole is gone."""
     mips, m = [], img
     while True:
         mips.append(np.clip(m, 0, 255).astype(np.uint8)[..., [2, 1, 0, 3]].tobytes())
-        if m.shape[0] == 1 or not small:
+        if m.shape[0] == 1 or len(mips) == levels:
             break
         p = m.copy()
         w = p[..., 3:4] / 255 + 1e-4       # colours weighted by alpha, else the edge turns grey
@@ -101,5 +101,5 @@ if __name__ == "__main__":
             img = draw(kind, 100 * i + n)
             save_dds(OUT + "zm_hole_%s_%d.dds" % (kind, n), img)
             if n < 3:
-                save_dds(OUT + "zm_hole_%s_x4_%d.dds" % (kind, n), pad(img, 4, 256), False)
-        save_dds(OUT + "zm_hole_%s_x16_1.dds" % kind, pad(draw(kind, 100 * i + 1), 16, 512), False)
+                save_dds(OUT + "zm_hole_%s_x4_%d.dds" % (kind, n), pad(img, 4, 256), 3)
+        save_dds(OUT + "zm_hole_%s_x16_1.dds" % kind, pad(draw(kind, 100 * i + 1), 16, 512), 3)

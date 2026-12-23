@@ -3,16 +3,15 @@
 
 	The engine marks an impact with the hole, sound and effect of the material, but it leaves out
 	every hole farther than 100 m away, and its effects are too small to see from there. So each
-	impact of the player's bullet gets a hole and a puff of ours at the point it hit: the hole of
-	one real size everywhere, the dust denser the farther away.
+	impact of the player's bullet gets a hole and a puff of ours at the point it hit.
 	The holes are drawn by tools/make_holes.py: the game's own are too faint to correct a scope by.
 	Only effects of the vanilla game; a missing one would end the game.
 --]]
 
 local FID = "f05"
 local PUFF_FROM_M = 12
--- Width of the whole mark in m for a rifle bullet, the same at every distance: it only looks smaller
--- farther away. The chipped rim is about half of it, the hole a quarter.
+-- Width of the whole mark in m for a rifle bullet up close. Farther away it is up to twice that, else
+-- it would be lost behind the reticle; it still looks smaller the farther away it is. The chipped rim is about half of it, the hole a quarter.
 local HOLE_M = { concrete = 0.3, brick = 0.3, asphalt = 0.28, ground = 0.36, wood = 0.18, metal = 0.16, glass = 0.2 }
 local RIFLE_WM = 0.076      -- wm_size of rifle ammo; other calibres go by theirs
 local HOLE_TTL_S, PUFF_MS, PER_S, FULL_PER_S = 900, 220, 14, 2
@@ -89,13 +88,14 @@ function look_of(material)
 	return e or nil
 end
 
-function hole_size(kind, ammo)
+local TWICE_M = 300
+function hole_size(kind, ammo, dist_m)
 	local wm = RIFLE_WM
 	if ammo and ini_sys ~= nil then
 		local ok, v = pcall(function() return ini_sys:r_float_ex(ammo, "wm_size") end)
 		if ok and tonumber(v) then wm = tonumber(v) end
 	end
-	return (HOLE_M[kind] or 0.2) * math.max(0.6, math.min(1.6, wm / RIFLE_WM))
+	return (HOLE_M[kind] or 0.2) * math.max(0.6, math.min(1.6, wm / RIFLE_WM)) * (1 + math.min(1, (dist_m or 0) / TWICE_M))
 end
 
 -- One up to 250 m, then a column that grows: some 5 mil wide at 400 m.
@@ -128,7 +128,36 @@ function play(name, x, y, z)
 	playing[#playing + 1] = { o, zm_core.now() + (HOLD_MS[name] or PUFF_MS) }      -- held, else it may be collected at once
 end
 
+-- A mark laid on a narrow edge, such as the seam between two wall panels, cannot be seen. When the
+-- surface just beside the hit faces another way than the hit itself, the mark goes there.
+local BESIDE = { { 0, 0.03 }, { 0, -0.03 }, { 0.03, 0 }, { -0.03, 0 }, { 0, 0.06 }, { 0, -0.06 }, { 0.06, 0 }, { -0.06, 0 } }
+function off_edge(pos, dir)
+	local ok, best = pcall(function()
+		local h = math.sqrt(dir.x * dir.x + dir.z * dir.z)
+		if h < 0.1 then return pos end
+		local function at(r, u)
+			local p = { x = pos.x + dir.z / h * r, y = pos.y + u, z = pos.z - dir.x / h * r }
+			local q = ray_pick(vector():set(p.x - dir.x * 0.3, p.y - dir.y * 0.3, p.z - dir.z * 0.3), vector():set(dir.x, dir.y, dir.z), 0.8, rq_target.rqtStatic, db.actor)
+			if q:query() then return p, q:get_normal() end
+		end
+		local function same(a, b) return a and b and a.x * b.x + a.y * b.y + a.z * b.z > 0.97 end
+		local spots, _, n0 = {}, at(0, 0)
+		for i, o in ipairs(BESIDE) do local p, n = at(o[1], o[2]) ; spots[i] = { p = p, n = n } end
+		local most, votes = nil, 0
+		for _, a in ipairs(spots) do
+			local v = 0
+			for _, b in ipairs(spots) do if same(a.n, b.n) then v = v + 1 end end
+			if v > votes then most, votes = a, v end
+		end
+		if votes < 4 or same(n0, most.n) then return pos end
+		for _, a in ipairs(spots) do if same(a.n, most.n) then return a.p end end
+		return pos
+	end)
+	return ok and best or pos
+end
+
 function hole(section, pos, dir, size)
+	pos = off_edge(pos, dir)
 	wallmarks_manager():place(vector():set(dir.x, dir.y, dir.z), vector():set(pos.x - dir.x * 0.3, pos.y - dir.y * 0.3, pos.z - dir.z * 0.3), 0.8, size / 2, section, db.actor, HOLE_TTL_S)      -- the engine wants half the width
 end
 
@@ -158,7 +187,7 @@ local function on_bullet_impact(b)
 	window_n = window_n + 1
 	local ok, err = pcall(function()
 		if solid and look.hole then
-			local sec, wide = sheet(look.hole, hole_size(look.hole, b.section), dist)
+			local sec, wide = sheet(look.hole, hole_size(look.hole, b.section, dist), dist)
 			hole(sec, p, d, wide)
 		end
 		if dist < PUFF_FROM_M then return end

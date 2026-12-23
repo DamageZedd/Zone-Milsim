@@ -67,6 +67,15 @@ and on concrete at 122 m, embers on metal at 155 m (at 3x). A bolt-action's view
 effects must last longer than that. The large effects (`expl_wall_dust`, `explosion_concrete_box`) hide the target at 10x.
 The companion's contact report works (stage `contact`): 16 s for an unarmed enemy 40 m away in his view.
 
+Bullet holes (`tools/make_holes.py`, `zm_f05_impacts`): the engine lays marks over the wall as wall * texture * 2, wants
+half the width as size, and does not draw marks that are small on the screen, so farther away the hole sits in an empty
+sheet 4 or 16 times as wide. Seen at 10x on concrete at 122 m, within 0.2 mil of the logged impact. On soil they are
+placed but were not seen through the grass. New textures need a game restart.
+
+Open: the reticle of the SV-98's scope does not match the dials. Measured at 10x: one mark of the reticle is about
+2.2 mil, a click of the dial 0.1 mil. At 3x the reticle shrinks with the picture, so the ratio stays. Other scopes not
+measured.
+
 Testing: start the game with the extra argument `-always_active`, then it goes on running in the background. Run the
 dry-run stage `target` before stages that need a shooter. A test bullet with the player's gun as `senderweapon` is
 taken for the engine's and fired twice; press the fire key instead.
