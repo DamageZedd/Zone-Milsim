@@ -5,6 +5,14 @@
 -- Engine/vanilla objects are minimal stubs, just enough for core + stubs.
 
 local H = {}
+
+-- Engine enums (DIK_keys, key_bindings) are userdata in the game, never tables.
+function H.enum(t)
+	local u = newproxy(true)
+	local mt = getmetatable(u)
+	mt.__index, mt.__newindex = t, t
+	return u
+end
 local ROOT = (arg and arg[0] and arg[0]:match("^(.*)[/\\]tests[/\\]")) or "."
 H.ROOT = ROOT
 H.SCRIPT_DIR = ROOT .. "/00_Core/gamedata/scripts/"

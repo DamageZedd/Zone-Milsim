@@ -16,9 +16,9 @@ local pairs, ipairs, type, tonumber, pcall, tostring = pairs, ipairs, type, tonu
 local mmin, mmax, mfloor = math.min, math.max, math.floor
 local sformat = string.format
 
-local DEFAULT_KEY      = (type(DIK_keys) == "table" and DIK_keys.DIK_HOME) or 199
-local DEFAULT_KEY_AZI  = (type(DIK_keys) == "table" and DIK_keys.DIK_END) or 207
-local DEFAULT_KEY_MODE = (type(DIK_keys) == "table" and DIK_keys.DIK_INSERT) or 210
+local DEFAULT_KEY      = (DIK_keys ~= nil and DIK_keys.DIK_HOME) or 199
+local DEFAULT_KEY_AZI  = (DIK_keys ~= nil and DIK_keys.DIK_END) or 207
+local DEFAULT_KEY_MODE = (DIK_keys ~= nil and DIK_keys.DIK_INSERT) or 210
 local RANGEFINDER_ORDER = { "zm_f06_lrf_pro", "zm_f06_rangefinder", "wg_rangefinder" }
 local MAN_HEIGHT_M = 1.8
 

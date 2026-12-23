@@ -30,7 +30,7 @@ local function stubs(opts)
 	})
 	H.saved_vars = {}
 	rawset(_G, "utils_obj", { save_var = function(_, k, v) H.saved_vars[k] = v end })
-	rawset(_G, "DIK_keys", { DIK_H = 35, DIK_ESCAPE = 1 })
+	rawset(_G, "DIK_keys", H.enum({ DIK_H = 35, DIK_ESCAPE = 1 }))
 	rawset(_G, "game", { translate_string = function(s) return s end })
 	-- UI stub so the logic can call open/close without the engine window class.
 	H.ui_calls = {}

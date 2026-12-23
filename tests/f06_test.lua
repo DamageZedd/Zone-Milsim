@@ -13,7 +13,7 @@ local function setup(opts)
 	opts = opts or {}
 	H.reset()
 	H.set_mcm(opts.mcm)
-	rawset(_G, "DIK_keys", { DIK_HOME = 199 })
+	rawset(_G, "DIK_keys", H.enum({ DIK_HOME = 199 }))
 	rawset(_G, "rq_target", { rqtBoth = 3 })
 	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
 	local strings = {

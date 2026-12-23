@@ -20,10 +20,10 @@ local DEFAULT_GRAVITY = 19.62
 local DEFAULT_AIR_K = 0.3
 local SIM_DT = 0.005
 local MAX_PITCH = 0.25 -- ~14.3 deg cap
-local DEFAULT_KEY_UP   = (type(DIK_keys) == "table" and DIK_keys.DIK_PRIOR) or 201  -- PgUp
-local DEFAULT_KEY_DN   = (type(DIK_keys) == "table" and DIK_keys.DIK_NEXT) or 209   -- PgDn
-local DEFAULT_KEY_WL   = (type(DIK_keys) == "table" and DIK_keys.DIK_LBRACKET) or 26 -- [
-local DEFAULT_KEY_WR   = (type(DIK_keys) == "table" and DIK_keys.DIK_RBRACKET) or 27 -- ]
+local DEFAULT_KEY_UP   = (DIK_keys ~= nil and DIK_keys.DIK_PRIOR) or 201  -- PgUp
+local DEFAULT_KEY_DN   = (DIK_keys ~= nil and DIK_keys.DIK_NEXT) or 209   -- PgDn
+local DEFAULT_KEY_WL   = (DIK_keys ~= nil and DIK_keys.DIK_LBRACKET) or 26 -- [
+local DEFAULT_KEY_WR   = (DIK_keys ~= nil and DIK_keys.DIK_RBRACKET) or 27 -- ]
 
 local zeros = {}     -- weapon_id (number) -> range_m (number)
 local turrets = {}   -- weapon_id (number) -> { elev_mil = number, wind_mil = number }

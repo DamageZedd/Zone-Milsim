@@ -14,7 +14,7 @@ end
 
 local function setup(wpn)
 	H.reset()
-	rawset(_G, "DIK_keys", { DIK_COMMA = 51 })
+	rawset(_G, "DIK_keys", H.enum({ DIK_COMMA = 51 }))
 	rawset(_G, "axr_main", { weapon_is_zoomed = false })
 	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
 	rawset(_G, "game", { translate_string = function(id) return id end })

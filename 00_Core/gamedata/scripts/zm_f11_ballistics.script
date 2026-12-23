@@ -29,10 +29,10 @@ local STD_TEMP_C = 15.0
 local DEFAULT_GRAVITY = 19.62
 local DEFAULT_AIR_K = 0.3
 
-local DEFAULT_KEY_DOPE    = (type(DIK_keys) == "table" and DIK_keys.DIK_K) or 37
-local DEFAULT_KEY_KESTREL = (type(DIK_keys) == "table" and DIK_keys.DIK_J) or 36
-local DEFAULT_KEY_SOLVER  = (type(DIK_keys) == "table" and DIK_keys.DIK_U) or 22
-local DEFAULT_KEY_PROGRAM = (type(DIK_keys) == "table" and DIK_keys.DIK_H) or 35
+local DEFAULT_KEY_DOPE    = (DIK_keys ~= nil and DIK_keys.DIK_K) or 37
+local DEFAULT_KEY_KESTREL = (DIK_keys ~= nil and DIK_keys.DIK_J) or 36
+local DEFAULT_KEY_SOLVER  = (DIK_keys ~= nil and DIK_keys.DIK_U) or 22
+local DEFAULT_KEY_PROGRAM = (DIK_keys ~= nil and DIK_keys.DIK_H) or 35
 
 -- Real-world milsim cartridge ballistic reference table (matched by ammo section substring)
 local CALIBER_DB = {

@@ -39,7 +39,7 @@ local function setup(opts)
 	opts = opts or {}
 	H.reset()
 	H.set_mcm(opts.mcm or {})
-	rawset(_G, "DIK_keys", { DIK_HOME = 199, DIK_END = 207, DIK_INSERT = 210, DIK_SEMICOLON = 39 })
+	rawset(_G, "DIK_keys", H.enum({ DIK_HOME = 199, DIK_END = 207, DIK_INSERT = 210, DIK_SEMICOLON = 39 }))
 	rawset(_G, "rq_target", { rqtBoth = 3 })
 	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
 	rawset(_G, "game", { translate_string = function(id) return id end })

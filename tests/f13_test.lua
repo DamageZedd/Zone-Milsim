@@ -14,7 +14,7 @@ end
 
 local function setup(inv)
 	H.reset()
-	rawset(_G, "DIK_keys", { DIK_PERIOD = 52 })
+	rawset(_G, "DIK_keys", H.enum({ DIK_PERIOD = 52 }))
 	rawset(_G, "hit", { explosion = 7 })
 	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
 	rawset(_G, "game", { translate_string = function(id) return id end })

@@ -45,7 +45,7 @@ end
 
 local function boot(mcm, opts)
 	H.set_mcm(mcm or {})
-	set_global("DIK_keys", { DIK_J = 36 })
+	set_global("DIK_keys", H.enum({ DIK_J = 36 }))
 	local core = H.load_script("zm_core") ; core.on_game_start()
 	local f04 = H.load_script("zm_f04_drag") ; f04.on_game_start()
 	fake_engine(f04, opts)

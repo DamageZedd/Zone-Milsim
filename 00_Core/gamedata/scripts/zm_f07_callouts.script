@@ -187,7 +187,7 @@ function scan(now)
 	end
 end
 
-local DEFAULT_KEY_SUPPRESS = (type(DIK_keys) == "table" and DIK_keys.DIK_SEMICOLON) or 39
+local DEFAULT_KEY_SUPPRESS = (DIK_keys ~= nil and DIK_keys.DIK_SEMICOLON) or 39
 
 function order_suppressive_fire(target_pos)
 	if not zm_core.enabled(FID) then return 0 end

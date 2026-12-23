@@ -167,7 +167,7 @@ end
 -- Lets go of movement keys already held, so grab and release start standing still.
 local MOVE_BINDS = { "kFWD", "kBACK", "kL_STRAFE", "kR_STRAFE", "kSPRINT_TOGGLE", "kACCEL" }
 function E.stop_moving()
-	if type(key_bindings) ~= "table" or not (level and level.release_action) then return end
+	if key_bindings == nil or not (level and level.release_action) then return end
 	for i = 1, #MOVE_BINDS do
 		local b = key_bindings[MOVE_BINDS[i]]
 		if b ~= nil then
@@ -196,7 +196,7 @@ function E.npc_pos(npc) return try(function() return npc:position() end) end
 
 local crouch_pressed = false
 function E.crouch(on)
-	if type(key_bindings) ~= "table" or not (level and level.press_action) then return end
+	if key_bindings == nil or not (level and level.press_action) then return end
 	local ok_dik, dik = pcall(bind_to_dik, key_bindings.kCROUCH)
 	if not ok_dik or not dik then return end
 	local toggle = type(get_console_cmd) == "function" and try(get_console_cmd, 1, "g_crouch_toggle")
@@ -451,14 +451,14 @@ local function in_list(list, bind)
 end
 
 local function on_before_key_press(dik, bind, dis, flags)
-	if not cur or type(flags) ~= "table" or type(key_bindings) ~= "table" then return end
+	if not cur or type(flags) ~= "table" or key_bindings == nil then return end
 	if in_list(BLOCK, bind) or (cur.phase ~= "pull" and in_list(BLOCK_STILL, bind)) then
 		flags.ret_value = false
 	end
 end
 
 -- ----------------------------------------------------------------- feature contract
-local DEFAULT_KEY = (type(DIK_keys) == "table" and DIK_keys.DIK_J) or 36
+local DEFAULT_KEY = (DIK_keys ~= nil and DIK_keys.DIK_J) or 36
 
 zm_feature = {
 	id = FID,

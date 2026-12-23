@@ -51,7 +51,7 @@ local function env()
 	lvl.press_action = function() end
 	lvl.release_action = function() end
 	set_global("level", lvl)
-	set_global("key_bindings", { kCROUCH = 5, kACCEL = 6, kJUMP = 4, kWPN_1 = 22, kWPN_NEXT = 29 })
+	set_global("key_bindings", H.enum({ kCROUCH = 5, kACCEL = 6, kJUMP = 4, kWPN_1 = 22, kWPN_NEXT = 29 }))
 	set_global("bind_to_dik", function(b) return b end)
 	set_global("dik_to_bind", function(d) return d end)
 	set_global("IsMoveState", function() return false end)
@@ -409,7 +409,7 @@ end)
 T("force_prone blocks player kCROUCH while downed and clears toggle crouch on revive", function()
 	local crouched, accel = false, false
 	local core = boot()
-	set_global("key_bindings", { kCROUCH = 10, kACCEL = 11, kJUMP = 12 })
+	set_global("key_bindings", H.enum({ kCROUCH = 10, kACCEL = 11, kJUMP = 12 }))
 	set_global("bind_to_dik", function(b) return b + 100 end)
 	set_global("IsMoveState", function(s) return (s == "mcCrouch" and crouched) or (s == "mcAccel" and accel) end)
 	set_global("get_console_cmd", function(_, name) return name == "g_crouch_toggle" end)

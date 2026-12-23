@@ -80,10 +80,10 @@ end
 local function boot_features(mcm, scripts)
 	H.reset()
 	H.set_mcm(mcm or {})
-	rawset(_G, "DIK_keys", {
+	rawset(_G, "DIK_keys", H.enum({
 		DIK_H = 35, DIK_COMMA = 51, DIK_PRIOR = 201, DIK_NEXT = 209,
 		DIK_LBRACKET = 26, DIK_RBRACKET = 27, DIK_K = 37, DIK_J = 36, DIK_U = 22,
-	})
+	}))
 	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
 	rawset(_G, "game", {
 		translate_string = function(id) return id end,

@@ -581,7 +581,7 @@ local function on_key_press(dik)
 end
 
 -- ----------------------------------------------------------------- feature contract
-local DEFAULT_KEY = (type(DIK_keys) == "table" and DIK_keys.DIK_H) or 35
+local DEFAULT_KEY = (DIK_keys ~= nil and DIK_keys.DIK_H) or 35
 
 zm_feature = {
 	id = FID,

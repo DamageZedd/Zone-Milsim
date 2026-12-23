@@ -330,7 +330,7 @@ local BLOCK_NAMES = { "kJUMP", "kWPN_1", "kWPN_2", "kWPN_3", "kWPN_4", "kWPN_5",
 	"kWPN_FIREMODE_NEXT", "kL_LOOKOUT", "kR_LOOKOUT" }
 
 local function blocked_bind(bind)
-	if type(key_bindings) ~= "table" or bind == nil then return false end
+	if key_bindings == nil or bind == nil then return false end
 	for i = 1, #BLOCK_NAMES do
 		local b = key_bindings[BLOCK_NAMES[i]]
 		if b ~= nil and b == bind then return true end
@@ -341,7 +341,7 @@ end
 local function on_before_key_press(dik, bind, dis, flags)
 	if simulating_crawl or not zm_core.enabled(FID) or not zm_core.is_actor_downed() then return end
 	if type(flags) ~= "table" then return end
-	if blocked_bind(bind) or (cfg("force_prone") == true and type(key_bindings) == "table" and bind == key_bindings.kCROUCH) then
+	if blocked_bind(bind) or (cfg("force_prone") == true and key_bindings ~= nil and bind == key_bindings.kCROUCH) then
 		flags.ret_value = false
 	end
 end

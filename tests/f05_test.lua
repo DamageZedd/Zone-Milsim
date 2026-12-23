@@ -47,7 +47,7 @@ local function setup(wpn, mcm)
 	rawset(_G, "hit", { fire_wound = 6 })
 	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
 	rawset(_G, "game", { translate_string = function(id) return id == "ui_st_zm_f05_zero_msg" and "Zero: %d m" or id end })
-	rawset(_G, "DIK_keys", { DIK_PRIOR = 201, DIK_NEXT = 209 })
+	rawset(_G, "DIK_keys", H.enum({ DIK_PRIOR = 201, DIK_NEXT = 209 }))
 	rawset(_G, "vector", function()
 		return { set = function(_, x, y, z) return { x = x, y = y, z = z } end }
 	end)

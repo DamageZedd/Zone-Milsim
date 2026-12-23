@@ -15,7 +15,7 @@ local mmin, mmax = math.min, math.max
 
 local PPE_ID = 99313
 local PPE_FILE = "deimos1.ppe"
-local DEFAULT_KEY_PLUGS = (type(DIK_keys) == "table" and DIK_keys.DIK_PERIOD) or 52
+local DEFAULT_KEY_PLUGS = (DIK_keys ~= nil and DIK_keys.DIK_PERIOD) or 52
 
 local trauma = 0        -- 0..1
 local plugs_in = false

@@ -17,7 +17,7 @@ local function setup(opts)
 	H.reset()
 	H.set_mcm(opts.mcm)
 	rawset(_G, "AC_ID", 0)
-	rawset(_G, "DIK_keys", { DIK_K = 37, DIK_J = 36, DIK_U = 22 })
+	rawset(_G, "DIK_keys", H.enum({ DIK_K = 37, DIK_J = 36, DIK_U = 22 }))
 	rawset(_G, "rq_target", { rqtBoth = 3 })
 	rawset(_G, "axr_main", { weapon_is_zoomed = opts.zoomed == true })
 	rawset(_G, "vector", function() return { set = function(_, x, y, z) return { x = x, y = y, z = z } end } end)
@@ -302,8 +302,9 @@ end)
 test("f11 program: draw that never happens times out cleanly", function()
 	local P, fx = prog_setup({ held = nil })
 	ok(P.open())
-	for _ = 1, 25 do tickp() end
+	for _ = 1, 45 do tickp() end
 	ok(not P.is_open()) ; eq(fx.input, false)
+	ok(fx.drawn >= 5, "draw is retried: " .. fx.drawn)
 	done()
 end)
 
@@ -452,6 +453,10 @@ test("f11 finger: every key is reachable and maps to a device action; sweep stay
 		local f = F.sweep_time("zm_kestrel", x, y, q) * 30
 		ok(f >= d.intro and f <= last, "frame " .. f)
 	end end end
+	-- the engine's own step (here 20 fps) must land on the wanted frame, inside the same row
+	local want = F.sweep_time("zm_kestrel", 5, -15, 0)
+	ok(math.abs(F.sweep_time("zm_kestrel", 5, -15, 0, 0.05) + 0.05 - want) < 1e-9, "lead compensated")
+	eq(math.floor(F.sweep_time("zm_kestrel", -99, -15, 0, 0.1) * 30 + 1e-6), math.floor(F.sweep_time("zm_kestrel", -99, -15, 0) * 30 + 1e-6), "stays in its row")
 	done()
 end)
 
@@ -461,6 +466,24 @@ test("f11 finger: weapon is put away first and comes back on exit", function()
 	fx.weapon = nil ; tickp() ; ok(P.is_active()) ; run(500)
 	P.close("key") ; ok(fx.play, "hand lowers first") ; run(400)
 	eq(fx.play, nil) ; eq(fx.ik, false) ; eq(fx.slots[2], 2, "rifle back")
+	done()
+end)
+
+test("f11 finger: device is drawn only once the weapon is gone, then programming starts", function()
+	local P, fx, F = finger_setup({ weapon = "rifle" })
+	fx.held = nil
+	P.open() ; tickp() ; eq(fx.drawn, 0, "hands still busy")
+	fx.weapon = nil ; tickp() ; eq(fx.drawn, 1)
+	tickp(600) ; eq(fx.drawn, 2, "asked again") ; fx.held = "zm_kestrel" ; tickp()
+	ok(P.is_active()) ; eq(fx.play, "zm_kestrel")
+	done()
+end)
+
+test("f11 finger: bare-hands item of Wearable Devices is not a weapon to restore", function()
+	local P, fx, F = finger_setup({ weapon = "wd_emptyhands" })
+	F.E.bare_hands = function() return fx.weapon == "wd_emptyhands" end
+	P.open() ; eq(fx.slots[1], 0) ; fx.weapon = nil ; tickp() ; ok(P.is_active())
+	run(500) ; P.close("key") ; run(400) ; eq(#fx.slots, 1, "nothing given back")
 	done()
 end)
 

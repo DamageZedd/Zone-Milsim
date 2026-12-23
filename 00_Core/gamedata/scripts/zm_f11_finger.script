@@ -22,7 +22,7 @@ local FPS = 30
 local RISE_MS, DROP_MS = 420, 260
 local PRESS_MS, RELEASE_MS = 70, 90
 local FOLLOW = 26                      -- 1/s, how tightly the finger follows the mouse
-local MAX_FIX = 4                      -- mm, never shift the hand further than this
+local MAX_FIX = 8                      -- mm, never shift the hand further than this
 local HANDS_TIMEOUT_MS = 2500
 local REACH = 1.6                      -- mm of slack around a key
 
@@ -76,6 +76,17 @@ end
 function E.slot() local a = db.actor ; return type(a.active_slot) == "function" and a:active_slot() or 0 end
 function E.activate_slot(n) db.actor:activate_slot(n) end
 
+-- Wearable Devices draws an invisible "bare hands" item whenever the hands are
+-- empty. It is no weapon to give back, and it must stay away while we work.
+function E.bare_hands(on_hold_ms)
+	local w = rawget(_G, "wd_hands_empty")
+	if type(w) ~= "table" then return false end
+	if on_hold_ms and type(w.hold_draw) == "function" then pcall(w.hold_draw, on_hold_ms) end
+	if type(w.is_drawn) ~= "function" then return false end
+	local ok, drawn = pcall(w.is_drawn)
+	return ok and drawn == true
+end
+
 function E.play(sec) game.play_hud_motion(2, sec .. "_point_hud", "anm_prog", true, 1) end
 function E.stop() if type(game.stop_hud_motion) == "function" then game.stop_hud_motion() end end
 function E.seek(seconds) game.set_part_cycle_time(2, 0, seconds) end
@@ -114,12 +125,14 @@ function key_at(sec, x, y)
 	return best
 end
 
--- Sweep time in seconds for a position (mm) and press depth 0..1.
-function sweep_time(sec, x, y, q)
+-- Sweep time in seconds for a position (mm) and press depth 0..1. lead = seconds
+-- the engine will still advance the motion before it is drawn (one frame).
+function sweep_time(sec, x, y, q, lead)
 	local d = DATA[sec]
 	local row = clamp(floor((y - d.y0) / d.dy + 0.5), 0, d.ny - 1)
 	local lay = clamp(floor(q * (d.nq - 1) + 0.5), 0, d.nq - 1)
 	local col = clamp((x - d.x0) / d.dx, 0, d.nx - 1.6)   -- never runs into the next row
+	col = max(0, col - (lead or 0) * FPS)
 	return (d.intro + (lay * d.ny + row) * d.nx + col) / FPS
 end
 
@@ -131,12 +144,13 @@ function hovered() return s and key_at(s.sec, s.x, s.y) or nil end
 -- Empties the right hand. True once programming can start (with or without finger).
 function prepare(sec)
 	if not supported(sec) then prep = nil ; return true end
+	local bare = E.bare_hands(HANDS_TIMEOUT_MS)
 	if not E.weapon() then
 		prep = prep or { t = zm_core.now() }
 		return true
 	end
 	if not prep then
-		prep = { t = zm_core.now(), slot = E.slot() }
+		prep = { t = zm_core.now(), slot = not bare and E.slot() or nil }
 		E.activate_slot(0)
 		return false
 	end
@@ -274,7 +288,7 @@ function update()
 		if not s then return end
 	end
 	if s.key and s.fired and not s.down then s.key = nil end
-	E.seek(sweep_time(s.sec, s.x, s.y, smooth(s.q)))
+	E.seek(sweep_time(s.sec, s.x, s.y, smooth(s.q), dt))
 end
 
 function on_game_start()

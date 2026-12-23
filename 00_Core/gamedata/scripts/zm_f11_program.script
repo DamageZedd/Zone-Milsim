@@ -26,7 +26,8 @@
 local FID = "f11"
 
 SLOT = 9                 -- Lua item_in_slot index of the detector slot (ltx slot = 8)
-DRAW_TIMEOUT_MS = 3000
+DRAW_TIMEOUT_MS = 6000
+local DRAW_RETRY_MS = 500       -- the draw is ignored while a weapon is still going away
 DEVICES = { zm_kestrel = "kestrel", zm_ballistic_calc = "nomad" }
 
 -- Model method per action, per device.
@@ -180,7 +181,7 @@ function open(sec)
 	local f = finger()
 	local free = not f or f.prepare(sec)
 	if E.held_section() ~= sec then
-		E.draw()
+		if free then E.draw() ; st.draw_t = now() end
 	elseif free then
 		activate()
 	end
@@ -210,7 +211,7 @@ end
 function action_for(dik)
 	if dik == nil then return nil end
 	if dik == tonumber(zm_core.cfg(FID, "key_program")) then return "exit" end
-	if type(DIK_keys) ~= "table" then return nil end
+	if DIK_keys == nil then return nil end
 	for act, names in pairs(KEYS) do
 		for i = 1, #names do
 			if DIK_keys[names[i]] ~= nil and DIK_keys[names[i]] == dik then return act end
@@ -231,7 +232,7 @@ function do_action(act)
 	return true
 end
 
-local function is_lmb(dik) return type(DIK_keys) == "table" and DIK_keys.MOUSE_1 ~= nil and dik == DIK_keys.MOUSE_1 end
+local function is_lmb(dik) return DIK_keys ~= nil and DIK_keys.MOUSE_1 ~= nil and dik == DIK_keys.MOUSE_1 end
 
 -- Key let go: only the finger cares.
 function handle_release(dik)
@@ -265,6 +266,9 @@ local function update()
 		local free = not f or f.prepare(st.sec)
 		if held and free then
 			activate()
+		elseif free and not held and (not st.draw_t or t - st.draw_t >= DRAW_RETRY_MS) and t - st.t <= DRAW_TIMEOUT_MS then
+			st.draw_t = t
+			E.draw()
 		elseif t - st.t > DRAW_TIMEOUT_MS then
 			close("draw_timeout")
 		end

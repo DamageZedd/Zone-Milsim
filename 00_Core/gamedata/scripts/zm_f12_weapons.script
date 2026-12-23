@@ -15,7 +15,7 @@ local mmin, mmax = math.min, math.max
 
 local PPE_ID = 99312
 local PPE_FILE = "thermal.ppe"
-local DEFAULT_KEY_MAG = (type(DIK_keys) == "table" and DIK_keys.DIK_COMMA) or 51
+local DEFAULT_KEY_MAG = (DIK_keys ~= nil and DIK_keys.DIK_COMMA) or 51
 
 local heat = {}         -- weapon_id -> 0..100
 local mirage_on = false
