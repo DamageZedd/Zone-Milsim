@@ -4,6 +4,9 @@ All notable changes to **Zone Milsim** are documented in this file.
 
 ## [Unreleased]
 
+### Added: Milsim Boot Camp
+- A training camp on a map of its own, reached from the main menu and the pause menu, with nine lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears. The map itself is not part of the download yet; without it the button stays hidden.
+
 ### Changed: every device has a job
 - **Kestrel** is the only source of wind and air. It measures while you hold it; the last reading stays and gets old. Its own solution uses the rifle's book speed.
 - **Nomad** is the only device that knows your rifle. Rifles differ by up to 4 % in bullet speed and lose up to 12 % when worn; the 100 m zero stays exact. One impact seen by you or your spotter fills the True page. It also gives the lead for moving targets and the range card.

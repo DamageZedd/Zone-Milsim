@@ -129,4 +129,151 @@
 	<string id="ui_st_zm_camp_no_saving">
 		<text>The Boot Camp is not saved. Your best times are kept.</text>
 	</string>
+	<string id="ui_st_zm_camp_st_spotter">
+		<text>4  Spotter</text>
+	</string>
+	<string id="ui_st_zm_camp_st_movers">
+		<text>5  Moving targets</text>
+	</string>
+	<string id="ui_st_zm_camp_st_squad">
+		<text>6  Squad lane</text>
+	</string>
+	<string id="ui_st_zm_camp_st_house">
+		<text>7  Kill house</text>
+	</string>
+	<string id="ui_st_zm_camp_st_aid">
+		<text>8  Aid post</text>
+	</string>
+	<string id="ui_st_zm_camp_st_senses">
+		<text>9  Eyes and ears</text>
+	</string>
+	<string id="ui_st_zm_camp_about_spotter">
+		<text>Work with a spotter: he calls the impact, you correct, the computer learns your rifle.</text>
+	</string>
+	<string id="ui_st_zm_camp_about_movers">
+		<text>Measure how fast a target walks and aim ahead of it.</text>
+	</string>
+	<string id="ui_st_zm_camp_about_squad">
+		<text>Contact reports, suppressive fire and moving under fire. Weapons only mark: nobody is harmed.</text>
+	</string>
+	<string id="ui_st_zm_camp_about_house">
+		<text>Clear rooms at speed. White is an enemy, green is a friend.</text>
+	</string>
+	<string id="ui_st_zm_camp_about_aid">
+		<text>Stop bleeding, splint a break, drag a casualty to the tents and get him up.</text>
+	</string>
+	<string id="ui_st_zm_camp_about_senses">
+		<text>Judge a magazine by its weight and protect your hearing.</text>
+	</string>
+	<string id="ui_st_zm_camp_again">
+		<text>Once more from the start of this step.</text>
+	</string>
+	<string id="ui_st_zm_camp_spot_join">
+		<text>This soldier is your spotter; he stays with you. Take the scoped rifle into your hands.</text>
+	</string>
+	<string id="ui_st_zm_camp_spot_call">
+		<text>Go to the firing line. Leave the dials at 0 and shoot at a target at 400 m, on the left.\nYour spotter says where the bullet struck, in mil.</text>
+	</string>
+	<string id="ui_st_zm_camp_spot_correct">
+		<text>Dial against his call: 1.2 low means 1.2 up. Hit the target at 400 m.</text>
+	</string>
+	<string id="ui_st_zm_camp_spot_true">
+		<text>The impact also shows how fast your rifle really shoots. Hold up the Nomad and press [%s].\nOpen the page True, choose Cal MV and press OK.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_spotter">
+		<text>Drill: one hit each at 400, 500 and 600 m. Shoot, listen, correct.</text>
+	</string>
+	<string id="ui_st_zm_camp_follow">
+		<text>In the middle sector a target runs along a rail at 150 m. Look through the Vector 21: [%s].\nPut the circle on it, hold [%s], follow it for a second or two and let go: that is its speed.</text>
+	</string>
+	<string id="ui_st_zm_camp_lead">
+		<text>The bullet needs time to arrive, so aim ahead of the target. The Nomad says %.1f mil.\nHold that many marks in front of it and hit it at 150 m.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_movers">
+		<text>Drill: three hits on the moving targets at 150 and 250 m.</text>
+	</string>
+	<string id="ui_st_zm_camp_squad_join">
+		<text>This soldier goes with you. Take the rifle into your hands and stay here at the head of the street.</text>
+	</string>
+	<string id="ui_st_zm_camp_contact">
+		<text>Stay by your comrade and wait. When he sees somebody he calls out direction and distance.\nFar from you he does it by radio, and a dot marks the place.</text>
+	</string>
+	<string id="ui_st_zm_camp_suppress">
+		<text>Look down the right side of the street, where he saw the man, and order suppressive fire: [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_under_fire">
+		<text>Rounds that pass close shake you: your view narrows and your aim suffers.\nGet behind something and wait until it wears off.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_squad">
+		<text>Drill: order suppressive fire [%s], then get behind the container across the street, 40 m ahead.\nA hit on you costs 3 s, one on your comrade 10 s.</text>
+	</string>
+	<string id="ui_st_zm_camp_foe_out">
+		<text>He is out.</text>
+	</string>
+	<string id="ui_st_zm_camp_you_hit">
+		<text>You were hit: %d s more.</text>
+	</string>
+	<string id="ui_st_zm_camp_friend_hit">
+		<text>That was a friend: %d s more.</text>
+	</string>
+	<string id="ui_st_zm_camp_house_gun">
+		<text>Take the short rifle into your hands.</text>
+	</string>
+	<string id="ui_st_zm_camp_house_ears">
+		<text>Shots between walls hurt the ears. Open the inventory, right-click the ComTac V and wear it.</text>
+	</string>
+	<string id="ui_st_zm_camp_feel_mag">
+		<text>Feel how full the magazine is: [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_house">
+		<text>Drill: go in by the door and knock down five white targets.\nGreen ones are friends: each hit costs 5 s.</text>
+	</string>
+	<string id="ui_st_zm_camp_aid_self">
+		<text>Your left leg bleeds. Look at nothing in particular, hold [%s] and treat the leg.</text>
+	</string>
+	<string id="ui_st_zm_camp_aid_splint">
+		<text>Your right leg is broken: you limp. Hold [%s] again and put a splint on it.</text>
+	</string>
+	<string id="ui_st_zm_camp_aid_drag">
+		<text>A soldier lies wounded between the aid post and the range. Go to him and hold [%s] to grab him.\nDrag him to the tents, then tap the key to let go.</text>
+	</string>
+	<string id="ui_st_zm_camp_aid_revive">
+		<text>Look at his wounds and tap [%s]: first the bleeding, then a medkit gets him up.</text>
+	</string>
+	<string id="ui_st_zm_camp_aid_medic">
+		<text>Now you are down yourself. Your comrade comes to help you. Time left: %d s.</text>
+	</string>
+	<string id="ui_st_zm_camp_aid_medkit">
+		<text>You are up again, but an injury stays: you run slower and your aim shakes.\nUse a medkit from your inventory to get rid of it.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_aid">
+		<text>Drill: another casualty with two wounds. Drag him to the tents first, then treat him and get him up: [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_plugs">
+		<text>Every shot without protection rings in your ears. Put in the earplugs: [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_headset">
+		<text>The headset stops shots but lets voices through. Open the inventory, right-click the ComTac V and wear it.\nWith plugs underneath it protects best.</text>
+	</string>
+	<string id="ui_st_zm_camp_gain">
+		<text>Right-click the headset again and change its ambient gain: higher levels bring out quiet sounds.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_senses">
+		<text>Drill, six orders: %s</text>
+	</string>
+	<string id="ui_st_zm_camp_do_plugs_in">
+		<text>earplugs in.</text>
+	</string>
+	<string id="ui_st_zm_camp_do_plugs_out">
+		<text>earplugs out.</text>
+	</string>
+	<string id="ui_st_zm_camp_do_headset_on">
+		<text>headset on.</text>
+	</string>
+	<string id="ui_st_zm_camp_do_headset_off">
+		<text>headset off.</text>
+	</string>
+	<string id="ui_st_zm_camp_do_mag">
+		<text>feel the magazine.</text>
+	</string>
 </string_table>

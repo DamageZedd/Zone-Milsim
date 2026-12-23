@@ -253,7 +253,8 @@ local function beam_range(max_m)
 		local ok, d = pcall(function()
 			local q = ray_pick(dev.cam_pos, vector():set(f.x + f.z / h * r, f.y + u, f.z - f.x / h * r):normalize(), max_m, rq_target.rqtBoth, db.actor)
 			local o = q:query() and q:get_object()
-			return o and (IsStalker(o) or IsMonster(o)) and o:alive() and q:get_distance() or nil
+			local plate = o and type(zm_bootcamp_range) == "table" and zm_bootcamp_range.get(o:id()) ~= nil      -- steel targets of the training camp
+			return o and (plate or (IsStalker(o) or IsMonster(o)) and o:alive()) and q:get_distance() or nil
 		end)
 		if ok and d then return d end
 	end

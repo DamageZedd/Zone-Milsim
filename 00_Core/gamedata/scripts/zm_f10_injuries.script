@@ -190,6 +190,7 @@ local function heal(id, why)
 	zm_core.log(FID, "%s healed (%s)", tostring(id), tostring(why))
 	zm_core.emit("f10_healed", id)
 end
+function cure(id) heal(id, "script") end
 
 local function tick(t)
 	local dt = last_t and (t - last_t) or 0

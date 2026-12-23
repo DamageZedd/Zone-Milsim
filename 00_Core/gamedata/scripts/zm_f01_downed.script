@@ -218,6 +218,13 @@ local function go_down(who_id)
 	zm_core.log(FID, "player downed (bleed-out %d s)", remaining / 1000)
 end
 
+-- For lessons: the player goes down now, with the full time. False when this feature is off.
+function player_down()
+	if not zm_core.enabled(FID) or zm_core.is_actor_downed() then return false end
+	go_down(0)
+	return true
+end
+
 local function bleed_out()
 	zm_core.log(FID, "player bled out")
 	bhs_restore_pending = false

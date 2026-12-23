@@ -27,3 +27,18 @@ fixed_bones		= root_0
 [zm_camp_target]:zm_camp_model
 visual			= zm\zm_camp_target.ogf
 fixed_bones		= link
+
+;	The same in green: a friend, not to be hit (kill house)
+[zm_camp_friend]:zm_camp_target
+visual			= zm\zm_camp_friend.ogf
+
+;	The same on a carriage that runs along a rail
+[zm_camp_mover]:zm_camp_target
+visual			= zm\zm_camp_mover.ogf
+
+;	One soldier who trains with the player (zm_bootcamp_people.script)
+[zm_camp_squad]:online_offline_group
+class			= ON_OFF_S
+$spawn			= "squads\zm_camp_squad"
+faction			= army
+npc			= sim_default_military_2

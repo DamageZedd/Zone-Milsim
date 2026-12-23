@@ -133,8 +133,25 @@ textures were found in the vanilla archives. Own: the signs (our text) and the g
   - The option file drops spaces from values.
 - `pack.py` writes everything itself now, the player's entry included; nothing is taken from the game's files.
 
-**Open:** grass for release (see above), so the level is not in the repository yet and the button stays hidden without it; lessons 4 to 9; the loading
-picture.
+**Open:** grass for release (see above), so the level is not in the repository yet and the button stays hidden without it; the loading
+picture; strobe and night vision (F09) and the hot barrel have no lesson yet.
+
+## Lessons 4 to 9 (built and played 2026-12-23)
+
+The numbers follow the boards in the camp: 4 Spotter, 5 Moving targets, 6 Squad lane, 7 Kill house, 8 Aid post, 9 Eyes and ears. Every step was
+played in the game, by script and partly with real shots; not played: the drill of lesson 4, the last hit of the drill of lesson 5.
+
+- **People** (`zm_bootcamp_people.script`): one soldier joins as companion (spotter, squad mate, casualty, medic) and leaves with the lesson. The player
+  belongs to the army in the camp. In the squad lane weapons only mark: hits are taken back, a foe who was hit raises his hands and leaves.
+- **Targets on a rail** at 150 and 250 m, 1.4 m/s (`zm_camp_mover.ogf`); the Vector 21's wide beam now finds the steel targets of the camp too.
+- **Kill house:** nine places for foes (white), four for friends (green); each drill picks five and two.
+- Learned the hard way:
+  - A companion follows only when his squad is in `axr_companions.companion_squads`.
+  - The game's slider joint always runs along the model's Z, and a sliding body falls asleep unless its motor is set again and again.
+  - `alife_release` does not remove a stalker without a squad.
+  - GAMMA's `grok_bo` takes health in `npc_on_before_hit` by itself; the order of callbacks is random, so its function is wrapped.
+  - A waiting companion turns away by habit; only `set_sight` in every step keeps his eyes on the street.
+  - `zm_core.set_actor_downed(true)` alone kills: the time left is 0. Lessons use `zm_f01_downed.player_down()`.
 
 **Bullet drag (decided 2026-12-23):** realistic for the whole game, `air_resistance_k = 0.3` in `mod_system_zm_ballistics.ltx`, NPCs included. With the base game's 1
 a rifle bullet died at 510 to 710 m. The long drill picks 800, 900 and 1000 m by itself.

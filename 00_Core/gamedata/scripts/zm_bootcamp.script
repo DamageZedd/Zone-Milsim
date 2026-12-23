@@ -149,22 +149,41 @@ PAPERS = {
 	{ 100, -30.00, 1.31 },
 }
 
+-- Targets on a rail: metres down the range, z.
+MOVERS = { { 150, -8 }, { 250, -8 } }
+
+-- Kill house: places for steel men and for green friends, seen from its middle, and the point each one faces.
+HOUSE = { x = -120, z = -92, floor = 0.11 }
+FOES = { { -12.5, -4, -11.4, -9 }, { -7.6, -8.6, -11, -5 }, { -4.6, -8.8, -5, -5.5 }, { 2.6, -3.4, -5, -5.5 }, { 12.6, -8.8, 5, -7.5 }, { 13, -0.2, 0, -0.2 },
+	{ -12.6, 8.8, -7.5, 2.5 }, { 0, 8.8, 1.5, 2.5 }, { 12.6, 8.8, 10.5, 2.5 } }
+FRIENDS = { { -13, -0.2, -5, -0.2 }, { -4.4, 8.8, -7.5, 2.5 }, { 5, 8.8, 1.5, 2.5 }, { 12.6, -3, 5, -7.5 } }
+
+local function stand(list, section, x, z, heading, y, dist, kind)
+	local ok, o = pcall(put, section, x, z, heading, y)
+	if ok and o then
+		list[#list + 1] = { o.id, dist, kind }
+	else
+		zm_core.log("camp", "%s at %s %s: %s", section, x, z, tostring(o))
+	end
+end
+
 local function targets()
 	data.targets = data.targets or {}
 	if #data.targets == 0 then
-		for i, q in ipairs(POPUPS) do
-			local ok, o = pcall(put, "zm_camp_target", q[1], q[2], 90, q[3])
-			if ok and o then
-				data.targets[#data.targets + 1] = { o.id, q[1] }
-			else
-				zm_core.log("camp", "target %s: %s", i, tostring(o))
+		for _, q in ipairs(POPUPS) do stand(data.targets, "zm_camp_target", q[1], q[2], 90, q[3], q[1]) end
+		for _, q in ipairs(MOVERS) do stand(data.targets, "zm_camp_mover", q[1], q[2], 0, 0.02, q[1], "mover") end
+		local function room(list, section, kind)
+			for _, q in ipairs(list) do
+				stand(data.targets, section, HOUSE.x + q[1], HOUSE.z + q[2], math.deg(math.atan2(q[1] - q[3], q[4] - q[2])), HOUSE.floor, "house", kind)
 			end
 		end
+		room(FOES, "zm_camp_target")
+		room(FRIENDS, "zm_camp_friend", "friend")
 	end
 	for _, q in ipairs(data.targets) do
 		alife():set_switch_online(q[1], true)          -- at any distance
 		alife():set_switch_offline(q[1], false)
-		zm_bootcamp_range.add(q[1], q[2])
+		zm_bootcamp_range.add(q[1], q[2], q[3])
 	end
 	zm_bootcamp_range.begin()
 end
@@ -242,6 +261,7 @@ local function begin()
 	end
 	furnish()
 	targets()
+	zm_bootcamp_people.begin()
 	zm_bootcamp_course.begin()
 	RegisterScriptCallback("actor_on_update", function() lamps() ; sky() end)
 end

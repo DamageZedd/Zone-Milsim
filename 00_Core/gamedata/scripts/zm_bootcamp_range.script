@@ -3,14 +3,18 @@
 
 	A target is a physic object whose plate hangs on a hinge. The motor of the hinge holds it upright; a bullet
 	of the player drops it, and after a while it comes up again, unless a lesson keeps it down.
-	Event for lessons: zm_core.on("camp_hit", function(e) end), e = { target, dist, zone = "head"/"torso", x, y }
+	Event for lessons: zm_core.on("camp_hit", function(e) end), e = { target, dist, zone = "head"/"torso", x, y, friend }
 	with x, y = where on the plate, metres right of and above its middle as the shooter sees it.
+	Two more kinds: "mover" runs along a rail all the time, "friend" is the green plate nobody may hit.
 --]]
 
 local UP_AGAIN_MS = 4000
 local MOVE_MS = 1200               -- longest time a plate needs to rise or fall
 local RAISE = { 900, 4 }           -- force, speed (radians a second)
 local DROP = { 300, 7 }
+
+local PACE = 1.4                    -- metres a second along the rail: a brisk walk
+local TURN = 6.3                   -- metres from the middle where a mover turns round
 
 local targets = {}                 -- [object id] = { id, dist, state, t, stay }
 local order = {}
@@ -25,13 +29,13 @@ end
 local function motor(t, force, speed)
 	local joint, element = plate(t)
 	if not joint then return false end
-	if element:is_fixed() then element:release_fixed() end
+	if t.kind ~= "mover" and element:is_fixed() then element:release_fixed() end
 	joint:set_max_force_and_velocity(force, speed, 0)
 	return true
 end
 
-function add(id, dist, stay)
-	local t = { id = id, dist = dist, state = "new", t = 0, stay = stay }
+function add(id, dist, kind)
+	local t = { id = id, dist = dist, state = "new", t = 0, kind = kind }
 	targets[id] = t
 	order[#order + 1] = t
 	return t
@@ -45,6 +49,30 @@ function raise(t)
 end
 function drop(t)
 	if motor(t, DROP[1], DROP[2]) then t.state, t.t = "falling", time_global() end
+end
+
+-- Drives a mover to and fro. Its plate is never fixed, which would nail it to the world: the hinge's motor holds it.
+local function run(t)
+	local o = level.object_by_id(t.id)
+	local shell = o and o:get_physics_shell()
+	local rail = shell and shell:get_joint_by_bone_name("carriage")
+	if not rail then return end
+	local at = rail:get_axis_angle(0)
+	if not t.way or at > TURN and t.way > 0 or at < -TURN and t.way < 0 then
+		t.way = at > 0 and -1 or 1
+	end
+	rail:set_max_force_and_velocity(6000, PACE * t.way, 0)      -- again each time, or the engine puts it to sleep
+end
+
+-- Height and z of the middle of the mover at this distance, nil without one.
+function mover_middle(dist)
+	for _, t in ipairs(order) do
+		if t.kind == "mover" and t.dist == dist then
+			local o = level.object_by_id(t.id)
+			local p = o and o:bone_position("plate")
+			if p then return p.y + 0.508, p.z end
+		end
+	end
 end
 
 -- Keeps every target down but those that `want` picks. Without `want`: free practice, all of them work by themselves.
@@ -61,6 +89,7 @@ local function where(t, p)
 	if not (o and p) then return 0, 0 end
 	local c, d = o:bone_position("plate"), o:direction()
 	local dx, dz = p.x - c.x, p.z - c.z
+	if t.kind == "mover" then return -dz, p.y - c.y - 0.508 end      -- its model looks along the rail
 	return dz * d.x - dx * d.z, p.y - c.y - 0.508
 end
 
@@ -69,20 +98,23 @@ function on_bullet_impact(b)
 	if not t or t.state ~= "up" then return end
 	local x, y = where(t, b.position)
 	drop(t)
-	zm_core.emit("camp_hit", { target = t, dist = t.dist, zone = y > 0.252 and "head" or "torso", x = x, y = y })
+	zm_core.emit("camp_hit", { target = t, dist = t.dist, zone = y > 0.252 and "head" or "torso", x = x, y = y, friend = t.kind == "friend" })
 end
 
 local function step(now)
 	for _, t in ipairs(order) do
+		if t.kind == "mover" then run(t) end
 		if t.state == "new" then
 			local joint, element = plate(t)
 			if joint then
-				element:fix()
+				if t.kind == "mover" then motor(t, RAISE[1], -RAISE[2]) else element:fix() end
 				t.state = "up"
 			end
 		elseif t.state == "rising" and now - t.t > MOVE_MS then
 			local joint, element = plate(t)
-			if joint then
+			if joint and t.kind == "mover" then
+				t.state = "up"
+			elseif joint then
 				joint:set_max_force_and_velocity(0, 0, 0)
 				element:fix()
 				t.state = "up"

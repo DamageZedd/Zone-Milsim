@@ -601,7 +601,7 @@ def camp():
     box(-76, 35, 0, 1.6, 1.6, .4, "concrete"); beam((-76, 35, .3), (-76, 35, 12), .14, "steel"); quad((-76, 35, 10.1), (-76, 37.6, 9.9), (-76, 37.6, 11.4), (-76, 35, 11.7), "flag", solid=False)
     # 2 scopes bench under a small roof, 4 devices, 5 spotters behind the line
     for y, n in ((-52, "4 SPOTTER"), (-18, "2 FIRING RANGE"), (18, "1 SCOPES"), (52, "3 DEVICES")): board(-17.5, y, math.pi / 2, name=n)
-    for x, y, t, n in ((-126, 12, 0, "BARRACKS"), (-88, -45, math.pi / 2, "6 SQUAD LANE"), (-101, -84, math.pi / 2, "7 KILL HOUSE"), (-46.5, -35, math.pi / 2, "8 AID POST"), (-17.5, -64, math.pi / 2, "5 MOVING TARGETS"), (-17.5, 5, math.pi / 2, "EYES AND EARS")): board(x, y, t, name=n)
+    for x, y, t, n in ((-126, 12, 0, "BARRACKS"), (-88, -45, math.pi / 2, "6 SQUAD LANE"), (-101, -84, math.pi / 2, "7 KILL HOUSE"), (-46.5, -35, math.pi / 2, "8 AID POST"), (-17.5, -64, math.pi / 2, "5 MOVING TARGETS"), (-17.5, 5, math.pi / 2, "9 EYES AND EARS")): board(x, y, t, name=n)
     for s in (-1, 1): box(-184, s * 6.6, 0, .35, .35, 5.6, "steel")
     beam((-184, -6.6, 5.4), (-184, 6.6, 5.4), .3, "steel"); box(-184, 0, 4.0, .14, 8, 1.3, "ply", bottom=True); sign((-184.09, 0, 4.65), (0, -7.8, 0), (0, 0, 1.2), "MILSIM BOOT CAMP"); sign((-183.91, 0, 4.65), (0, 7.8, 0), (0, 0, 1.2), "MILSIM BOOT CAMP")
     # 7 city block

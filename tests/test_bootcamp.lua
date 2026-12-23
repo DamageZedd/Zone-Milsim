@@ -4,7 +4,7 @@ local T = { test = H.test }
 do
 	local C = H.load_script("zm_bootcamp_course")
 	local function world() _G.zm_bootcamp = { PAPERS = { { 100, -47.5, 1.31 } }, POPUPS = { { 300, 0, 0.57 }, { 600, 50, 0.7 } } }
-	_G.zm_bootcamp_range = { get = function(id) return id == 77 and {} or nil end } end
+	_G.zm_bootcamp_range = { get = function(id) return id == 77 and {} or nil end, mover_middle = function(d) if d == 150 then return 1.0, -8 end end } end
 	world()
 	local at, item, aim, dial, now, best, given, wants = { 0, 0 }, nil, false, { 0, 0 }, 0, {}, {}, nil
 	local gun = { section = function() return "wpn_m24" end, id = function() return 5 end }
@@ -16,6 +16,14 @@ do
 	E.only = function(w) wants = w or "all" end ; E.busy = function() return false end ; E.best = function(id) return best[id] end ; E.save_best = function(id, s) best[id] = s end
 	E.random = function(a) return a end
 	local reach = 634 ; E.reach = function() return reach end
+	-- people: a stand-in partner who joins at once, foes that are only counted
+	local W = { mate = nil, at = { 0, 0 }, foes = 0, plugs = false, headset = false, tidy = 0, miss = 0, pressure = 0, down = false, left = 30000, moved = nil }
+	E.partner = function(x, z) W.mate = W.mate or 9 ; W.at = { x, z } return W.mate end ; E.mate = function() return W.mate end ; E.place = function() return W.at[1], W.at[2] end
+	E.move = function(_, x, z) W.at = { x, z } end ; E.stay = function() end ; E.foe = function() W.foes = W.foes + 1 end ; E.foes = function() return W.foes end ; E.let_go = function() end ; E.watch = function() end ; E.training = function(on) W.training = on end
+	E.near_miss = function() W.miss = W.miss + 1 end ; E.pressure = function() return W.pressure end ; E.crossing = function() return W.crossing end ; E.lead = function() return -1.4 end ; E.load = function() end
+	E.plugs = function() return W.plugs end ; E.headset = function() return W.headset end ; E.quiet = function() W.plugs, W.headset = false, false end ; E.hurt = function(id, limb, what) W.hurt = id .. limb .. what end
+	E.drop = function(id) W.dropped = id end ; E.down = function(on) W.down = on end ; E.is_down = function() return W.down end ; E.time_left = function() return W.left end ; E.heal = function() end ; E.injured = function() return W.injured end
+	E.tidy = function() W.tidy = W.tidy + 1 ; W.mate, W.foes = nil, 0 end
 	local function go(ms) for _ = 1, ms / 100 do now = now + 100 ; C.tick(now) end end
 	local function near(id) local s = C.station(id) ; at = { s.x, s.z } ; go(1000) end
 	local function text() local f = C.frame() return f and (f.title .. "|" .. table.concat(f.lines, "|")) or "" end
@@ -68,6 +76,50 @@ do
 		for _ = 1, 3 do C.event("camp_hit", { dist = 400, zone = "torso" }) end ; go(100) ; assert(not C.current().passed, "400 only once") ; C.event("camp_hit", { dist = 1000, zone = "torso" }) ; go(100) ; assert(not C.current().passed)
 		C.event("camp_hit", { dist = 500, zone = "torso" }) ; C.event("camp_hit", { dist = 600, zone = "torso" }) ; go(2000) ; assert(best.devices)
 		reach = 2100 ; at = { 500, 500 } ; go(9000) ; near("devices") ; C.use() ; local c = C.current() ; c.st.steps[6].start(c.ctx) ; assert(table.concat(c.ctx.far, " ") == "800 900 1000", table.concat(c.ctx.far, " ")) ; C.stop()
+	end)
+	local function begin(id) C.stop() ; at = { 500, 500 } ; go(9000) ; near(id) ; assert(C.use(), id) ; assert(C.current(), id) end
+	local function on_step(n, why) assert(C.current() and C.current().i == n, (why or "") .. ": step " .. tostring(C.current() and C.current().i) .. ", wanted " .. n) end
+	T.test("camp: spotter lesson: call, correction, truing", function()
+		item = gun ; begin("spotter") ; go(1800) ; on_step(2) ; C.event("f11_splash", {}) ; go(1800) ; on_step(3) ; C.event("camp_hit", { dist = 400, zone = "torso" }) ; go(1800) ; on_step(4)
+		C.event("f11_weapon_trued") ; go(1800) ; on_step(5) ; for _, d in ipairs({ 400, 400, 500, 600 }) do C.event("camp_hit", { dist = d, zone = "torso" }) end ; go(2000)
+		assert(best.spotter and C.current() == nil) ; assert(W.tidy > 0 and W.mate == nil, "the soldier goes home")
+	end)
+	T.test("camp: moving targets need a measured speed, then hits", function()
+		W.crossing = nil ; begin("movers") ; go(1800) ; on_step(1) ; W.crossing = 0 ; go(300) ; on_step(1, "a standing target is no speed") ; W.crossing = 1.4 ; go(1800) ; go(1800) ; on_step(3)
+		assert(text():find("lead"), text()) ; C.event("camp_hit", { dist = 150, zone = "torso" }) ; go(1800) ; on_step(4) ; assert(wants({ dist = 250 }) and not wants({ dist = 300 }))
+		local y, z = C.middle(150, -7.5, nil) ; assert(y == 1.0 and z == -8, "the mover is measured where it is") ; C.stop()
+	end)
+	T.test("camp: squad lane: nobody is harmed, hits cost time", function()
+		begin("squad") ; assert(W.training) ; go(1800) ; on_step(2) ; assert(W.foes == 1) ; W.foes = 0 ; go(200) ; assert(W.foes == 1, "a new man when the first is out") ; C.event("contact_spotted", {}) ; go(1800)
+		on_step(3) ; C.event("f07_suppress_order", { count = 0 }) ; go(200) ; assert(not C.current().passed, "nobody heard it") ; C.event("f07_suppress_order", { count = 1 }) ; go(1800) ; on_step(4)
+		go(500) ; assert(W.miss > 0, "rounds pass by") ; W.pressure = 1 ; C.event("suppressed", 1) ; go(500) ; assert(not C.current().passed) ; W.pressure = 0 ; go(1800) ; on_step(5) ; assert(W.foes == 2)
+		at = { -128, -46 } ; go(500) ; assert(not C.current().passed, "the order comes first") ; C.event("camp_tag", "partner", true) ; C.event("camp_tag", "you", false) ; C.event("camp_tag", "foe", true)
+		assert(C.current().ctx.penalty == 13) ; C.event("f07_suppress_order", { count = 1 }) ; go(2000) ; assert(best.squad and best.squad > 13, tostring(best.squad))
+	end)
+	T.test("camp: kill house picks five foes and two friends", function()
+		local all = {} ; for i = 1, 9 do all[i] = { dist = "house" } end ; for i = 10, 13 do all[i] = { dist = "house", kind = "friend" } end ; all[14] = { dist = 300 }
+		local keep, up = E.only, {} ; E.only = function(w) up = {} ; for _, t in ipairs(all) do if w and w(t) then up[#up + 1] = t end end end
+		W.headset = false ; begin("house") ; item = { section = function() return C.current().ctx.rifle end, id = function() return 6 end } ; go(1800) ; on_step(2) ; W.headset = true ; go(1800) ; C.event("f12_mag_checked") ; go(1800) ; on_step(4)
+		local f = 0 ; for _, t in ipairs(up) do assert(t.dist == "house") ; f = f + (t.kind == "friend" and 1 or 0) end ; assert(#up == 7 and f == 2, #up .. " up, friends " .. f)
+		C.event("camp_hit", { dist = "house", zone = "torso", friend = true }) ; assert(C.current().ctx.penalty == 5 and C.current().ctx.n == 0)
+		for _ = 1, 5 do C.event("camp_hit", { dist = "house", zone = "torso" }) end ; go(2000) ; assert(best.house and best.house >= 5) ; E.only = keep
+	end)
+	T.test("camp: aid post: own wounds, casualty into cover, medic, drill", function()
+		begin("aid") ; assert(W.hurt == "0leftlegbleed") ; C.event("limb_treated", 9, "leftleg", "bandage") ; go(200) ; assert(not C.current().passed, "somebody else's leg") ; C.event("limb_treated", 0, "leftleg", "bandage") ; go(1800)
+		on_step(2) ; C.event("limb_treated", 0, "rightleg", "bandage") ; go(200) ; assert(not C.current().passed) ; C.event("limb_treated", 0, "rightleg", "splint") ; go(1800) ; on_step(3) ; go(200) ; assert(W.dropped == 9)
+		C.event("npc_died", 9) ; W.mate = nil ; W.dropped = nil ; go(300) ; assert(W.dropped == 9 and C.current().ctx.lies == 9, "another casualty when he dies") ; go(500) ; on_step(3)
+		W.at = { -34, -30 } ; go(1800) ; on_step(4) ; C.event("npc_revived", 9) ; go(1800) ; on_step(5) ; go(200) ; assert(W.down, "now it is you")
+		W.left = 3000 ; go(4000) ; assert(C.current().ctx.say == "again" and W.left == 3000, "nobody dies in a lesson") ; W.left = 60000 ; go(300) ; C.event("f03_revived", 9, 0) ; W.down, W.injured = false, true ; go(1800) ; go(500) ; on_step(6) ; W.injured = false ; go(1800) ; on_step(7)
+		go(200) ; assert(W.at[1] > -29, "in the open") ; C.event("npc_revived", 9) ; go(200) ; assert(not C.current().passed, "cover comes first") ; go(300) ; W.at = { -34, -30 } ; go(300) ; C.event("npc_revived", 9) ; go(2000) ; assert(best.aid, tostring(C.current() and C.current().i))
+	end)
+	T.test("camp: eyes and ears: the orders follow what you wear", function()
+		item = gun ; begin("senses") ; go(1800) ; on_step(2) ; C.event("f12_mag_checked") ; go(1800) ; W.plugs = true ; go(1800) ; W.headset = true ; go(1800) ; on_step(5) ; C.event("f13_comtac_vol_changed", 2) ; go(1800) ; on_step(6)
+		for _ = 1, 6 do
+			local o = C.current().ctx.order
+			if o == "plugs_in" then assert(not W.plugs) ; W.plugs = true elseif o == "plugs_out" then assert(W.plugs) ; W.plugs = false elseif o == "headset_on" then W.headset = true elseif o == "headset_off" then W.headset = false else C.event("f12_mag_checked") end
+			go(100)
+		end
+		go(2000) ; assert(best.senses)
 	end)
 	T.test("camp: way in saves first, way back disconnects first", function()
 		local M = H.load_script("zm_bootcamp_menu") ; local E, cmd, back, files = M.E, {}, nil, { ["zm_bootcamp\\level"] = true, ["zm_camp\\zm_bootcamp.spawn"] = true }
