@@ -374,3 +374,13 @@ test("f05 hand: windage turret on the left - right hand holds, left hand works, 
 	local v = T.pose_for({ -0.1, 0, 0.3 }, "L") ; local w = T.pose_for({ -0.1, 0, 0.3 }, "R") ; eq(v[5], -w[5]) ; eq(v[4], w[4])
 	T.close("key") ; frame(600) ; ok(not A.is_running()) ; finish()
 end)
+
+test("f05 turrets: the key press that opens the window does not close it again", function()
+	setup() ; H.fire("on_key_press", 211) ; ok(T.is_open())
+	T.close_key() ; ok(T.is_open(), "same press") ; run(240) ; T.close_key() ; ok(not T.is_open(), "next press") ; finish()
+end)
+
+test("f05 turrets: zero keys count once while the window is open", function()
+	setup() ; T.open() ; local z = Z.get_zero(7)
+	H.fire("on_key_press", 201) ; eq(Z.get_zero(7), z) ; T.zero(1) ; eq(Z.get_zero(7), z + 100) ; finish()
+end)

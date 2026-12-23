@@ -363,6 +363,8 @@ local function on_key_press(dik)
 	if not zm_core.enabled(FID) then return end
 	local wpn = active_weapon()
 	if not wpn then return end
+	local T = rawget(_G, "zm_f05_turrets")
+	if T and T.is_open() then return end                 -- its window handles these keys
 	local S = rawget(_G, "zm_f05_sights")
 	if S and S.get(wpn) then
 		if dik == tonumber(cfg("key_up", DEFAULT_KEY_UP)) then S.key_step(wpn, 1)

@@ -26,6 +26,7 @@ local FACE_ELEV, FACE_WIND = 39, 38
 local TURN_MS = 90                    -- the knob follows a click this fast
 local REPEAT_AFTER_MS, REPEAT_MS = 380, 75
 local RAISE_MS = 350
+local SAME_PRESS_MS = 200
 
 -- The pose while dialing shows the scope from behind, above and the side its windage turret
 -- is on, with the turrets at VIEW_AT (metres right, up, forward of the camera).
@@ -198,7 +199,7 @@ function open()
 		if db.actor and db.actor:active_item() then Z().message("ui_st_zm_f05_no_turrets") end
 		return false
 	end
-	st = { id = w:id(), shown = {} }
+	st = { id = w:id(), shown = {}, opened = now() }
 	local c = carry()
 	if c and c.is_up() then
 		st.device = c.section()                       -- comes back up when done
@@ -228,6 +229,9 @@ function close(why)
 end
 
 function toggle() if st then close("key") else open() end end
+
+-- The key while the window is up. The press that opened it reaches the window as well.
+function close_key() if st and now() - st.opened > SAME_PRESS_MS then close("key") end end
 
 -- ----------------------------------------------------------------- turning
 local ACT = {

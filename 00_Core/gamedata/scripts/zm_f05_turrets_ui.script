@@ -7,6 +7,7 @@
 local GUI = nil
 local BTN_W, VAL_W, ROW_H = 46, 96, 26
 local PANEL_X, PANEL_Y = 40, 430
+local READ_X, READ_Y, READ_W = 40, 60, 150     -- the values in hand mode
 local KNOB_R = 34                       -- pointer distance that counts as "on the knob"
 
 -- row = { left button, value, right button }
@@ -144,15 +145,15 @@ function ZmF05Turrets:Refresh()
 		if type(SetCursorVisible) == "function" then SetCursorVisible(not hand) end
 	end
 	for k, o in pairs(self.rows) do
-		local on = k ~= "light" and not hand
+		local on = k ~= "light"
 		o.bg:Show(on) ; o.label:Show(on) ; o.value:Show(on)
-		show_button(o[1], on) ; show_button(o[2], on)
+		show_button(o[1], on and not hand) ; show_button(o[2], on and not hand)
 	end
 	for _, b in pairs(self.extra) do show_button(b, false) end
 	show_button(self.reset, not hand)
 	self.note:Show(false)
 	self.hint:SetText(gt(hand and "ui_st_zm_f05_hand_hint" or "ui_st_zm_f05_turret_hint"))
-	if hand then return end
+	if hand then return self:ReadOut(v) end
 	local ex, ey = T.knob_pos("elev")
 	local wx, wy = T.knob_pos("wind")
 	self.knobs = ex and wx and { elev = { ex, ey }, wind = { wx, wy } } or nil
@@ -169,6 +170,18 @@ function ZmF05Turrets:Refresh()
 	end
 	self:PlaceButton(self.reset, pos.reset[1], pos.reset[2], B * 2 + V)
 	self:Highlight()
+end
+
+-- Hand mode: only the values, in the upper corner away from the working arm.
+function ZmF05Turrets:ReadOut(v)
+	local W = READ_W * self.r
+	local x = zm_f05_turrets.side() == "L" and 1024 - READ_X - W or READ_X
+	self.knobs = nil
+	for i, k in ipairs({ "elev", "wind", "zero" }) do
+		local o, y = self.rows[k], READ_Y + (i - 1) * 58
+		put(o.bg, x, y, W, 52) ; put(o.label, x, y + 2, W, 18)
+		put(o.value, x, y + 21, W, ROW_H) ; o.value:SetText(v[k])
+	end
 end
 
 -- What the mouse pointer is on.
@@ -198,12 +211,13 @@ function ZmF05Turrets:OnKeyboard(dik, action)
 		return true
 	elseif action ~= ui_events.WINDOW_KEY_PRESSED then return true end
 	if dik == K.DIK_LSHIFT then self.shift = true ; T.coarse(true)
-	elseif dik == K.DIK_ESCAPE or dik == tonumber(zm_core.cfg("f05", "key_turrets")) then T.close("key")
+	elseif dik == K.DIK_ESCAPE then T.close("key")
+	elseif dik == tonumber(zm_core.cfg("f05", "key_turrets")) then T.close_key()
 	elseif T.by_hand() and (dik == K.MOUSE_1 or dik == K.MOUSE_2) then
 		if dik == K.MOUSE_1 then zm_f05_hand.press() end
 	elseif dik == K.DIK_BACK then T.act("reset")
-	elseif dik == tonumber(zm_core.cfg("f05", "key_up")) then T.zero(1)
-	elseif dik == tonumber(zm_core.cfg("f05", "key_down")) then T.zero(-1)
+	elseif dik == tonumber(zm_core.cfg("f05", "key_up")) then if T.dot() then T.press("up") else T.zero(1) end
+	elseif dik == tonumber(zm_core.cfg("f05", "key_down")) then if T.dot() then T.press("down") else T.zero(-1) end
 	elseif dik == K.MOUSE_1 then T.press(self:Target(), self.shift)
 	elseif dik == K.MOUSE_2 then T.press(OPPOSITE[self:Target() or ""], self.shift)
 	elseif dik == K.DIK_UP then T.press(T.dot() and "up" or "elev_up", self.shift)
