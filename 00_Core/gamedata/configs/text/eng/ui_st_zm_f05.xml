@@ -138,4 +138,16 @@
 	<string id="ui_st_zm_f05_note_fixed">
 		<text>This scope has no turrets on the outside.</text>
 	</string>
+	<string id="ui_mcm_zm_f05_own_bullets">
+		<text>Own ballistics for every gun</text>
+	</string>
+	<string id="ui_mcm_zm_f05_own_bullets_desc">
+		<text>Every shot you fire, aimed or from the hip, is this mod's bullet with its wind, drag and drop. Off: only shots through a scope.</text>
+	</string>
+	<string id="ui_mcm_zm_f05_far_impacts">
+		<text>Visible impacts at a distance</text>
+	</string>
+	<string id="ui_mcm_zm_f05_far_impacts_desc">
+		<text>From 60 m on, your impacts throw up more dust, splinters, chips or sparks, so that you can see where a shot landed.</text>
+	</string>
 </string_table>

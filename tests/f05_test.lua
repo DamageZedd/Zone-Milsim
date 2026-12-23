@@ -41,6 +41,8 @@ end
 
 local function setup(wpn, mcm)
 	H.reset()
+	mcm = mcm or {}
+	if mcm["zm/f05/own_bullets"] == nil then mcm["zm/f05/own_bullets"] = false end      -- most tests: scoped shots only
 	H.set_mcm(mcm)
 	rawset(_G, "AC_ID", 0)
 	rawset(_G, "IsWeapon", function(o) return type(o) == "table" and (o.GetFireDistance or o.cast_Weapon) ~= nil end)
@@ -222,4 +224,30 @@ test("f05 MCM rows have localized strings", function()
 		end
 	end
 	done()
+end)
+
+test("f05 every gun fires our bullet only: from the hip, without a scope, not a knife", function()
+	local w = make_weapon(301, { fire_dist = 700, scope_status = 0 })
+	setup(w, { ["zm/f05/own_bullets"] = true })
+	local function tick(n) for _ = 1, n or 2 do H.clock = H.clock + 100 ; H.fire("actor_on_update") end end
+	tick() ; ok(w._fire_dist < 0.1, "engine bullet ends at the muzzle")
+	local b = { parent_id = 0, weapon_id = 301, position = { x = 0, y = 0, z = 0 }, direction = { x = 0, y = 0, z = 1 }, speed = 700, section = "ammo_x" }
+	H.fire("bullet_on_init", b) ; eq(#level.fired, 1, "one of ours for one of theirs") ; eq(level.fired[1].max_dist, 700) ; ok(math.abs(level.fired[1].dir.y) < 1e-6, "no zero without a scope")
+	for _ = 1, 8 do H.fire("bullet_on_init", b) end ; eq(#level.fired, 9, "every pellet")
+	H.fire("bullet_on_init", { parent_id = 9, weapon_id = 77, position = b.position, direction = b.direction, speed = 700, section = "ammo_x" }) ; eq(#level.fired, 9, "stalkers keep theirs")
+	H.fire("actor_on_weapon_zoom_in", w) ; H.fire("actor_on_weapon_zoom_out") ; tick() ; ok(w._fire_dist < 0.1, "still ours after aiming")
+	w._fire_dist = 900 ; tick() ; ok(w._fire_dist < 0.1) ; local knife = make_weapon(302, { fire_dist = 2 }) ; function knife:section() return "wpn_knife" end
+	db.actor.active_item = function() return knife end ; tick(3) ; eq(w._fire_dist, 900, "given back, upgrade kept") ; eq(knife._fire_dist, 2)
+	done()
+end)
+
+test("f05 impacts: an effect for each material, more of it farther away, never for people", function()
+	setup(nil) ; local I = H.load_script("zm_f05_impacts") ; I.on_game_start()
+	local played = {} ; I.play = function(n) played[#played + 1] = n end
+	rawset(_G, "device", function() return { cam_pos = { x = 0, y = 0, z = 0 } } end) ; rawset(_G, "IsStalker", function() return true end) ; rawset(_G, "IsMonster", function() return false end)
+	local function hit(m, d, target) played = {} ; H.clock = H.clock + 1000 ; H.fire("bullet_on_impact", { parent_id = 0, target_id = target or 65535, material = m, position = { x = 0, y = 0, z = d } }) ; return #played, played[1] end
+	eq(hit("materials\\earth", 20), 0) ; local a = hit("materials\\earth", 100) ; local b, n = hit("materials\\earth", 350) ; ok(a >= 1 and b > a) ; eq(n, "hit_fx\\hit_ground_01")
+	eq(select(2, hit("materials\\bricks", 200)), "hit_fx\\hit_bricks_01") ; eq(select(2, hit("materials\\wooden_board", 200)), "hit_fx\\hit_wood_01") ; eq(select(2, hit("materials\\metal_plate", 200)), "hit_fx\\hit_metal_01")
+	H.objects[8] = {} ; eq(hit("creatures\\human", 200, 8), 0) ; eq(hit("materials\\unknown", 200), 0)
+	for _, k in ipairs({ "device", "IsStalker", "IsMonster" }) do rawset(_G, k, nil) end ; done()
 end)

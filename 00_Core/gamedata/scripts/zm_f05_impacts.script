@@ -1,0 +1,88 @@
+--[[
+	Zone Milsim - F05 Impacts you can read at a distance (zm_f05_impacts)
+
+	The engine marks every impact with the hole, sound and effect of the material that was hit.
+	Beyond some 60 m that is too small to see. The same effects are stacked there, more and
+	higher the farther away: dust from earth, splinters from wood, chips from brick, sparks
+	from metal. Only effects of the vanilla game are used; a missing one would end the game.
+--]]
+
+local FID = "f05"
+local NEAR_M, MAX_PLUMES, PLUMES_PER_S = 60, 5, 24
+
+-- First match in the material's name wins: { part of the name, effects }
+local EFFECTS = {
+	{ "water", { "hit_fx\\hit_water_01", "hit_fx\\hit_water_00" } },
+	{ "glass", { "hit_fx\\hit_glass_01" } },
+	{ "bush", { "hit_fx\\hit_leaves_01" } },
+	{ "tree", { "hit_fx\\hit_wood_01", "hit_fx\\hit_wood_01a" } },
+	{ "wood", { "hit_fx\\hit_wood_01", "hit_fx\\hit_wood_01a" } },
+	{ "furniture", { "hit_fx\\hit_wood_01" } },
+	{ "brick", { "hit_fx\\hit_bricks_01" } },
+	{ "asphalt", { "hit_fx\\hit_asphalt_01" } },
+	{ "concrete", { "hit_fx\\hit_concrete_01" } },
+	{ "stucco", { "hit_fx\\hit_stucco_01" } },
+	{ "shifer", { "hit_fx\\hit_stucco_01" } },
+	{ "tile", { "hit_fx\\hit_stucco_01" } },
+	{ "metal", { "hit_fx\\hit_metal_01", "hit_fx\\hit_metal_02" } },
+	{ "tin", { "hit_fx\\hit_metal_01" } },
+	{ "car", { "hit_fx\\hit_metal_01" } },
+	{ "barrel", { "hit_fx\\hit_metal_01" } },
+	{ "rabica", { "hit_fx\\hit_metal_01" } },
+	{ "earth", { "hit_fx\\hit_ground_01" } },
+	{ "dirt", { "hit_fx\\hit_ground_01" } },
+	{ "sand", { "hit_fx\\hit_ground_01" } },
+	{ "grass", { "hit_fx\\hit_ground_01" } },
+	{ "gravel", { "hit_fx\\hit_ground_01" } },
+}
+local by_name = {}
+local window_t, window_n = 0, 0
+
+function effects_for(material)
+	if type(material) ~= "string" then return nil end
+	local e = by_name[material]
+	if e == nil then
+		e = false
+		for _, x in ipairs(EFFECTS) do
+			if material:find(x[1], 1, true) then e = x[2] break end
+		end
+		by_name[material] = e
+	end
+	return e or nil
+end
+
+function plumes(dist_m)
+	if dist_m < NEAR_M then return 0 end
+	return math.min(MAX_PLUMES, 1 + math.floor((dist_m - NEAR_M) / 70))
+end
+
+function play(name, x, y, z) particles_object(name):play_at_pos(vector():set(x, y, z)) end
+
+local function on_bullet_impact(b)
+	if not b or b.parent_id ~= zm_core.ACTOR_ID or not b.position then return end
+	if not zm_core.enabled(FID) or zm_core.cfg(FID, "far_impacts") == false then return end
+	if b.target_id and b.target_id < 65535 then      -- people and mutants have the engine's own effect
+		local o = level.object_by_id(b.target_id)
+		if o and (IsStalker(o) or IsMonster(o)) then return end
+	end
+	local cam = device().cam_pos
+	local p = b.position
+	local n = plumes(zm_core.dist(p, cam) or 0)
+	local e = n > 0 and effects_for(b.material)
+	if not e then return end
+	local t = zm_core.now()
+	if t - window_t >= 1000 then window_t, window_n = t, 0 end
+	-- a little towards the shooter, so that nothing starts inside the wall
+	local d = b.direction or { x = 0, y = 0, z = 0 }
+	for i = 1, n do
+		if window_n >= PLUMES_PER_S then return end
+		window_n = window_n + 1
+		local ok, err = pcall(play, e[(i - 1) % #e + 1], p.x - d.x * 0.1, p.y - d.y * 0.1 + (i - 1) * 0.22, p.z - d.z * 0.1)
+		if not ok then zm_core.dbg(FID, "impact effect failed: %s", tostring(err)) return end
+	end
+	zm_core.emit("f05_impact", b.material, n)
+end
+
+function on_game_start()
+	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
+end

@@ -15,7 +15,7 @@ local pairs, ipairs, type, tonumber, pcall, tostring = pairs, ipairs, type, tonu
 local mmin, mmax, mfloor, msqrt, matan2, msin, mcos, mabs = math.min, math.max, math.floor, math.sqrt, math.atan2, math.sin, math.cos, math.abs
 local sformat = string.format
 
-local SWAP_FIRE_DIST = 0.05 -- m; real bullet vanishes almost immediately while zoomed
+local SWAP_FIRE_DIST = 0.05 -- m; the engine's own bullet ends here, ours flies instead
 -- How bullets fly in the engine (measured in game): x = v0*t - v0*k*t^2/2, fall = g*t^2/2.
 -- g is bullet_manager.gravity_const, not the physics world's gravity, and k is
 -- bullet_manager.air_resistance_k; the per-ammo factor and the value passed to
@@ -289,8 +289,23 @@ function restore_fire_distance(forget_only)
 	end
 end
 
+-- Every gun in the player's hands fires our bullet only. Knives, binoculars and launchers are
+-- left alone: for them the fire distance means something else.
+local function is_gun(wpn)
+	if not is_firearm(wpn) then return false end
+	local sec = tostring(safe(wpn, "section") or "")
+	if sec:find("binoc") or sec:find("knife") or sec:find("rpg") or sec:find("rg%-6") or sec:find("rg6") or sec:find("m79") or sec:find("lrf") then return false end
+	if type(wpn.cast_WeaponMagazined) == "function" then return safe(wpn, "cast_WeaponMagazined") ~= nil end
+	return true
+end
+
+local function replaces(wpn)
+	if cfg("own_bullets", true) then return is_gun(wpn) end
+	return weapon_is_zoomed(wpn) and is_zero_eligible(wpn)
+end
+
 local function arm_swap(wpn)
-	if not zm_core.enabled(FID) or not is_zero_eligible(wpn) then return end
+	if not zm_core.enabled(FID) or not (is_gun(wpn) or is_zero_eligible(wpn)) then return end
 	local id = safe(wpn, "id")
 	if not id then return end
 	if swap and swap.id == id then return end
@@ -388,7 +403,7 @@ local function on_weapon_zoom_in(wpn)
 end
 
 local function on_weapon_zoom_out()
-	restore_fire_distance()
+	if not cfg("own_bullets", true) then restore_fire_distance() end
 end
 
 local launched_n = 0
@@ -448,7 +463,10 @@ local function on_bullet_init(bullet)
 		speed = book * B.rifle_factor(swap.id, ok_c and cond or 1)
 	end
 	local function pitch(m, v) return solve_zero_pitch(m, v, grav, air_k) end
-	local angle = (zero_m <= 100 and pitch(zero_m, speed) or pitch(100, speed) + pitch(zero_m, book) - pitch(100, book)) + elev_mil / 1000
+	-- only a scope has a zero; everything else shoots where the barrel points
+	local scoped = is_zero_eligible(wpn) and weapon_is_zoomed(wpn)
+	if not scoped then elev_mil, wind_mil = 0, 0 end
+	local angle = not scoped and 0 or (zero_m <= 100 and pitch(zero_m, speed) or pitch(100, speed) + pitch(zero_m, book) - pitch(100, book)) + elev_mil / 1000
 	local new_dir = pitch_dir(dir, angle)
 	local out_speed, out_air_k = speed, air_k
 	if zm_core.enabled("f11") and type(zm_f11_ballistics) == "table" and type(zm_f11_ballistics.adjust_shot) == "function" then
@@ -485,10 +503,16 @@ local function on_bullet_init(bullet)
 end
 
 local function safety_tick()
-	if not swap then return end
 	local wpn = active_weapon()
-	if not wpn or safe(wpn, "id") ~= swap.id or not weapon_is_zoomed(wpn) or not is_zero_eligible(wpn) then
-		restore_fire_distance()
+	if not swap then
+		if wpn and zm_core.enabled(FID) and cfg("own_bullets", true) then arm_swap(wpn) end
+		return
+	end
+	if not wpn or safe(wpn, "id") ~= swap.id or not replaces(wpn) then return restore_fire_distance() end
+	local d = tonumber(safe(wpn, "GetFireDistance"))
+	if d and mabs(d - SWAP_FIRE_DIST) > 0.01 then      -- an upgrade changed it meanwhile
+		swap.orig_dist = mmax(1, d > swap.orig_dist * 0.5 and d or swap.orig_dist + d - SWAP_FIRE_DIST)
+		safe(wpn, "SetFireDistance", SWAP_FIRE_DIST)
 	end
 end
 
@@ -520,6 +544,8 @@ zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f05",
 	defaults = {
+		own_bullets = true,
+		far_impacts = true,
 		key_up = DEFAULT_KEY_UP,
 		key_down = DEFAULT_KEY_DN,
 		key_wind_left = DEFAULT_KEY_WL,
@@ -544,6 +570,8 @@ zm_feature = {
 			{ id = "key_turrets", type = "key_bind", val = 2, def = DEFAULT_KEY_TURRETS },
 			{ id = "hand", type = "check", val = 1, def = true },
 			{ id = "twist_invert", type = "check", val = 1, def = false },
+			{ id = "own_bullets", type = "check", val = 1, def = true },
+			{ id = "far_impacts", type = "check", val = 1, def = true },
 			{ id = "min_m", type = "track", val = 2, min = 50, max = 300, step = 25, def = 100 },
 			{ id = "max_m", type = "track", val = 2, min = 200, max = 1000, step = 50, def = 600 },
 			{ id = "step_m", type = "track", val = 2, min = 25, max = 200, step = 25, def = 100 },
@@ -615,5 +643,5 @@ function on_game_start()
 	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
 	RegisterScriptCallback("actor_on_before_death", on_before_death)
 	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
-	zm_core.tick(FID, 250, safety_tick)
+	zm_core.tick(FID, 100, safety_tick)
 end
