@@ -546,6 +546,7 @@ zm_feature = {
 	defaults = {
 		own_bullets = true,
 		far_impacts = true,
+		own_reticle = true,
 		key_up = DEFAULT_KEY_UP,
 		key_down = DEFAULT_KEY_DN,
 		key_wind_left = DEFAULT_KEY_WL,
@@ -572,6 +573,7 @@ zm_feature = {
 			{ id = "twist_invert", type = "check", val = 1, def = false },
 			{ id = "own_bullets", type = "check", val = 1, def = true },
 			{ id = "far_impacts", type = "check", val = 1, def = true },
+			{ id = "own_reticle", type = "check", val = 1, def = true },
 			{ id = "min_m", type = "track", val = 2, min = 50, max = 300, step = 25, def = 100 },
 			{ id = "max_m", type = "track", val = 2, min = 200, max = 1000, step = 50, def = 600 },
 			{ id = "step_m", type = "track", val = 2, min = 25, max = 200, step = 25, def = 100 },

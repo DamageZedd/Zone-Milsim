@@ -1,0 +1,166 @@
+--[[
+	Zone Milsim - F05 Reticle whose marks match the dials (zm_f05_reticle)
+
+	The reticles of 3D Shader Scopes are drawn to look right, not to measure: on the SV-98 one mark
+	was 2.2 mil. With the option own_reticle every scope with dials whose lens we have measured
+	(zm_f05_lens_data) shows our own reticle instead: one mark = 1 mil = 10 clicks, at every zoom.
+
+	Nothing of that mod is changed on disk. While it works out what to send to the shader, we put our
+	values in (parse_parameters is wrapped), and the picture is set on the weapon's lens.
+	Size: the picture is SPAN_MIL wide. How wide the lens is on the screen is measured once per
+	weapon model, the first time you aim with it, from where the lens stands in front of the eye.
+--]]
+
+local FID = "f05"
+TEXTURE = "wpn\\zm_reticle_mil"
+SPAN_MIL = 120
+local LENS_K = 4.5        -- lens widths to shader units, measured on the SV-98, K98 and DVL-10 (4.45, 4.51, 4.54)
+local STILL, HALF_H = 0.002, 384      -- the lens stands still: change of its width between two looks; half the UI height
+
+local lens = {}          -- [hud model] = { bone, x, y, z, w }, false = none
+local width = {}         -- [hud model .. hud fov] = width of the lens on the screen, UI units
+local worn = {}          -- [weapon id] = { materials = { { id, texture } }, size }
+local last_d, orig = nil, nil
+
+local function S() return rawget(_G, "z_3d_scopes") end
+local function on() return zm_core.enabled(FID) and zm_core.cfg(FID, "own_reticle") ~= false end
+
+function model_of(w)
+	local hud = ini_sys:r_string_ex(w:section(), "hud")
+	local v = hud and ini_sys:r_string_ex(hud, "item_visual")
+	return v and v:lower():gsub("\\", "/"):gsub("%.ogf$", ""):gsub("_hud$", "") or nil
+end
+
+function lens_of(model)
+	if not model then return nil end
+	local l = lens[model]
+	if l == nil then
+		local row = zm_f05_lens_data.D[model]
+		local b, x, y, z, wd = (row or ""):match("^(%S+) (%S+) (%S+) (%S+) (%S+)$")
+		l = b and { bone = b, x = tonumber(x), y = tonumber(y), z = tonumber(z), w = tonumber(wd) } or false
+		lens[model] = l
+	end
+	return l or nil
+end
+
+-- Angle of view through the scope from top to bottom, degrees. zf: the engine's zoom value now.
+function view_deg(zf, zf_full, ini_full) return zf * (ini_full / zf_full) * 0.75 end
+
+-- What the shader wants: width of the picture in lens widths at the widest zoom.
+function size_for(lens_ui, zf, zf_wide, deg)
+	local per_mil = HALF_H / math.tan(math.rad(deg) / 2) / 1000
+	return LENS_K * SPAN_MIL * per_mil / (lens_ui * math.max(1, zf_wide / zf))
+end
+
+local function key_of(w) return tostring(model_of(w)) .. "|" .. tostring(get_console():get_string("hud_fov")) end
+
+local function measure(w, l)
+	local m = w:bone_transform(l.bone, true)
+	local function at(dy)
+		local y = l.y + dy
+		local p = game.world2ui(vector():set(m.c.x + m.i.x * l.x + m.j.x * y + m.k.x * l.z,
+			m.c.y + m.i.y * l.x + m.j.y * y + m.k.y * l.z, m.c.z + m.i.z * l.x + m.j.z * y + m.k.z * l.z), true)
+		return p
+	end
+	local a, b = at(l.w / 2), at(-l.w / 2)
+	if not (a and b) then return nil end
+	local d = math.sqrt(((a.x - b.x) * device().width / device().height * 0.75) ^ 2 + (a.y - b.y) ^ 2)      -- it may be rolled
+	return d > 40 and d < 3000 and d or nil
+end
+
+local function zooms(w)
+	local c = w:cast_Weapon()
+	local full = tonumber(c:GetScopeZoomFactor())
+	local ini_full = ini_sys:r_float_ex(w:section(), "scope_zoom_factor") or full
+	local ini_wide = ini_sys:r_float_ex(w:section(), "min_scope_zoom_factor") or ini_full
+	return tonumber(c:GetZoomFactor()), full, ini_full, math.max(ini_full, ini_wide) * full / ini_full
+end
+
+-- Our size for the weapon in hand, nil while it is not known.
+function wanted(w)
+	if not (on() and w and zm_f05_zeroing.can_dial(w)) then return nil end
+	local d = width[key_of(w)]
+	if not d or not lens_of(model_of(w)) then return nil end
+	local _, full, ini_full, wide = zooms(w)
+	return size_for(d, full, wide, view_deg(full, full, ini_full))
+end
+
+local function dress(w)
+	local id = w:id()
+	local s = worn[id]
+	if not s then
+		s = { materials = {} }
+		for n, m in pairs(w:get_shaders(true) or {}) do
+			if tonumber(n) and tonumber(n) > 0 and tostring(m.shader):find("scope_reticle", 1, true) then
+				s.materials[#s.materials + 1] = { id = tonumber(n), texture = tostring(m.texture) }
+			end
+		end
+		worn[id] = s
+	end
+	for _, m in ipairs(s.materials) do w:set_shader(m.id, nil, TEXTURE, true) end
+	return #s.materials > 0
+end
+
+local function undress(w)
+	local s = w and worn[w:id()]
+	if not s then return end
+	for _, m in ipairs(s.materials) do pcall(function() w:set_shader(m.id, nil, m.texture, true) end) end
+	worn[w:id()] = nil
+	local P = rawget(_G, "z_3dss_reticle_profiles")
+	if P and P.apply_to_weapon then pcall(P.apply_to_weapon, w, true) end
+	pcall(S().update_shader, w, 0)
+end
+
+local function wrap()
+	local M = S()
+	if orig or not (M and type(M.parse_parameters) == "function") then return orig ~= nil end
+	orig = M.parse_parameters
+	M.parse_parameters = function(wpn, zoom_type)
+		local v = orig(wpn, zoom_type)
+		if type(v) == "table" and (zoom_type == nil or zoom_type == 0) then
+			local ok, size = pcall(wanted, wpn)
+			if ok and size then
+				v.s3ds_reticle_size, v.s3ds_reticle_type, v.s3ds_ffp, v.s3ds_reticle_keyed = size, 1, 1, true
+			end
+		end
+		return v
+	end
+	return true
+end
+
+function tick(now)
+	local w = db.actor and db.actor:active_item()
+	if not (w and IsWeapon(w)) or not S() then last_d = nil return end
+	if not on() then undress(w) return end
+	if not zm_f05_zeroing.can_dial(w) then last_d = nil return end
+	local l = lens_of(model_of(w))
+	if not l or not wrap() then return end
+	local c = w:cast_Weapon()
+	if not (c and c:IsZoomed()) then last_d = nil
+	else
+		local k = key_of(w)
+		if not width[k] then
+			local d = measure(w, l)
+			if d and last_d and math.abs(d / last_d - 1) < STILL then
+				width[k] = d
+				zm_core.dbg(FID, "lens %s is %.0f wide on the screen", k, d)
+			end
+			last_d = d
+		end
+	end
+	local size = wanted(w)
+	if not size then return end
+	local s = worn[w:id()]
+	if s and s.size == size and now < (s.again or 0) then return end
+	if dress(w) then
+		worn[w:id()].size, worn[w:id()].again = size, now + 1000      -- upgrades and profiles set theirs again
+		S().update_shader(w, 0)
+	end
+end
+
+function widths() return width end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_net_destroy", function() worn, last_d = {}, nil end)
+	zm_core.tick(FID, 150, function(now) local ok, e = pcall(tick, now) ; if not ok then zm_core.dbg(FID, "reticle: %s", tostring(e)) end end)
+end
