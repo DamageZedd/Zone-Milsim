@@ -33,7 +33,9 @@ local REACH_MS, CHANGE_MS, HOME_MS = 430, 260, 330
 local GRIP_MS, BACK_MS = 90, 120
 local SETTLE_MS = 900                     -- the rifle has come up and stands still
 local LET_GO_MS = 450                     -- after a key press the hand lets go this much later
-local MIN_SPEED, GAIN = 110, 9            -- deg/s, and 1/s of what is left to turn
+local CLICK = 3.6                         -- deg per 0.1 mil
+local QUEUE = 4                           -- clicks kept while the hand catches up
+local MIN_SPEED, GAIN = 170, 9            -- deg/s, and 1/s of what is left to turn
 local FAR = 72                            -- deg, more than this left: the turret also spins freely
 local LIFT = 0.02                         -- m, the hand's way to a turret bends outwards
 local MOVE = 0.00016                      -- m of fingertip per mouse count
@@ -274,7 +276,7 @@ end
 function press()
 	local k = h and h.phase ~= "home" and under_finger()
 	if not k then return end
-	h.mouse, h.want, h.acc, h.loose = k, k, 0, nil
+	h.mouse, h.want, h.acc, h.queue, h.loose = k, k, 0, 0, nil
 end
 function release()
 	if not (h and h.mouse) then return end
@@ -282,14 +284,31 @@ function release()
 	h.mouse, h.want = nil, "point"
 end
 
--- Clicks the mouse has asked for since the last call: turret, whole number (+ = up / right).
-function steps(coarse)
-	if not (h and h.mouse and h.k == h.mouse and h.phase ~= "reach") then return nil end
+local function regrip(k, dir)      -- the wrist is at its end: let go, turn back, grip again
+	h.phase, h.t, h.back_from, h.back_to = "regrip", now(), h.deg, -dir * LIMIT[kind(k)] * 0.9
+	fingers(open_mm(k))
+end
+
+-- The next click the mouse has asked for: turret, 1 (up / right) or -1. Only while the fingers
+-- hold the turret and it has followed the last click, so that turret and value stay together.
+-- behind = degrees the turret still has to turn.
+function step(coarse, behind)
+	if not (h and h.mouse) then return nil end
 	local c = coarse and COUNTS_MIL or COUNTS
 	local n = h.acc / c
-	n = clamp(n < 0 and math.ceil(n) or math.floor(n), -10, 10)      -- the rest comes next frame
+	n = n < 0 and math.ceil(n) or math.floor(n)
 	h.acc = h.acc - n * c
-	return h.mouse, n
+	if n * h.queue < 0 then h.queue = 0 end            -- the mouse turned round
+	local most = coarse and 20 or QUEUE
+	if n ~= 0 then h.queue = clamp(h.queue + n * (coarse and 10 or 1), -most, most) end
+	if h.queue == 0 or h.phase ~= "hold" or h.k ~= h.mouse or behind > CLICK * 0.6 then return nil end
+	local dir = h.queue > 0 and 1 or -1
+	if abs(h.deg + dir * (behind + CLICK)) > LIMIT[kind(h.k)] and dir * h.deg > 0 then
+		regrip(h.k, dir)
+		return nil
+	end
+	h.queue = h.queue - dir
+	return h.mouse, dir
 end
 
 -- What the hand turns turret k by now, of the left degrees. nil: no hand, turn it without.
@@ -306,8 +325,7 @@ function turn(k, left, dt)
 	local v = max(MIN_SPEED, abs(left) * GAIN) * dt / 1000
 	local d = clamp(left - free, -v, v)
 	if abs(h.deg + d) > lim and d * h.deg > 0 then      -- the wrist is at its end: grip again
-		h.phase, h.t, h.back_from, h.back_to = "regrip", now(), h.deg, (d > 0 and -1 or 1) * lim * 0.9
-		fingers(open_mm(k))
+		regrip(k, d > 0 and 1 or -1)
 		return free
 	end
 	h.deg = h.deg + d

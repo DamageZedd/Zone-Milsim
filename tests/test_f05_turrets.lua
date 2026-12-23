@@ -340,12 +340,10 @@ test("f05 hand: hold to pinch, the mouse twists click by click, release lets go 
 	local A = with_hand() ; T.open() ; frame(700)
 	local flags = {} ; A.on_before_mouse_move(0, 0, nil, flags) ; ok(flags.ret_value) ; ok(T.by_hand())
 	eq(A.under_finger(), "elev") ; A.press() ; frame(320) ; eq(A.holding(), "elev")
-	A.on_before_mouse_move(-50, 40) ; frame(40)                      -- top dial: left / right only
+	A.on_before_mouse_move(-50, 40) ; frame(240)                      -- top dial: left / right only
 	local e, w = Z.get_turret(7) ; ok(near(e, 0.3) and w == 0) ; eq(log.clicks, 3)
-	A.on_before_mouse_move(20, 0) ; frame(40) ; ok(near(Z.get_turret(7), 0.2))
-	T.coarse(true) ; A.on_before_mouse_move(-130, 0) ; frame(40) ; ok(near(Z.get_turret(7), 2.2)) ; T.coarse(false)
-	A.on_before_mouse_move(-16 * 13, 0) ; frame(60) ; ok(near(Z.get_turret(7), 3.5), "a fast twist loses no clicks")
-	A.on_before_mouse_move(16 * 13, 0) ; frame(60)
+	A.on_before_mouse_move(20, 0) ; frame(160) ; ok(near(Z.get_turret(7), 0.2))
+	T.coarse(true) ; A.on_before_mouse_move(-130, 0) ; frame(3000) ; ok(near(Z.get_turret(7), 2.2)) ; T.coarse(false)
 	A.release() ; frame(20) ; eq(log.fingers, "point") ; ok(A.holding() == nil)
 	frame(900) ; ok(A.holding() == nil and log.fingers == "point", "does not grab again")
 	local v = Z.get_turret(7) ; A.on_before_mouse_move(-200, 0) ; frame(200) ; ok(near(Z.get_turret(7), v), "no turning without holding")
@@ -359,7 +357,7 @@ test("f05 hand: side dial turns with up / down, empty space grabs nothing", func
 	-- walk the finger until it is on the side dial
 	for _ = 1, 200 do if A.under_finger() == "wind" then break end A.on_before_mouse_move(-4, 6) ; frame(60) end
 	if A.under_finger() == "wind" then
-		A.press() ; frame(320) ; eq(A.holding(), "wind") ; A.on_before_mouse_move(60, -33) ; frame(40)
+		A.press() ; frame(320) ; eq(A.holding(), "wind") ; A.on_before_mouse_move(60, -33) ; frame(200)
 		local e, w = Z.get_turret(7) ; ok(e == 0 and near(w, 0.2)) ; A.release()
 	else ok(false, "side dial not reachable") end
 	finish()
@@ -369,7 +367,7 @@ test("f05 hand: windage turret on the left - right hand holds, left hand works, 
 	local A = with_hand({ visual = [[anomaly_weapons\wpn_ace52\wpn_ace52_hamr_hud.ogf]] })
 	T.open() ; frame(900) ; eq(T.side(), "L") ; eq(log.arm, 1) ; ok(log.pose[5] < 0)
 	local rest = A.mul(log.target[0], A.inv(A.E.gun())) ; ok(near(rest.c[1], 0.02) and near(rest.c[3], -0.06), "right hand on the grip")
-	A.press() ; frame(320) ; eq(A.holding(), "elev") ; A.on_before_mouse_move(-33, 0) ; frame(40) ; ok(near(Z.get_turret(7), 0.2)) ; A.release()
+	A.press() ; frame(320) ; eq(A.holding(), "elev") ; A.on_before_mouse_move(-33, 0) ; frame(200) ; ok(near(Z.get_turret(7), 0.2)) ; A.release()
 	T.act("wind_right") ; frame(420) ; eq(A.holding(), "wind")
 	local v = T.pose_for({ -0.1, 0, 0.3 }, "L") ; local w = T.pose_for({ -0.1, 0, 0.3 }, "R") ; eq(v[5], -w[5]) ; eq(v[4], w[4])
 	T.close("key") ; frame(600) ; ok(not A.is_running()) ; finish()
@@ -383,4 +381,18 @@ end)
 test("f05 turrets: zero keys count once while the window is open", function()
 	setup() ; T.open() ; local z = Z.get_zero(7)
 	H.fire("on_key_press", 201) ; eq(Z.get_zero(7), z) ; T.zero(1) ; eq(Z.get_zero(7), z + 100) ; finish()
+end)
+
+test("f05 hand: number and dial stay together while sliding, also when the hand grips again", function()
+	local A = with_hand() ; T.open() ; frame(900) ; A.press() ; frame(320)
+	local face, opened, worst = log.turn.elev - Z.get_turret(7) * 36, 0, 0
+	for _ = 1, 200 do
+		A.on_before_mouse_move(-9, 0)
+		local before = Z.get_turret(7) ; frame(20)
+		local open = type(log.fingers) == "number" and log.fingers > zm_f05_turret_data.get([[anomaly_weapons\wpn_m98b\wpn_m98b_hud.ogf]]).elev.r * 1060 + 3
+		if open then opened = opened + 1 ; eq(Z.get_turret(7), before, "no click while the hand is off the dial") end
+		worst = math.max(worst, math.abs(log.turn.elev - face - Z.get_turret(7) * 36))
+		ok(math.abs(tonumber(T.values().elev:match("[%d.]+")) * 36 - (log.turn.elev - face)) <= 1.9, "readout is what the dial shows")
+	end
+	ok(opened > 3 and Z.get_turret(7) > 2) ; ok(worst < 6, "dial never more than a click and a half behind") ; finish()
 end)

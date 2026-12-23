@@ -152,6 +152,10 @@ function values()
 		return wpn and { light = zm_f05_sights.value(wpn) }
 	end
 	local e, w = Z().get_turret(st.id)
+	if st.by_hand then                                -- what the dials themselves show right now
+		local function r(v) return math.floor(v * 10 + 0.5) / 10 end
+		e, w = r(st.shown.elev), r(st.shown.wind)
+	end
 	local function s(v, plus, minus) return string.format("%s %.1f", v > 0 and plus or v < 0 and minus or "-", math.abs(v)) end
 	return { elev = s(e, "U", "D"), wind = s(w, "R", "L"), zero = string.format("%d m", Z().get_zero(st.id)) }
 end
@@ -292,10 +296,9 @@ local function update()
 		act(st.held, st.coarse)
 	end
 	if st.by_hand then
-		local k, n = hand().steps(st.coarse_mouse)
-		for _ = 1, math.abs(n or 0) do
-			act(k == "elev" and (n > 0 and "elev_up" or "elev_down") or (n > 0 and "wind_right" or "wind_left"), st.coarse_mouse)
-		end
+		local e, wi = Z().get_turret(st.id)
+		local k, dir = hand().step(st.coarse_mouse, DEG_PER_MIL * (math.abs(e - st.shown.elev) + math.abs(wi - st.shown.wind)))
+		if k then act(k == "elev" and (dir > 0 and "elev_up" or "elev_down") or (dir > 0 and "wind_right" or "wind_left")) end
 	end
 	if st.wait then st.waited = true ; fit_knobs(w) end
 	if st.settle and t >= st.settle then
