@@ -148,6 +148,6 @@
 		<text>Visible impacts at a distance</text>
 	</string>
 	<string id="ui_mcm_zm_f05_far_impacts_desc">
-		<text>From 60 m on, your impacts throw up more dust, splinters, chips or sparks, so that you can see where a shot landed.</text>
+		<text>Your impacts throw up dust, splinters or sparks. From 60 m on the dust hangs for about two seconds and drifts with the wind, so that you see where a shot landed once the recoil is over.</text>
 	</string>
 </string_table>

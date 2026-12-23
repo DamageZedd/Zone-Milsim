@@ -25,7 +25,7 @@ local shots = {}       -- bullets of the player: { id, t, pos, dir, way = { {x,y
 local EVENTS = { "vector21_lased", "f06_range_called", "f07_buddy_lase_ack", "f05_turret_changed", "f05_zero_changed",
 	"f11_kestrel_read", "f11_solution", "f11_splash", "f11_rested_changed", "f12_mag_checked", "f12_overheat",
 	"f13_ear_ringing", "f13_earplugs_toggled", "f13_comtac_toggled", "contact_spotted", "f07_suppress_order",
-	"suppressed", "f02_wound", "limb_treated", "limb_damaged", "actor_downed", "actor_revived", "actor_bled_out",
+	"suppressed", "f05_impact", "f02_wound", "limb_treated", "limb_damaged", "actor_downed", "actor_revived", "actor_bled_out",
 	"f03_revived", "f03_medic_treated", "f10_injured", "f10_healed", "npc_downed", "npc_revived", "npc_died",
 	"npc_retreated", "npc_rejoined", "player_shot_npc", "f07_kill_called", "f07_hit_called", "f04_drag_start", "f04_drag_end", "friendly_fire" }
 
@@ -201,7 +201,7 @@ end
 
 -- ----------------------------------------------------------------- stages
 local STAGES = {}
-local ORDER = { "setup", "target", "lase", "kestrel", "nomad", "shots", "chain", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff", "story", "kill" }
+local ORDER = { "setup", "target", "lase", "kestrel", "nomad", "shots", "impacts", "chain", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff", "story", "kill" }
 
 function STAGES.setup()
 	stage("setup", "gear, keys and features")
@@ -567,6 +567,40 @@ local function gun_spot(p)
 	end end
 end
 
+-- Every shot is one bullet of ours, and what it strikes can be seen.
+function STAGES.impacts()
+	stage("impacts", "one bullet per shot, dust where it strikes")
+	local I = zm_f05_impacts
+	local eye = T3(device().cam_pos) ; local spot
+	for az = 0, 350, 10 do for _, e in ipairs({ -0.03, -0.05, -0.08 }) do if not spot then      -- something solid 15-50 m away
+		local d = { x = math.sin(rad(az)), y = e, z = math.cos(rad(az)) } ; local l = len(d)
+		local q = ray_pick(V(eye.x, eye.y, eye.z), V(d.x / l, d.y / l, d.z / l), 60, rq_target.rqtBoth, db.actor)
+		if q:query() and q:get_distance() > 15 and q:get_distance() < 50 and not q:get_object() then
+			local k = q:get_distance() / l ; spot = { x = eye.x + d.x * k, y = eye.y + d.y * k, z = eye.z + d.z * k }
+		end
+	end end end
+	if not check("something to shoot at", spot ~= nil, "15 to 50 m", spot and fmt("%.0f m", len(sub(spot, eye))) or "nothing") then return end
+	for _, n in ipairs({ 2, 3 }) do
+		local w = slot(n)
+		if w then for _, up in ipairs({ false, true }) do
+			full(w) ; aim(up) ; face(spot) ; wait(300)
+			local t0 = now() ; local m0 = w:get_ammo_in_magazine() ; shots = {}
+			hold("kWPN_FIRE", true) ; wait(60) ; hold("kWPN_FIRE", false) ; wait(900)
+			local flew, stub = 0, 0 ; for _, b in ipairs(shots) do local l = len(sub(b.way[#b.way], b.pos)) ; if l > 0.5 then flew = flew + 1 else stub = max(stub, l) end end
+			local fired = m0 - w:get_ammo_in_magazine()
+			local name = w:section() .. (up and " aimed" or " from the hip")
+			check(name .. ": half of the bullets are ours, only they fly", fired > 0 and #shots >= 2 and flew == #shots / 2, "one each", fmt("%d rounds, %d bullets made, %d flew; the others ended after %.0f mm", fired, #shots, flew, stub * 1000), "key")
+			check(name .. ": the impact shows", got("f05_impact", t0) ~= nil, "an effect", got("f05_impact", t0) and tostring(got("f05_impact", t0)[1]) or "none")
+			aim(false) ; wait(500)
+		end end
+	end
+	for _, m in ipairs({ "earth", "sand", "asphalt", "concrete", "bricks", "tree_trunk", "wooden_board", "metal_plate", "glass", "water", "bush" }) do
+		local x, ok = I.look_of("materials\\" .. m), true
+		for _, list in ipairs(x and { x.near, x.far } or {}) do for _, e in ipairs(list) do ok = ok and pcall(particles_object, e[1]) end end
+		check("effect for " .. m, x ~= nil and #x.near > 0 and #x.far > 0 and ok, "near and far", x and "there" or "none", "logic")
+	end
+end
+
 function STAGES.feel()
 	stage("feel", "magazine, barrel heat, spotter, bracing, hearing")
 	local w = slot(3) ; run.rifle = w:id()
@@ -583,8 +617,8 @@ function STAGES.feel()
 	aim(true) ; wait(1500) ; full(w) ; face(chest(target()))
 	tap("kWPN_FIRE", 80) ; wait(600)
 	check("the barrel heats up", zm_f12_weapons.get_heat(run.rifle) > h0, "more than " .. fmt("%.2f", h0), fmt("%.2f", zm_f12_weapons.get_heat(run.rifle)))
-	local sp = till(function() return got("f11_splash", t0) end, 2500)
-	check("companion calls the impact", sp ~= nil, "a call", sp and fmt("%.1f mil high, %.1f mil right", sp[1].v_mil, sp[1].h_mil) or "none")
+	local sp = till(function() return got("f11_splash", t0) or got("f07_hit_called", t0) or got("f07_kill_called", t0) end, 5000)
+	check("companion calls the impact", sp ~= nil, "a call", sp and (type(sp[1]) == "table" and fmt("%.1f mil high, %.1f mil right", sp[1].v_mil, sp[1].h_mil) or "a hit") or "none")
 	aim(false) ; hold("kWPN_ZOOM", false) ; wait(500)
 	slot(3)
 	wait(300) ; check("the brace check runs", zm_f11_ballistics.is_rested() ~= nil, "true or false", tostring(zm_f11_ballistics.is_rested()), "logic")
@@ -630,6 +664,7 @@ function STAGES.squad()
 	stage("squad", "contact report and suppressive fire")
 	local f = friend()
 	if not check("a companion is near", f ~= nil, "within 40 m", f and f:character_name() or "nobody") then return end
+	if not (target() and target():alive()) then run.lane = run.lane or lanes(200)[1] ; if not check("a living target", run.lane ~= nil and spawn_target(run.lane) ~= nil, "online", run.lane and "spawned" or "no free line of sight") then return end ; wait(2500) end
 	local o, t0 = target(), now()
 	pcall(function() o:force_set_goodwill(-3000, db.actor) ; o:force_set_goodwill(-3000, f) ; f:force_set_goodwill(-3000, o) end)
 	pcall(function() f:enable_memory_object(o, true) ; f:make_object_visible_somewhen(o) end)

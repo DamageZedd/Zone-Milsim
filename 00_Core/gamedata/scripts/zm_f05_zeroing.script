@@ -15,7 +15,7 @@ local pairs, ipairs, type, tonumber, pcall, tostring = pairs, ipairs, type, tonu
 local mmin, mmax, mfloor, msqrt, matan2, msin, mcos, mabs = math.min, math.max, math.floor, math.sqrt, math.atan2, math.sin, math.cos, math.abs
 local sformat = string.format
 
-local SWAP_FIRE_DIST = 0.05 -- m; the engine's own bullet ends here, ours flies instead
+local SWAP_FIRE_DIST = 0.005 -- m; the engine's own bullet ends here, ours flies instead
 -- How bullets fly in the engine (measured in game): x = v0*t - v0*k*t^2/2, fall = g*t^2/2.
 -- g is bullet_manager.gravity_const, not the physics world's gravity, and k is
 -- bullet_manager.air_resistance_k; the per-ammo factor and the value passed to

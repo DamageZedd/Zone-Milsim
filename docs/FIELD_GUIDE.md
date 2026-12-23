@@ -182,6 +182,7 @@ All 5 physical milsim devices feature custom 44.1 kHz mono tactile `.ogg` audio 
 2. **Measure the wind:** hold up the **Kestrel** for a moment.
 3. **Dial:** press **Delete**. The text at the dials shows what is needed, for example `U 0.0 > U 1.4`. Turn them until nothing more is asked for.
 4. **Brace & Engage:** Rest your weapon against cover (`Weapon braced` indicator), read **Scoped Mirage Drift** and field wind cues through your optic, hold windage on your reticle, and send it. If you have a companion spotter, listen for their **splash correction** (*"Impact 0.4 mil low, 0.2 mil left"*) and refine on the fly.
+5. **Watch the dust:** it hangs where the bullet struck for about two seconds, long enough to get back on the scope. How far it stands from the crosshair is your correction, and the way it drifts is the wind at the target.
 
 ---
 

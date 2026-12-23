@@ -53,21 +53,19 @@ F01 downed, F02 triage, F03 medics, F04 drag, F09 friendly fire and F10 injuries
 Dry run at the longest range where stalkers are online, with real keys and mouse: lase, Kestrel, Nomad, dial by
 hand, fire, correct. Then without each device, showing the miss.
 
-## State on 2026-12-23, 05:15, and next steps (newer than any other note)
+## State on 2026-12-23, morning (newer than any other note)
 
-Done and checked in the game:
-- One bullet for every gun (rifles, shotgun: 9 pellets made, 9 of ours land, aimed and from the hip).
-- Impacts at any distance (`zm_f05_impacts`): the engine drops holes beyond 100 m, ours are placed by script and show
-  at 121 m through the scope on concrete, with a puff that clears away.
-- Bracing: crouched low, or with cover up to 0.4 m under the fore-end. Dry-run stages target, kestrel, shots, kill,
-  casualty, iff pass; dialed shots pass 1 cm from the crosshair at 194 m.
+Checked in the game, all dry-run stages pass:
+- One bullet per shot (`impacts` stage): suppressed bolt rifle and automatic, aimed and from the hip; the engine's
+  bullet ends at 0 mm. Same damage with `own_bullets` on and off (0.567 chest, 0.44 arm). A gun put away has its range back.
+- Impacts: soil and concrete seen through the scope at 145 to 170 m after the recoil; soil, tile, brick and water at 20 m.
+  44 effects of a burst cost 0.8 ms together, no change in frame rate.
+- Tracers show. Contact dot shows for 8 s. A broken leg slows walking from 1.84 to 1.28 m/s. Low crouch braces.
 
-To do:
-- Look at impacts on earth, wood, metal, brick and water, at 25, 200 and 400 m, from a spot without leaves in front
-  of the scope; adjust size and colour.
-- Tracers: rifle ammo has them on; check by screenshot, also with a silencer.
-- Suppressed guns, damage compared with the option `own_bullets` off, contact dot and broken leg on screen, dry-run
-  stages chain, story, wound, downed, hearing once more, cost per shot with automatic fire.
+The soil effect put in clear air is plain at 300 m and faint at 390 m. A real impact beyond 170 m was not seen: Yantar is
+overgrown, leaves stand before every such spot found. Sparks on metal were not seen either, they last a tenth of a second.
+The stage `squad` skips the contact report when the companion does not see the target by himself.
 
-Testing: start the game with the extra argument `-always_active`, then it goes on running in the background.
-Pressing the fire key through `level.press_action` lets go of the aim key; press it again.
+Testing: start the game with the extra argument `-always_active`, then it goes on running in the background. Run the
+dry-run stage `target` before stages that need a shooter. A test bullet with the player's gun as `senderweapon` is
+taken for the engine's and fired twice; press the fire key instead.
