@@ -10,8 +10,8 @@
 
 local FID = "f05"
 local ENGINE_HOLES_M, PUFF_FROM_M = 95, 25
-local HOLE_M, HOLE_PER_M, HOLE_MAX = 0.07, 0.0009, 0.5
-local HOLE_TTL_S, PUFF_MS, PER_S = 300, 90, 24
+local HOLE_M, HOLE_PER_M, HOLE_MAX = 0.07, 0.0025, 0.9      -- of the whole mark; the hole is its dark middle
+local HOLE_TTL_S, PUFF_MS, PER_S = 300, 220, 24
 
 local DUST, SMOKE, SPARKS = "explosions\\effects\\expl_wall_dust_00", "explosions\\effects\\expl_concrete_box_smoke", "explosions\\effects\\expl_sparks_grenade"
 local LEAVES, CHIPS, WATER, GLASS = "hit_fx\\hit_leaves_01", "hit_fx\\hit_wood_01", "hit_fx\\hit_water_01", "hit_fx\\hit_glass_01"
@@ -24,12 +24,12 @@ local MATERIALS = {
 	{ "tree", "wood", { CHIPS, DUST } },
 	{ "wood", "wood", { CHIPS, DUST } },
 	{ "furniture", "wood", { CHIPS, DUST } },
-	{ "brick", "brick", { DUST } },
-	{ "asphalt", "asphalt", { DUST } },
-	{ "concrete", "concrete", { DUST } },
-	{ "stucco", "concrete", { DUST } },
-	{ "shifer", "concrete", { DUST } },
-	{ "tile", "concrete", { DUST } },
+	{ "brick", "brick", { DUST, SMOKE } },
+	{ "asphalt", "asphalt", { DUST, SMOKE } },
+	{ "concrete", "concrete", { DUST, SMOKE } },
+	{ "stucco", "concrete", { DUST, SMOKE } },
+	{ "shifer", "concrete", { DUST, SMOKE } },
+	{ "tile", "concrete", { DUST, SMOKE } },
 	{ "metal", "metal", { SPARKS } },
 	{ "tin", "metal", { SPARKS } },
 	{ "car", "metal", { SPARKS } },
