@@ -182,7 +182,7 @@ end
 
 -- ----------------------------------------------------------------- stages
 local STAGES = {}
-local ORDER = { "setup", "target", "lase", "kestrel", "shots", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff", "story" }
+local ORDER = { "setup", "target", "lase", "kestrel", "nomad", "shots", "chain", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff", "story" }
 
 function STAGES.setup()
 	stage("setup", "gear, keys and features")
@@ -235,9 +235,14 @@ function STAGES.lase()
 	hold("kWPN_ZOOM", true) ; wait(1200)
 	local c = chest(target()) ; local true_d = len(sub(c, device().cam_pos))
 	check("aimed at the target", face(c), "on it", "")
-	press(key("f06", "key"))
+	tap("kWPN_FIRE")
 	local e = till(function() return got("vector21_lased", t0) end, 1500)
 	check("laser gives the distance", e and abs(e[1].slant_m - true_d) <= 1.5, fmt("%.1f m", true_d), e and e[1].slant_m or "nothing", "key")
+	local n0 = zm_f06_rangefinding.get_vector21_state().mode
+	tap("kUSE") ; wait(200) ; check("the use key changes the mode", zm_f06_rangefinding.get_vector21_state().mode ~= n0, "next mode", zm_f06_rangefinding.get_vector21_state().mode_name, "key")
+	tap("kUSE") ; wait(200) ; tap("kUSE") ; wait(200)
+	hold("kWPN_FIRE", true) ; wait(1500) ; hold("kWPN_FIRE", false) ; wait(300)
+	check("holding it on a frozen target: no speed", zm_f11_ballistics.get_crossing() == 0, 0, tostring(zm_f11_ballistics.get_crossing()), "key")
 	hold("kWPN_ZOOM", false) ; wait(500)
 	local ds = zm_f11_ballistics.get_device_state()
 	check("distance goes to Kestrel and Nomad", abs((ds.prog_range_m or 0) - true_d) <= 2, fmt("%.0f m", true_d), ds.prog_range_m)
@@ -256,8 +261,10 @@ function STAGES.kestrel()
 	check("there is wind to correct", env.wind_speed > 0.3, "> 0.3 m/s", fmt("%.1f m/s from %d", env.wind_speed, env.wind_dir_deg))
 	tap("kDETECTOR") ; local up = till(function() return zm_f11_carry.is_up() end, 3500)
 	check("Kestrel beside the rifle", up == true, "in the left hand", tostring(up), "key")
-	wait(1200) ; face(chest(target()))
-	local pt, prof = zm_f11_ballistics.solve_programmed_target()
+	wait(1700) ; face(chest(target()))
+	local rd = zm_f11_ballistics.get_reading()
+	check("it measures while you hold it", rd and abs(rd.wind_avg - env.wind_avg) < 1 and zm_f11_ballistics.reading_age() == "now", fmt("%.1f m/s", env.wind_avg), rd and fmt("%.1f m/s, %s", rd.wind_avg, zm_f11_ballistics.reading_age()) or "nothing")
+	local pt, prof = zm_f11_ballistics.solve_programmed_target(nil, nil, nil, true)
 	check("knows the rifle", prof.wpn_id == run.rifle, run.rifle, prof.wpn_id .. " " .. tostring(prof.caliber))
 	check("knows the zero", prof.zero_m == 100, 100, prof.zero_m)
 	run.pt = pt
@@ -268,11 +275,39 @@ function STAGES.kestrel()
 	local act = till(function() return zm_f11_program.is_active() end, 6000)
 	check("programming mode opens", act == true, "open", tostring(act), "key")
 	wait(900) ; press(DIK_keys.DIK_RETURN) ; wait(500)
-	local ch = got("f05_turret_changed", t0)
 	local e1, w1 = zm_f05_zeroing.get_turret(run.rifle)
-	check("Enter dials the scope", ch and abs(e1 - pt.elev_mil) <= 0.11 and abs(w1 - pt.wind1_mil) <= 0.45, fmt("%.1f / %.1f", pt.elev_mil, pt.wind1_mil), fmt("%.1f / %.1f", e1, w1), "key")
+	local m = zm_f11_interactive_ui.model("kestrel").status_msg
+	check("Enter tells what to dial and leaves the scope to you", e1 == 0 and w1 == 0 and m:find("Dial by hand", 1, true) ~= nil, "Dial by hand, scope at 0", fmt("%s | scope %.1f / %.1f", m, e1, w1), "key")
 	press(DIK_keys.DIK_ESCAPE) ; if zm_f11_program.is_open() then zm_f11_program.close("key") end
 	wait(1500) ; zm_f11_carry.hide("dry run") ; wait(1500)
+end
+
+-- The Nomad out, one of its pages open, OK pressed.
+local function nomad(tab, row)
+	local ds = zm_f11_ballistics.get_device_state()
+	db.actor:move_to_slot(db.actor:object("zm_ballistic_calc"), 9) ; wait(600)
+	tap("kDETECTOR") ; till(function() return zm_f11_carry.is_up() end, 3500) ; wait(500)
+	press(key("f11", "key_program"))
+	local on = till(function() return zm_f11_program.is_active() end, 6000)
+	wait(900)
+	local m = zm_f11_interactive_ui.model("nomad")
+	for _ = 1, 5 do if ds.nomad_tab ~= tab then press(DIK_keys.DIK_TAB) ; wait(250) end end
+	for _ = 2, row or 1 do press(DIK_keys.DIK_S) ; wait(200) end
+	press(DIK_keys.DIK_RETURN) ; wait(400)
+	local said = m.status_msg
+	press(DIK_keys.DIK_ESCAPE) ; if zm_f11_program.is_open() then zm_f11_program.close("key") end
+	wait(1500) ; zm_f11_carry.hide("dry run") ; wait(1200)
+	return on == true and ds.nomad_tab == tab, said
+end
+
+function STAGES.nomad()
+	stage("nomad", "range card and link on the Nomad")
+	slot(3)
+	local on, said = nomad(4, 2)
+	check("range card page opens", on, "open", on and said or "no", "key")
+	local n = 0
+	for _, l in ipairs(zm_f11_interactive_ui.screen_lines("nomad")) do if l:find("^.%s*%d+00%s+%-?%d") then n = n + 1 end end
+	check("it lists the distances for this rifle", n >= 8, "9 rows", n)
 end
 
 local function fire(n, label, dial)
@@ -285,7 +320,7 @@ local function fire(n, label, dial)
 		if not zoomed() then write("      the scope went down, taking it up again") ; hold("kWPN_ZOOM", false) ; wait(400) ; aim(true) ; wait(1200) end
 		local c = chest(target()) ; face(c)
 		local dist = len(sub(c, device().cam_pos))
-		zm_f11_ballistics.set_device_state({ prog_range_m = floor(dist + 0.5) })
+		if not run.far then zm_f11_ballistics.set_device_state({ prog_range_m = floor(dist + 0.5) }) end
 		local pt = zm_f11_ballistics.solve_programmed_target()
 		if dial then dial(w, pt) end
 		local e, x = zm_f05_zeroing.get_turret(w:id())
@@ -327,6 +362,13 @@ function STAGES.shots()
 	if a and a.n > 0 then
 		check("undialed shots miss by what the devices say", abs(a.up - a.wu) < 0.15 and abs(a.side - a.ws) < 0.2, fmt("%+.2f up %+.2f right", a.wu, a.ws), fmt("%+.2f up %+.2f right", a.up, a.side))
 	else check("undialed shots tracked", false, SHOTS, a and a.n) end
+	-- the last impact tells the Nomad how fast this rifle really is
+	local ds = zm_f11_ballistics.get_device_state()
+	local real = zm_f11_ballistics.rifle_factor(run.rifle, w0:condition())
+	local prof = zm_f11_ballistics.detect_weapon_profile(nil, true)
+	local mv = zm_f11_ballistics.calibrate_mv(ds.true_obs_range_m, ds.true_obs_elev_mil)
+	check("the seen impact gives the rifle's true speed", ds.true_splash and abs(mv / (prof.mv * real) - 1) < 0.03, fmt("%.0f m/s (book %d)", prof.mv * real, prof.mv), fmt("%d m/s from %.2f mil at %d m", mv, ds.true_obs_elev_mil, ds.true_obs_range_m))
+	if ds.true_splash then zm_f11_ballistics.set_weapon_truing(run.rifle, { mv = mv }) end
 	local b = fire(SHOTS, "zero 100, dialed", function(w, pt) clear(w) ; Z.dial_turret(w, pt.elev_mil, pt.wind1_mil, true) end)
 	if b and b.n > 0 then
 		check("dialed shots go where the crosshair is", abs(b.up) < 0.15 and abs(b.side) < 0.35, "0.00 up 0.00 right", fmt("%+.2f up %+.2f right (%.0f / %.0f cm)", b.up, b.side, b.up * 20, b.side * 20))
@@ -337,6 +379,77 @@ function STAGES.shots()
 	if c and c.n > 0 then check("zero 200 needs no elevation at 200 m", abs(c.up) < 0.15, "0.00 up", fmt("%+.2f up %+.2f right", c.up, c.side)) else check("zero 200 shots tracked", false, SHOTS, c and c.n) end
 	Z.set_zero(run.rifle, 100)
 	check("every scoped shot is corrected", (run.plain or 0) == 0, "0 without", (run.plain or 0) .. " without")
+end
+
+-- A long shot the way you would do it, then the same shot with one device missing at a time.
+function STAGES.chain()
+	stage("chain", "a long shot with every device, then without each")
+	local B, Z, ds = zm_f11_ballistics, zm_f05_zeroing, zm_f11_ballistics.get_device_state()
+	local best
+	for _, d in ipairs({ 390, 360, 330, 300, 270, 240 }) do local l = lanes(d, 10) ; if #l > 0 then best = l[floor(#l / 2) + 1] break end end
+	if not check("free line of sight beyond 230 m", best ~= nil, "a spot", best and fmt("%.0f m", best.d) or "none") then return end
+	local old, oldpos = run.target, run.tpos
+	local o = spawn_target(best) ; if not check("far target spawned", o ~= nil, "online", o and o:character_name()) then run.target, run.tpos = old, oldpos return end
+	wait(2500) ; run.far = true
+	local w = slot(3) or slot(3) ; if not check("rifle in hand", w ~= nil, "a rifle", w and w:section()) then return end
+	run.rifle = w:id()
+	w:set_condition(0.55)        -- a used rifle
+	Z.set_zero(run.rifle, 100) ; B.reset_weapon_truing(run.rifle)
+	local function clear(x) local e, y = Z.get_turret(x:id()) ; Z.dial_turret(x, -e, -y, true) end
+	local clock = now()
+	-- 1 laser
+	db.actor:move_to_slot(db.actor:object("zm_f06_lrf_pro"), 5) ; wait(500) ; slot(5)
+	hold("kWPN_ZOOM", true) ; wait(1000) ; face(chest(target())) ; local t0 = now() ; tap("kWPN_FIRE")
+	local ping = till(function() return got("vector21_lased", t0) end, 1500) ; hold("kWPN_ZOOM", false) ; wait(400)
+	check("laser", ping ~= nil and abs(ping[1].slant_m - len(sub(chest(target()), device().cam_pos))) < 3, fmt("%.0f m", best.d), ping and ping[1].slant_m or "none", "key")
+	-- 2 Kestrel
+	slot(3) ; db.actor:move_to_slot(db.actor:object("zm_kestrel"), 9) ; wait(500)
+	tap("kDETECTOR") ; till(function() return zm_f11_carry.is_up() end, 3500) ; wait(1800) ; zm_f11_carry.hide("dry run") ; wait(1200)
+	check("wind", B.get_reading() ~= nil, "a reading", B.get_reading() and fmt("%.1f m/s", B.get_reading().wind_avg) or "none", "key")
+	-- 3 a sighting shot, 4 the Nomad learns from it
+	ds.true_splash = false
+	local a = fire(1, "sighting shot", clear)
+	check("the impact is seen", ds.true_splash == true, "yes", ds.true_splash and fmt("%.2f mil at %d m", ds.true_obs_elev_mil, ds.true_obs_range_m) or "no")
+	slot(3) ; local on, said = nomad(5, 3)
+	local prof, book = B.detect_weapon_profile(), B.detect_weapon_profile(nil, true)
+	local real = book.mv * B.rifle_factor(run.rifle, 0.55)
+	check("Nomad accepts the true speed", on and prof.trued and abs(prof.mv / real - 1) < 0.03, fmt("%.0f m/s (book %d)", real, book.mv), fmt("%d m/s: %s", prof.mv, said), "key")
+	-- 5 dials: turned until the text no longer asks for more
+	press(key("f05", "key_turrets")) ; till(function() return zm_f05_turrets.has_knobs() end, 4000) ; wait(1500)
+	local v0 = zm_f05_turrets.values()
+	check("the dial shows what is needed", v0 and (v0.elev .. v0.wind):find(">", 1, true) ~= nil, "now > needed", v0 and v0.elev .. " | " .. v0.wind)
+	for _, k in ipairs({ "elev", "wind" }) do
+		for _ = 1, 90 do
+			local e, x = Z.get_turret(run.rifle) ; local ne, nw = B.get_needed(run.rifle)
+			local d = k == "elev" and (ne or e) - e or k == "wind" and (nw or x) - x
+			if abs(d) <= 0.051 then break end
+			zm_f05_turrets.act(k == "elev" and (d > 0 and "elev_up" or "elev_down") or (d > 0 and "wind_right" or "wind_left")) ; wait(110)
+		end
+	end
+	wait(900) ; local v1 = zm_f05_turrets.values()
+	check("the text is content once it is dialed", v1 and not (v1.elev .. v1.wind):find(">", 1, true), "no more >", v1 and v1.elev .. " | " .. v1.wind, "logic")
+	press(key("f05", "key_turrets")) ; wait(900) ; if zm_f05_turrets.is_open() then zm_f05_turrets.close("key") end
+	write(fmt("      from laser to ready: %.0f s", (now() - clock) / 1000))
+	local best_ = fire(3, "every device", nil)
+	-- now with one missing each time: what the remaining devices would have said
+	local reading, r_m, mv = B.get_reading(), ds.prog_range_m, prof.mv
+	local function hide_reading(v) for i = 1, 60 do local n = debug.getupvalue(B.get_reading, i) ; if n == "reading" then debug.setupvalue(B.get_reading, i, v) end end end
+	local function dialed(x, book_) clear(x) ; local p = B.solve_programmed_target(nil, nil, nil, book_) ; Z.dial_turret(x, p.elev_mil, p.wind1_mil, true) end
+	local res = { { "every device", best_ } }
+	hide_reading(nil) ; res[2] = { "no Kestrel", fire(3, "no Kestrel", dialed) } ; hide_reading(reading)
+	B.reset_weapon_truing(run.rifle) ; res[3] = { "no Nomad", fire(3, "no Nomad", function(x) dialed(x, true) end) } ; B.set_weapon_truing(run.rifle, { mv = mv })
+	B.set_device_state({ prog_range_m = floor(r_m * 0.85) }) ; res[4] = { "no laser (guess 15 % short)", fire(3, "no laser", dialed) } ; B.set_device_state({ prog_range_m = r_m })
+	res[5] = { "nothing dialed", fire(3, "nothing dialed", clear) }
+	local function off(x) return x and x.n > 0 and sqrt(x.up ^ 2 + x.side ^ 2) * best.d / 10 or -1 end
+	for _, x in ipairs(res) do write(fmt("      RESULT %-30s bullet %3.0f cm off the crosshair, %d of %d on the body", x[1], off(x[2]), x[2] and x[2].hits or 0, x[2] and x[2].n or 0)) end
+	local good = off(best_)
+	check("with every device the bullet goes to the crosshair", good >= 0 and good < 12, "under 12 cm", fmt("%.0f cm", good))
+	check("without the Kestrel it misses by more", off(res[2][2]) > good + 3, "more", fmt("%.0f cm", off(res[2][2])))
+	check("without the Nomad it misses by more", off(res[3][2]) > good + 3, "more", fmt("%.0f cm", off(res[3][2])))
+	check("without the laser it misses by more", off(res[4][2]) > good + 3, "more", fmt("%.0f cm", off(res[4][2])))
+	local far = level.object_by_id(run.target) ; run.target, run.tpos, run.far = old, oldpos, nil
+	if far then pcall(function() alife_release(alife_object(far:id())) end) end
+	clear(slot(3))
 end
 
 -- The mod asks the weapon for its ammo to judge armour, so the shots need a real gun.
@@ -455,7 +568,6 @@ function STAGES.keys()
 		if on then press(key(f, k)) ; wait(500) ; check(name .. " closes with the same key", is_open() ~= true, "closed", is_open() == true and "open" or "closed", "key") end
 		if is_open() then close() ; wait(300) end
 	end
-	opens("range card", "f11", "key_dope", function() local ui = zm_f11_dope_ui ; return dope_shown() end, function() zm_f11_dope_ui.close() end)
 	if (key("f02", "key") or 0) > 0 then opens("triage", "f02", "key", function() return zm_f02_ui.is_open() end, function() zm_f02_ui.close() end) end
 	opens("scope dials", "f05", "key_turrets", function() return zm_f05_turrets.is_open() end, function() zm_f05_turrets.close("key") end) ; wait(900)
 	local t0 = now() ; if not events.f06_range_called then write("      no laser range yet: quick solve asks for one") end ; press(key("f11", "key_solver")) ; check("quick solve gives a solution", till(function() return got("f11_solution", t0) end, 1500) ~= nil, "a solution", got("f11_solution", t0) and "yes" or "none", "key")
@@ -463,12 +575,6 @@ function STAGES.keys()
 	local z = zm_f05_zeroing.get_zero(run.rifle or db.actor:active_item():id()) ; press(key("f05", "key_up")) ; wait(200)
 	local id = db.actor:active_item():id() ; check("zero key steps once", zm_f05_zeroing.get_zero(id) == z + 100, z + 100, zm_f05_zeroing.get_zero(id), "key") ; press(key("f05", "key_down"))
 end
--- the card keeps its window to itself: look it up
-function dope_shown()
-	for i = 1, 6 do local n, v = debug.getupvalue(zm_f11_dope_ui.close, i) ; if n == "GUI" then return v ~= nil and v:IsShown() == true end end
-	return false
-end
-
 function STAGES.squad()
 	stage("squad", "contact report and suppressive fire")
 	local f = friend()

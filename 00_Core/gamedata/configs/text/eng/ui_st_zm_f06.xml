@@ -4,16 +4,10 @@
 		<text>F06 Rangefinding</text>
 	</string>
 	<string id="ui_mcm_zm_f06_desc">
-		<text>Press Range to measure distance: laser rangefinder (exact) &gt; spotter companion (1-2 s callout, rank accuracy) &gt; own estimate (improves with practice).</text>
+		<text>Vector 21: look through it and press the fire key; hold and follow a target for its speed; the use key changes the mode. Without it, the Range key asks: hand rangefinder (exact) &gt; spotter companion (1-2 s callout, rank accuracy) &gt; own estimate (improves with practice).</text>
 	</string>
 	<string id="ui_mcm_zm_f06_key">
-		<text>Range / Vector 21 Dist key</text>
-	</string>
-	<string id="ui_mcm_zm_f06_key_azi">
-		<text>Vector 21 Azi (compass) key</text>
-	</string>
-	<string id="ui_mcm_zm_f06_key_mode">
-		<text>Vector 21 Mode (DIST / H-V / AZI / P2P / niGT) key</text>
+		<text>Range key (without the Vector 21)</text>
 	</string>
 	<string id="ui_mcm_zm_f06_lrf_max_m">
 		<text>Rangefinder max distance (m)</text>
@@ -23,6 +17,24 @@
 	</string>
 	<string id="ui_mcm_zm_f06_show_mildot">
 		<text>Show mil-dot reference</text>
+	</string>
+	<string id="ui_st_zm_f06_v21_hint">
+		<text>[%s] RANGE, HOLD TO FOLLOW   [%s] MODE</text>
+	</string>
+	<string id="ui_st_zm_f06_v21_left">
+		<text>MOVES LEFT %.1f m/s</text>
+	</string>
+	<string id="ui_st_zm_f06_v21_right">
+		<text>MOVES RIGHT %.1f m/s</text>
+	</string>
+	<string id="ui_st_zm_f06_v21_lost">
+		<text>NO SPEED: KEEP THE CIRCLE ON IT</text>
+	</string>
+	<string id="ui_st_zm_f06_v21_still">
+		<text>STANDS STILL</text>
+	</string>
+	<string id="ui_st_zm_f06_v21_follow">
+		<text>FOLLOW IT, LET GO</text>
 	</string>
 	<string id="ui_st_zm_f06_name">
 		<text>Rangefinding</text>

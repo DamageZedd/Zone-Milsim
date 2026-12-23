@@ -653,14 +653,6 @@ function ZmNomadProgramUI:OnConfirmAction()
 	self:Refresh()
 end
 
-function ZmNomadProgramUI:OnOpenDope()
-	play_nomad_click()
-	self:Close()
-	if type(zm_f11_dope_ui) == "table" and type(zm_f11_dope_ui.toggle) == "function" then
-		pcall(zm_f11_dope_ui.toggle)
-	end
-end
-
 function ZmNomadProgramUI:OnUp()
 	play_nomad_click()
 	local mx = self:MaxRows(zm_f11_ballistics.get_device_state().nomad_tab)
@@ -842,7 +834,6 @@ function ZmNomadProgramUI:Refresh()
 			self.vga_body:SetText(table.concat(lines, "\\n"))
 		elseif tab == 4 then
 			local lines = { sformat(" RNG  ELV  W1  VEL TOF %s", au) }
-			B.write_card()      -- the wrist card is a copy of this page
 			for i = 1, 9 do
 				local rm = i * ds.range_card_step
 				local p = B.solve_programmed_target(nil, nil, rm)

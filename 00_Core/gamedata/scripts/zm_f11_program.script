@@ -90,8 +90,6 @@ end
 
 function E.close_menus()
 	if type(hide_hud_inventory) == "function" then pcall(hide_hud_inventory) end
-	local d = rawget(_G, "zm_f11_dope_ui")
-	if type(d) == "table" and type(d.close) == "function" then pcall(d.close) end
 end
 
 function E.draw()

@@ -1,4 +1,4 @@
--- Offline tests for F11 Precision Ballistics, Devices, DOPE, Spotter Splash & Resting.
+-- Offline tests for F11 Precision Ballistics, Devices, Spotter Splash & Resting.
 local H = H
 local test, eq, ok = H.test, H.eq, H.ok
 
@@ -23,7 +23,7 @@ local function setup(opts)
 	rawset(_G, "vector", function() return { set = function(_, x, y, z) return { x = x, y = y, z = z } end } end)
 	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
 	local strings = {
-		ui_st_zm_f11_name = "Ballistics & DOPE",
+		ui_st_zm_f11_name = "Ballistics",
 		ui_st_zm_f11_kestrel_msg = "Kestrel: %.1f m/s from %d o'clock (%d%% cross) | %.0f C | %.0f hPa",
 		ui_st_zm_f11_solver_msg = "Solution (%dm): UP %.1f mil (%d clicks) | WIND %.1f mil %s | ToF %.2fs",
 		ui_st_zm_f11_splash_msg = "Spotter: Impact %.1f mil %s, %.1f mil %s",
@@ -394,15 +394,6 @@ test("f11 two pings of a walking target give its speed and the lead", function()
 	H.clock = H.clock + 2000 ; ping(40, 180) ; eq(ds.prog_target_ms, 0, "another target")
 	H.clock = H.clock + 2000 ; ping(39, 180, "spotter") ; eq(ds.prog_target_ms, 0, "no speed from an estimate")
 	done()
-end)
-
-test("f11 range card: empty until the Nomad fills it, only for that rifle and ammo", function()
-	local B, F, fire, w, finish = range_day()
-	local c, other = B.get_card() ; eq(c, nil) ; eq(other, false)
-	B.write_card() ; c = B.get_card() ; eq(#c.rows, 10) ; ok(c.rows[5].elev_mil > c.rows[2].elev_mil) ; eq(c.wind, -1, "no reading")
-	local blob = {} ; B.zm_feature.save(blob) ; B.zm_feature.load({}) ; eq(B.get_card(), nil) ; B.zm_feature.load(blob) ; ok(B.get_card())
-	w.id = function() return 6 end ; c, other = B.get_card() ; eq(c, nil) ; eq(other, true)
-	finish()
 end)
 
 test("f11 the dial asks for what the devices work out; they turn nothing themselves", function()

@@ -60,6 +60,7 @@ local function setup(opts)
 	H.load_script("zm_f07_callouts").on_game_start()
 	zm_core.refresh_settings()
 	H.fire("actor_on_first_update")
+	zm_f06_rangefinding.looking = function() return opts.items ~= nil and opts.items.zm_f06_lrf_pro == true end
 end
 
 test("f06 Vector 21 emits vector21_lased with range, azimuth, incline, and pos", function()

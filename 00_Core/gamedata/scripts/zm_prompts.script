@@ -97,7 +97,7 @@ function key_name(dik)
 	return ok and type(n) == "string" and n ~= "" and n or tostring(dik)
 end
 
-local function bind_name(name)
+function bind_name(name)
 	local ok, dik = pcall(E.bind_dik, name)
 	return key_name(ok and dik) or "?"
 end
@@ -314,11 +314,7 @@ local function item_hint(t)
 	end
 	if w and w:section() == LRF then
 		if zm_core.enabled("f06") and not hand.done.lrf and E.aiming(w) then
-			local p = {}
-			p[#p + 1] = setting_text("f06", "key", "range")
-			p[#p + 1] = setting_text("f06", "key_azi", "direction")
-			p[#p + 1] = setting_text("f06", "key_mode", "mode")
-			once(hand, "lrf", #p > 0 and table.concat(p, "  ") or nil)
+			once(hand, "lrf", "[" .. bind_name("kWPN_FIRE") .. "] " .. gt("range") .. "  " .. tap_text(gt("mode")))
 		end
 		return
 	end

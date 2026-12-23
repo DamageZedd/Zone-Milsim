@@ -1,5 +1,5 @@
 --[[
-	Zone Milsim - F11 Precision Ballistics, Devices & DOPE
+	Zone Milsim - F11 Precision Ballistics & Devices
 	Real external ballistics for long-range shooting:
 	  - Dynamic wind (weather-synced speed/direction + gusts)
 	  - Atmospherics (temperature, barometric pressure, humidity -> air density
@@ -7,7 +7,7 @@
 	  - Coriolis horizontal drift + Eotvos vertical shift (Chernobyl lat 51.4 N)
 	  - Right-hand spin drift + inclination cosine (Rifleman's Rule)
 	  - Sniping devices: Kestrel (zm_kestrel), Vector 21 LRF (zm_f06_lrf_pro),
-	    Ballistic Calculator (zm_ballistic_calc), Wrist DOPE Card (zm_f11_dope_ui)
+	    Ballistic Calculator (zm_ballistic_calc)
 	  - Companion spotter splash corrections via bullet_on_impact
 	  - Weapon resting / bipod detection via short downward ray_pick (reduces
 	    sway via actor_on_update camera stabilization without touching F08 recoil)
@@ -29,7 +29,6 @@ local STD_TEMP_C = 15.0
 local DEFAULT_GRAVITY = 9.81 -- bullet_manager.gravity_const
 local DEFAULT_AIR_K = 0.3
 
-local DEFAULT_KEY_DOPE    = (DIK_keys ~= nil and DIK_keys.DIK_K) or 37
 local DEFAULT_KEY_KESTREL = (DIK_keys ~= nil and DIK_keys.DIK_J) or 36
 local DEFAULT_KEY_SOLVER  = (DIK_keys ~= nil and DIK_keys.DIK_U) or 22
 local DEFAULT_KEY_PROGRAM = (DIK_keys ~= nil and DIK_keys.DIK_H) or 35
@@ -145,7 +144,6 @@ local last_range_ping = nil -- { dist_m, slant_m, incl_deg, azim_deg, t }
 local held_id = nil         -- firearm last seen in the right hand
 local last_solution = nil   -- cached ballistic solution for handheld 3D calc LCD
 local reading = nil         -- last Kestrel reading: the weather then, and t
-local card = nil            -- range card as the Nomad last worked it out
 local shot = nil            -- line of the last shot: { pos, dir, cam_pos, cam_dir, zoomed, t }
 local rested = false        -- true when weapon is braced on cover/ground
 local rng_fn = math.random
@@ -1206,26 +1204,6 @@ function run_solver(dist_override)
 	return pt, msg
 end
 
--- The Nomad copies its range card to your wrist. Rows: { range_m, elev_mil, wind_mil, tof, oor }.
-function write_card()
-	local prof = detect_weapon_profile()
-	local rows, step = {}, device_state.range_card_step
-	for i = 1, 10 do
-		local p = solve_programmed_target(nil, nil, i * step)
-		rows[i] = { range_m = i * step, elev_mil = p.elev_mil, wind_mil = p.wind1_mil, tof = p.tof, oor = p.oor }
-	end
-	local wind = (device_state.wind_auto and not reading) and -1 or device_state.prog_wind_speed
-	card = { wpn_id = prof.wpn_id, ammo = prof.ammo_sec, name = prof.name, wind = wind, clock = device_state.prog_wind_clock, rows = rows }
-	return card
-end
-
--- The card, when it is for the rifle and ammo in use. Second result: a card exists at all.
-function get_card()
-	if not card then return nil, false end
-	local prof = detect_weapon_profile()
-	return card.wpn_id == prof.wpn_id and card.ammo == prof.ammo_sec and card or nil, true
-end
-
 -- ----------------------------------------------------------------- spotter splash corrections
 local function xyz(v) return { x = v.x, y = v.y, z = v.z } end
 
@@ -1389,13 +1367,18 @@ local function on_weapon_zoom_in()
 end
 
 -- ----------------------------------------------------------------- events & keys
+local crossing = nil
+function get_crossing() return crossing end
+
 -- Two pings of the laser on the same target within some seconds: how fast it crosses, + = to the right.
+-- nil: not the same target, or the pings are too close together.
 function target_speed(a, b, source)
-	if not (a and type(source) == "string" and source:find("rangefinder", 1, true)) then return 0 end
+	if not (a and type(source) == "string" and source:find("rangefinder", 1, true)) then return nil end
 	local dt = (b.t - a.t) / 1000
-	if dt < 0.7 or dt > 10 or mabs(a.dist_m - b.dist_m) > 0.15 * b.dist_m then return 0 end
+	if dt < 0.7 or dt > 10 or mabs(a.dist_m - b.dist_m) > 0.15 * b.dist_m then return nil end
 	local v = msin(((b.azim_deg - a.azim_deg + 540) % 360 - 180) * PI / 180) * b.dist_m / dt
-	return mabs(v) >= 0.5 and mabs(v) <= 9 and mfloor(v * 10 + 0.5) / 10 or 0
+	if mabs(v) > 9 then return nil end
+	return mabs(v) >= 0.5 and mfloor(v * 10 + 0.5) / 10 or 0
 end
 
 local function on_range_called(e)
@@ -1409,7 +1392,8 @@ local function on_range_called(e)
 		azim_deg = e.azim_deg or (dev and dir_azimuth_deg(dev.cam_dir)) or 0,
 		t = zm_core.now(),
 	}
-	device_state.prog_target_ms = target_speed(prev, last_range_ping, e.source)
+	crossing = target_speed(prev, last_range_ping, e.source)
+	device_state.prog_target_ms = crossing or 0
 	-- Auto-sync Vector 21 LRF ping into programmed target state & handheld 3D calc LCD!
 	device_state.prog_range_m = mfloor((last_range_ping.dist_m or 300) + 0.5)
 	device_state.dir_auto     = true
@@ -1423,13 +1407,6 @@ local function on_range_called(e)
 	end
 end
 
-local function ui_call(name, ...)
-	local ok, ui = pcall(function() return zm_f11_dope_ui end)
-	if ok and type(ui) == "table" and type(ui[name]) == "function" then
-		pcall(ui[name], ...)
-	end
-end
-
 local function interactive_call(name, ...)
 	local ok, ui = pcall(function() return zm_f11_interactive_ui end)
 	if ok and type(ui) == "table" and type(ui[name]) == "function" then
@@ -1439,9 +1416,7 @@ end
 
 local function on_key_press(dik)
 	if not zm_core.enabled(FID) then return end
-	if dik == tonumber(cfg("key_dope", DEFAULT_KEY_DOPE)) then
-		ui_call("toggle")
-	elseif dik == tonumber(cfg("key_program", DEFAULT_KEY_PROGRAM)) then
+	if dik == tonumber(cfg("key_program", DEFAULT_KEY_PROGRAM)) then
 		interactive_call("toggle_active_device")
 	elseif dik == tonumber(cfg("key_kestrel", DEFAULT_KEY_KESTREL)) then
 		if is_holding_kestrel() and type(zm_f11_kestrel_ui) == "table" and type(zm_f11_kestrel_ui.cycle_page) == "function" then
@@ -1461,7 +1436,6 @@ zm_feature = {
 	id = FID,
 	name = "ui_mcm_menu_zm_f11",
 	defaults = {
-		key_dope = DEFAULT_KEY_DOPE,
 		key_kestrel = DEFAULT_KEY_KESTREL,
 		key_solver = DEFAULT_KEY_SOLVER,
 		key_program = DEFAULT_KEY_PROGRAM,
@@ -1481,7 +1455,6 @@ zm_feature = {
 	mcm_options = function()
 		return {
 			{ id = "desc", type = "desc", text = "ui_mcm_zm_f11_desc" },
-			{ id = "key_dope", type = "key_bind", val = 2, def = DEFAULT_KEY_DOPE },
 			{ id = "key_kestrel", type = "key_bind", val = 2, def = DEFAULT_KEY_KESTREL },
 			{ id = "key_solver", type = "key_bind", val = 2, def = DEFAULT_KEY_SOLVER },
 			{ id = "key_program", type = "key_bind", val = 2, def = DEFAULT_KEY_PROGRAM },
@@ -1507,7 +1480,6 @@ zm_feature = {
 	on_disable = function()
 		rested = false
 		last_scoped_cue_t = nil
-		ui_call("close")
 		interactive_call("close_all")
 		zm_core.dbg(FID, "disabled")
 	end,
@@ -1528,7 +1500,6 @@ zm_feature = {
 			cards[i] = n
 		end
 		t.cards = cards
-		t.range_card = card
 		if reading then
 			t.reading = {}
 			for k, v in pairs(reading) do t.reading[k] = v end
@@ -1538,7 +1509,7 @@ zm_feature = {
 
 	load = function(t)
 		rested, last_solution, last_range_ping, last_scoped_cue_t = false, nil, nil, nil
-		reading, card, shot = nil, nil, nil
+		reading, shot = nil, nil
 		gun_profiles, held_id = {}, nil
 		for k, v in pairs(DEFAULT_STATE) do device_state[k] = v end
 		target_cards = make_default_targets()
@@ -1550,7 +1521,6 @@ zm_feature = {
 				reading = t.reading
 				reading.t = zm_core.now() - (tonumber(reading.t) or 0)
 			end
-			if type(t.range_card) == "table" and type(t.range_card.rows) == "table" then card = t.range_card end
 			if type(t.gun_profiles) == "table" then
 				for k, v in pairs(t.gun_profiles) do
 					local id = tonumber(k)

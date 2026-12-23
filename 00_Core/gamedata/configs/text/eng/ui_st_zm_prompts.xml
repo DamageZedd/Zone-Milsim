@@ -82,10 +82,7 @@
 		<text>Program</text>
 	</string>
 	<string id="ui_st_zm_prompt_range">
-		<text>Range</text>
-	</string>
-	<string id="ui_st_zm_prompt_direction">
-		<text>Direction</text>
+		<text>Range, hold to follow</text>
 	</string>
 	<string id="ui_st_zm_prompt_mode">
 		<text>Mode</text>

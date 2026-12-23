@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="windows-1251"?>
 <string_table>
 	<string id="ui_mcm_menu_zm_f11">
-		<text>F11 Precision Ballistics &amp; DOPE</text>
+		<text>F11 Precision Ballistics</text>
 	</string>
 	<string id="ui_mcm_zm_f11_desc">
-		<text>Dynamic wind, atmospherics (temp/pressure/density altitude), Coriolis &amp; spin drift, Kestrel/Vector 21/Ballistic Solver devices, Wrist DOPE Card, spotter splash calls, and weapon resting.</text>
-	</string>
-	<string id="ui_mcm_zm_f11_key_dope">
-		<text>Wrist DOPE card key</text>
+		<text>Dynamic wind, atmospherics (temp/pressure/density altitude), Coriolis &amp; spin drift, Kestrel/Vector 21/Ballistic Solver devices, spotter splash calls, and weapon resting.</text>
 	</string>
 	<string id="ui_mcm_zm_f11_key_kestrel">
 		<text>Read Kestrel weather meter key</text>
@@ -37,13 +34,7 @@
 		<text>Enable weapon resting / bipod bracing</text>
 	</string>
 	<string id="ui_st_zm_f11_name">
-		<text>Ballistics &amp; DOPE</text>
-	</string>
-	<string id="ui_st_zm_f11_dope_title">
-		<text>WRIST DOPE CARD (MIL)</text>
-	</string>
-	<string id="ui_st_zm_f11_dope_no_kestrel">
-		<text>no wind, standard air</text>
+		<text>Ballistics</text>
 	</string>
 	<string id="ui_st_zm_f11_need_kestrel">
 		<text>You have no Kestrel weather meter.</text>
@@ -56,12 +47,6 @@
 	</string>
 	<string id="ui_st_zm_f11_age">
 		<text>%s ago</text>
-	</string>
-	<string id="ui_st_zm_f11_dope_empty">
-		<text>Empty.\n\nWork out a range card on the Nomad (RCard page).</text>
-	</string>
-	<string id="ui_st_zm_f11_dope_other">
-		<text>This card is for another rifle or ammo.\n\nWork out a new one on the Nomad (RCard page).</text>
 	</string>
 	<string id="ui_st_zm_f11_moving">
 		<text>%d m, moving %s %.1f m/s: hold %.1f mil ahead</text>
@@ -127,13 +112,13 @@
 		<text>Safran Vectronix Vector 21 Nite LRF</text>
 	</string>
 	<string id="st_zm_f06_lrf_pro_descr">
-		<text>Military Class 1M eye-safe laser rangefinder binocular with 360-degree digital magnetic compass, inclinometer, and internal red-LED reticle display.\n\n%c[ui_gray_2]REAL-LIFE DUAL-BUTTON CONTROLS:%c[default]\n- Equip in Slot 4 and aim through optics to activate the red-LED internal HUD.\n- [Home] (Right 'Dist' Button): Fire laser for Slope Distance, H/V Horizontal+Height, or Point-to-Point (P2P) distance &amp; bearing between two targets.\n- [End] (Left 'Azi' Button): Instant digital magnetic compass azimuth (deg &amp; 6400 MIL) + inclination angle.\n- [Insert] (Dist+Azi Mode): Cycle DIST -&gt; H/V -&gt; AZI+INCL -&gt; P2P (1-&gt;2) and toggle niGT dimmed NV LED mode.\n\n%c[ui_gray_2]RS-232 AUTO-LINK:%c[default]\nEvery lase automatically pushes Range, Inclination &amp; Azimuth into your Kestrel 5700X and Trimble Nomad ATragMX. Lase a walking target twice within a few seconds and the Nomad works out how far to aim ahead.</text>
+		<text>Military Class 1M eye-safe laser rangefinder binocular with 360-degree digital magnetic compass, inclinometer, and internal red-LED reticle display.\n\n%c[ui_gray_2]CONTROLS (WHILE LOOKING THROUGH):%c[default]\n- Fire key: range, bearing and angle. The bearing is always shown.\n- Hold it and follow someone, then let go: their speed.\n- Use key: next mode (range, horizontal and height, point to point).\n- With night vision on, the display dims by itself.\n\n%c[ui_gray_2]RS-232 AUTO-LINK:%c[default]\nEvery lase automatically pushes Range, Inclination &amp; Azimuth into your Kestrel 5700X and Trimble Nomad ATragMX. For a moving target the Nomad works out how far to aim ahead.</text>
 	</string>
 	<string id="st_zm_ballistic_calc">
 		<text>Trimble Nomad (Horus ATragMX)</text>
 	</string>
 	<string id="st_zm_ballistic_calc_descr">
-		<text>Ballistic computer, and the only device that knows YOUR rifle: every barrel shoots a little faster or slower than the book, and a worn one slower still. Fire at 200 m or more, watch the impact, open the True page and accept the speed. The RCard page is copied to your wrist card. It takes wind and air from the last Kestrel reading; without one it assumes no wind. Runs Horus ATragMX v4 (air density, powder temp, W1/W2 wind lag, aerodynamic jump, Coriolis at 51.4 N, Eotvos, spin drift, Mach/transonic DSF, kinetic energy &amp; moving-target lead).\n\n%c[ui_gray_2]LEFT-HAND OPERATION:%c[default]\nEquip in Slot 8 to hold in your left hand while keeping your rifle ready in your right hand.\n\n%c[ui_gray_2]PROGRAMMING (ON THE DEVICE, LIKE THE 3D PDA):%c[default]\nEquip it in the detector slot, then press [H] or choose Program in the inventory. The inventory closes, the Nomad comes up in your left hand and you program ATragMX on its own screen.\n  * Tabs: Gun | Atmos | Tgt (split input/solution) | RCard | True. Tab/E next tab, Q previous.\n  * W/S select, A/D adjust, Space/LMB accept, RMB/Backspace previous tab.\n  * 1 Sync Kestrel, 2 Sync Vector 21 LRF, 3 Auto-detect rifle and ammo, 4 Fn x5 coarse step, 5 Zero wind/lead.\n  * Esc or [H] to stop programming.</text>
+		<text>Ballistic computer, and the only device that knows YOUR rifle: every barrel shoots a little faster or slower than the book, and a worn one slower still. Fire at 200 m or more, watch the impact, open the True page and accept the speed. The RCard page is the range card for the rifle and ammo you carry. It takes wind and air from the last Kestrel reading; without one it assumes no wind. Runs Horus ATragMX v4 (air density, powder temp, W1/W2 wind lag, aerodynamic jump, Coriolis at 51.4 N, Eotvos, spin drift, Mach/transonic DSF, kinetic energy &amp; moving-target lead).\n\n%c[ui_gray_2]LEFT-HAND OPERATION:%c[default]\nEquip in Slot 8 to hold in your left hand while keeping your rifle ready in your right hand.\n\n%c[ui_gray_2]PROGRAMMING (ON THE DEVICE, LIKE THE 3D PDA):%c[default]\nEquip it in the detector slot, then press [H] or choose Program in the inventory. The inventory closes, the Nomad comes up in your left hand and you program ATragMX on its own screen.\n  * Tabs: Gun | Atmos | Tgt (split input/solution) | RCard | True. Tab/E next tab, Q previous.\n  * W/S select, A/D adjust, Space/LMB accept, RMB/Backspace previous tab.\n  * 1 Sync Kestrel, 2 Sync Vector 21 LRF, 3 Auto-detect rifle and ammo, 4 Fn x5 coarse step, 5 Zero wind/lead.\n  * Esc or [H] to stop programming.</text>
 	</string>
 	<string id="ui_mcm_zm_f11_finger">
 		<text>Kestrel and Nomad: move the finger with the mouse</text>

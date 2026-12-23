@@ -2,7 +2,7 @@
 local H = H
 local test, eq, ok = H.test, H.eq, H.ok
 
-local STUBS = { "DIK_keys", "rq_target", "actor_menu", "game", "device", "ray_pick", "ranks" }
+local STUBS = { "DIK_keys", "rq_target", "actor_menu", "game", "device", "ray_pick", "ranks", "key_bindings" }
 
 local function done()
 	for _, k in ipairs(STUBS) do rawset(_G, k, nil) end
@@ -161,17 +161,45 @@ test("f06 MCM rows and item strings exist in localization XML", function()
 	done()
 end)
 
-test("f06 Vector 21 dual-button Azi compass, H/V mode & Point-to-Point P2P", function()
+local function through(bind_fire)
+	rawset(_G, "key_bindings", { kWPN_FIRE = 1, kUSE = 2 })
+	zm_f06_rangefinding.looking = function() return true end
+	return function(bind, dik) local f = { ret_value = true } ; H.fire("on_before_key_press", dik or 337, bind, false, f) ; return f.ret_value end
+end
+
+test("f06 Vector 21: fire key lases, use key changes the mode, only while looking through", function()
 	setup({ inv = { zm_f06_lrf_pro = true }, ray_dist = 400 })
-	local az, inc = zm_f06_rangefinding.vector21_azi()
-	eq(az, 0)
-	eq(inc, 0)
+	local n = 0 ; zm_core.on("vector21_lased", function() n = n + 1 end, "core")
+	local key = through()
+	eq(key(1), false, "not a shot") ; eq(n, 1) ; eq(key(2, 33), false) ; eq(zm_f06_rangefinding.get_vector21_state().mode_name, "H / V")
+	eq(key(3), true, "other keys are left alone")
+	zm_f06_rangefinding.looking = function() return false end
+	eq(key(1), true) ; eq(key(2), true) ; eq(n, 1)
+	eq(zm_f06_rangefinding.request_range(), "estimate", "in the bag it measures nothing")
+	done()
+end)
+
+test("f06 Vector 21: hold, follow and let go gives the speed; a short click does not", function()
+	setup({ inv = { zm_f06_lrf_pro = true }, ray_dist = 300 })
+	H.load_script("zm_f11_ballistics").on_game_start()
+	local key, az = through(), 0
+	device = function() return { cam_pos = { x = 0, y = 0, z = 0 }, cam_dir = { x = math.sin(az), y = 0, z = math.cos(az) } } end
+	local F, B = zm_f06_rangefinding, zm_f11_ballistics
+	key(1) ; H.clock = H.clock + 200 ; H.fire("on_key_release", 337) ; eq(B.get_crossing(), nil)
+	H.clock = H.clock + 20000 ; key(1) ; H.clock = H.clock + 1000 ; ok(F.vector21_line():find("follow"))
+	H.clock = H.clock + 1000 ; az = 3 / 300 ; H.fire("on_key_release", 337)
+	eq(B.get_crossing(), 1.5) ; ok(F.vector21_line():find("right"))
+	H.clock = H.clock + 20000 ; key(1) ; H.clock = H.clock + 1500 ; H.fire("on_key_release", 337) ; eq(B.get_crossing(), 0)
+	done()
+end)
+
+test("f06 Vector 21 H/V mode & Point-to-Point", function()
+	setup({ inv = { zm_f06_lrf_pro = true }, ray_dist = 400 }) ; through()
 	eq(zm_f06_rangefinding.vector21_cycle_mode(), "H / V")
 	local src, d = zm_f06_rangefinding.request_range()
 	eq(src, "rangefinder_pro")
 	eq(d, 400)
-	eq(zm_f06_rangefinding.vector21_cycle_mode(), "AZI+INCL")
-	eq(zm_f06_rangefinding.vector21_cycle_mode(), "P2P (1->2)")
+	eq(zm_f06_rangefinding.vector21_cycle_mode(), "P2P 1->2")
 	local s1 = zm_f06_rangefinding.request_range()
 	eq(s1, "vector21_p2p_p1")
 	-- Aim East for Point 2 at 300m

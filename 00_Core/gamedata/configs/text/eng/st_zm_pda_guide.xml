@@ -48,11 +48,11 @@
 			\nMeasures live Zone atmospherics (Temperature, Barometric Pressure, Relative Humidity, Density Altitude) and impeller wind velocity/direction. Feeds real-time weather data directly into your ballistic solver.
 			\n \n%c[pda_green]How to Operate%c[ui_gray_1]
 			\n1. Equip the Kestrel 5700X in your %c[pda_white]Detector Slot%c[ui_gray_1] and press your Detector key (default: %c[pda_white]O%c[ui_gray_1]) to raise it in your left hand.
-			\n2. Click directly on the interactive keypad buttons (just like operating your PDA) to switch between %c[pda_white]Main Ballistics%c[ui_gray_1], %c[pda_white]Environment%c[ui_gray_1], and %c[pda_white]Target Card (A-J)%c[ui_gray_1].
+			\n2. Click directly on the interactive keypad buttons (just like operating your PDA) to switch between %c[pda_white]Main%c[ui_gray_1], %c[pda_white]Environment%c[ui_gray_1] and %c[pda_white]Target%c[ui_gray_1].
 			\n3. %c[pda_white]Wind Capture:%c[ui_gray_1] Face the impeller into the wind and press Capture to lock exact wind speed (m/s) and clock direction. Use %c[pda_white]W1 / W2%c[ui_gray_1] wind bracketing for gusty Zone conditions.
 			\n4. %c[pda_white]Backlight &amp; Power:%c[ui_gray_1] Use the lower-left Power button or upper-right Backlight button for night operations without blowing out NVGs.
 			\n \n%c[pda_green]Auto-Link%c[ui_gray_1]
-			\nAny wind or atmospheric reading captured on the Kestrel automatically syncs with your Trimble Nomad (ATragMX) and updates your active rifle's elevation and windage solution.
+			\nThe Kestrel measures only while it is in your hand. The Nomad works with its last reading, however old that is, so measure again when the wind changes.
 		</text>
 	</string>
 	<string id="encyclopedia_zone_milsim_kestrel_text2">
@@ -77,7 +77,7 @@
 			\n1. Equip in your %c[pda_white]Detector Slot%c[ui_gray_1] and press your Detector key (default: %c[pda_white]O%c[ui_gray_1]).
 			\n2. %c[pda_white]Auto-Detect Rifle:%c[ui_gray_1] The Nomad automatically reads your currently equipped rifle, loaded ammo type, muzzle velocity, ballistic coefficient, and sight height.
 			\n3. %c[pda_white]Gun / Atmo / Target Tabs:%c[ui_gray_1] Click the interactive screen tabs or keypad to review your Gun profile, sync Atmospherics from your Kestrel, or enter Target distance, azimuth, and inclination.
-			\n4. %c[pda_white]DOPE Range Card:%c[ui_gray_1] Open the Range Card view to generate a full 100 m to 1,000 m elevation and windage chart for rapid follow-up engagements.
+			\n4. %c[pda_white]Range Card:%c[ui_gray_1] Open the Range Card view to generate a full 100 m to 1,000 m elevation and windage chart for rapid follow-up engagements.
 			\n5. %c[pda_white]Truing (Cal MV / Cal DSF):%c[ui_gray_1] If long-range impacts consistently hit high or low, use Truing to calibrate Muzzle Velocity (supersonic) or Drop Scale Factor (transonic/subsonic).
 		</text>
 	</string>
@@ -99,11 +99,11 @@
 			\nSlot: %c[d_cyan]Binocular Slot (Slot 4)%c[ui_gray_1] | Hand: %c[pda_white]Two-Handed Optic%c[ui_gray_1]
 			\n \n%c[pda_green]Purpose%c[ui_gray_1]
 			\nMilitary-grade 7x42 laser rangefinder binocular with integrated digital magnetic compass (DMC), inclinometer, and Point-to-Point (P2P) measurement.
-			\n \n%c[pda_green]Dual-Button Operation%c[ui_gray_1]
-			\n1. Equip in your %c[pda_white]Binocular Slot%c[ui_gray_1] and draw with %c[pda_white]5%c[ui_gray_1]. Aim down sights (RMB) to look through the optic.
-			\n2. %c[pda_white]DIST Button (Right Index):%c[ui_gray_1] Fires the eye-safe Class 1 laser to measure exact slant distance up to 2,500 m.
-			\n3. %c[pda_white]AZI Button (Left Index):%c[ui_gray_1] Reads magnetic compass azimuth (degrees / mils) and vertical inclination angle (%c[pda_white]H/V mode%c[ui_gray_1]) for uphill/downhill cosine compensation.
-			\n4. %c[pda_white]Point-to-Point (P2P):%c[ui_gray_1] Lase Target A then Target B to measure the exact distance, bearing, and elevation difference between two distant landmarks or patrols.
+			\n \n%c[pda_green]Operation%c[ui_gray_1]
+			\n1. Equip in your %c[pda_white]Binocular Slot%c[ui_gray_1] and draw with %c[pda_white]5%c[ui_gray_1]. Aim (RMB) to look through. The bearing is always shown.
+			\n2. %c[pda_white]Fire key:%c[ui_gray_1] measures distance, bearing and angle of what the circle is on.
+			\n3. %c[pda_white]Hold the fire key%c[ui_gray_1] and follow a moving target, then let go: the Vector gives its speed and the Nomad works out the lead.
+			\n4. %c[pda_white]Use key:%c[ui_gray_1] next mode: range, horizontal and height, point to point (two shots give the distance between two places).
 			\n5. %c[pda_white]Automatic Solver Sync:%c[ui_gray_1] Every lased distance and azimuth is pushed straight into your Kestrel 5700X and Trimble Nomad target card.
 			\n6. %c[pda_white]Squad Radio Buddy Lasing:%c[ui_gray_1] When a companion carries a Tactical Radio, every Vector 21 laser ping automatically hands off target range and magnetic bearing over the squad net.
 		</text>

@@ -4,14 +4,12 @@
 	whenever the player zooms in with zm_f06_lrf_pro (Vector 21 Nite):
 	  - Center red LED laser pointing circle
 	  - Left & Right 4-digit red LED display fields (matching real Vector 21 optics!)
-	  - Supports DIST, H/V (Horizontal & Height), AZI+INCL, P2P (Point-to-Point 1->2),
-	    and niGT (dimmed night-vision LED brightness) modes!
+	  - Bearing and angle all the time; RANGE, H/V and P2P modes; dimmed while night vision is on
 --]]
 
 local HUD = nil
 local SHOWN = false
 local last_mode = nil
-local last_night = nil
 
 local function play_zm_sound(name)
 	if sound_object == nil or not (db and db.actor) then return end
@@ -51,11 +49,8 @@ function ZmVector21HUD:Refresh()
 	if not (zm_f06_rangefinding and type(zm_f06_rangefinding.get_vector21_state) == "function") then return end
 	local st = zm_f06_rangefinding.get_vector21_state()
 	if not st then return end
-	if last_mode == nil then
-		last_mode = st.mode
-		last_night = st.night_led == true
-	end
-	local nv = st.night_led == true
+	last_mode = last_mode or st.mode
+	local nv = type(item_device) == "table" and type(item_device.is_nv_active) == "function" and item_device.is_nv_active() == true
 	set_led_color(self.circle, nv)
 	set_led_color(self.left, nv)
 	set_led_color(self.right, nv)
@@ -65,15 +60,16 @@ function ZmVector21HUD:Refresh()
 	self.circle:SetText("( + )")
 	self.left:SetText(st.led_left or "----")
 	self.right:SetText(st.led_right or "----")
-	self.mode:SetText(string.format("VECTOR 21 [%s]  %s", st.mode_name or "DIST", nv and "niGT" or "DAY"))
-	self.sub:SetText(st.sub_line or "[Home]Dist  [End]Azi  [Ins]Mode")
+	local az, incl = zm_f06_rangefinding.vector21_heading()
+	self.mode:SetText(string.format("%s   %03d DEG   %+d", st.mode_name, az, incl))
+	self.sub:SetText(zm_f06_rangefinding.vector21_line())
 end
 
 function ZmVector21HUD:Update()
 	CUIScriptWnd.Update(self)
 	local tg = time_global()
 	if tg < self.next_t then return end
-	self.next_t = tg + 120
+	self.next_t = tg + 60
 	self:Refresh()
 end
 
@@ -97,15 +93,13 @@ end
 function refresh()
 	if zm_f06_rangefinding and type(zm_f06_rangefinding.get_vector21_state) == "function" then
 		local st = zm_f06_rangefinding.get_vector21_state()
-		local nv = st and st.night_led == true
-		if st and last_mode ~= nil and (st.mode ~= last_mode or nv ~= last_night) then
+		if st and last_mode ~= nil and st.mode ~= last_mode then
 			play_zm_sound("zm_vector21_mode")
 		else
 			play_zm_sound("zm_vector21_laser")
 		end
 		if st then
 			last_mode = st.mode
-			last_night = nv
 		end
 	end
 	if HUD and SHOWN then HUD:Refresh() end

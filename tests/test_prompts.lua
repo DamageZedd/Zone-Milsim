@@ -252,11 +252,11 @@ T("item hints: once per drawing, with the bound key", function()
 	fx.up = true ; tick(1000) ; eq(P.get_hint(), "[ui_st_zm_prompt_lmb] ui_st_zm_prompt_program") ; tick(9000) ; eq(P.get_hint(), nil)
 end)
 
-T("Vector 21 hint while aimed; unbound keys are left out", function()
-	boot({ ["zm/f06/key_mode"] = -1 })
+T("Vector 21 hint while aimed", function()
+	boot()
 	fx.weapon = gun(30, { _sec = "zm_f06_lrf_pro", _scope = true }) ; tick(1500) ; eq(P.get_hint(), nil)
 	fx.aim = true ; tick(300)
-	eq(P.get_hint(), "[Home] ui_st_zm_prompt_range  [End] ui_st_zm_prompt_direction")
+	eq(P.get_hint(), "[ui_st_zm_prompt_lmb] ui_st_zm_prompt_range  [F] ui_st_zm_prompt_mode")
 end)
 
 T("hints off, or key unbound: no hints", function()
@@ -287,7 +287,7 @@ T("every prompt string exists", function()
 	f = assert(io.open(H.SCRIPT_DIR .. "zm_prompts.script")) ; local s = f:read("*a") ; f:close()
 	local function need(id) ok(x:find('"ui_st_zm_prompt_' .. id .. '"', 1, true), "missing " .. id) end
 	for id in s:gmatch('gt%("([%l_]+)"%)') do need(id) end
-	for _, id in ipairs({ "lmb", "rmb", "mmb", "dials", "sight", "program", "range", "direction", "mode" }) do need(id) end
+	for _, id in ipairs({ "lmb", "rmb", "mmb", "dials", "sight", "program", "range", "mode" }) do need(id) end
 	for _, l in ipairs({ "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }) do need("limb_" .. l) end
 	for _, w in ipairs({ "internal", "arterial", "heavy", "bleeding", "fracture", "damage" }) do need("wound_" .. w) end
 	for _, k in ipairs({ "bandage", "tourniquet", "splint", "medkit", "surgery" }) do need("no_" .. k) end

@@ -70,10 +70,10 @@
 		<text>After a revive: temporary limp and aim shake until treated by a medic.</text>
 	</string>
 	<string id="ui_mcm_zm_core_f11_enabled">
-		<text>F11 Precision Ballistics &amp; DOPE</text>
+		<text>F11 Precision Ballistics</text>
 	</string>
 	<string id="ui_mcm_zm_core_f11_enabled_desc">
-		<text>Wind, atmospherics, Coriolis and spin drift, Kestrel/Vector 21/ballistic solver devices, wrist DOPE card, spotter splash calls and weapon resting.</text>
+		<text>Wind, atmospherics, Coriolis and spin drift, Kestrel/Vector 21/ballistic solver devices, spotter splash calls and weapon resting.</text>
 	</string>
 	<string id="ui_mcm_zm_core_f12_enabled">
 		<text>F12 Mag Check &amp; Barrel Heat</text>
