@@ -199,6 +199,12 @@ clean("f07 suppressive fire: every responding companion learns the enemies near 
 	eq(a.gw[50], nil, "already hostile") ; eq(b.gw[50], -3000, "made hostile") ; eq(e.gw[12], -3000)
 	eq(#ev.enemies, 1) ; eq(ev.enemies[1], 50)
 	local with = actor_menu.msgs[1]
+	-- marked enemies count as enemies at any distance, for companions only and for a while
+	local first = ev.enemies[1] ; local foe = H.objects[first]
+	local function eval(who) local fl = { override = false, result = false } ; H.fire("on_enemy_eval", who, foe, fl) ; return fl.result end
+	local mate = H.objects[core.get_companions()[1]]
+	eq(eval(mate), true) ; eq(eval(H.make_npc(900)), false)
+	H.clock = H.clock + 15000 ; eq(eval(mate), false)
 	eq(f.order_suppressive_fire(v(0, 0, 300)), 2, "answered with nobody there")
 	eq(#ev.enemies, 0)
 	eq(actor_menu.msgs[2], with, "the answer does not give enemies away")
@@ -328,4 +334,22 @@ clean("f07 ringing ears: the radio answer to a laser ping is lost without the Co
 	eq(f.on_vector21_lased({ range = 300, azimuth = 10, now = 10000 }), false)
 	db.actor._items.zm_comtac = true
 	eq(f.on_vector21_lased({ range = 300, azimuth = 10, now = 10100 }), true, "no cooldown from the lost one")
+end)
+
+test("f07 the spotter calls a kill and a hit that did not kill, once, and not up close", function()
+	local core, f = start({}, { items = {} })
+	IsStalker, IsMonster = function(o) return o._foe == true or o._mate == true end, function() return false end
+	local mate = make_mate(41, v(3, 0, 0)) ; mate._mate = true ; H.objects[41] = mate ; H.add_companion_squad(1, { 41 })
+	H.load_script("zm_f06_rangefinding").on_game_start()
+	local calls = {}
+	core.on("f07_kill_called", function(id) calls[#calls + 1] = "down " .. id end, "core") ; core.on("f07_hit_called", function(id) calls[#calls + 1] = "up " .. id end, "core")
+	local function foe(id, d) local n = H.make_npc(id, { pos = v(0, 0, d) }) ; n._foe, n._up = true, true ; function n:alive() return self._up end ; H.objects[id] = n ; return n end
+	local function run(ms) for _ = 1, ms / 100 do H.clock = H.clock + 100 ; H.fire("actor_on_update") end end
+	local a, b, c = foe(61, 300), foe(62, 200), foe(63, 15)
+	H.fire("bullet_on_impact", { parent_id = 0, target_id = 61 }) ; a._up = false ; run(300) ; eq(calls[1], "down 61") ; ok(db.actor._news[#db.actor._news]:find("Mate41", 1, true))
+	H.fire("bullet_on_impact", { parent_id = 0, target_id = 62 }) ; ok(f.calls_hit(62)) ; run(1000) ; eq(calls[2], "up 62") ; run(500) ; eq(#calls, 2, "once")
+	b._up = false ; run(300) ; eq(calls[3], "down 62", "bled out a moment later")
+	H.fire("bullet_on_impact", { parent_id = 0, target_id = 63 }) ; c._up = false ; run(1000) ; eq(#calls, 3, "too near to need it")
+	H.fire("bullet_on_impact", { parent_id = 7, target_id = 62 }) ; run(1000) ; eq(#calls, 3, "not your bullet")
+	IsStalker, IsMonster = nil, nil
 end)

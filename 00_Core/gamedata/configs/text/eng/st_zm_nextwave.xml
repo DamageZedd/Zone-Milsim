@@ -1,34 +1,34 @@
 <?xml version="1.0" encoding="windows-1251"?>
 <string_table>
 	<string id="ui_st_zm_f11_wind_calm">
-		<text>Dead calm (smoke rises straight)</text>
+		<text>Dead calm</text>
 	</string>
 	<string id="ui_st_zm_f11_wind_light">
-		<text>Light air (faint leaf stir)</text>
+		<text>Light air, leaves stir</text>
 	</string>
 	<string id="ui_st_zm_f11_wind_leaves">
-		<text>Light breeze (leaves rustle, grass tips sway)</text>
+		<text>Light breeze, leaves rustle</text>
 	</string>
 	<string id="ui_st_zm_f11_wind_grass">
-		<text>Moderate breeze (tall grass bends, light dust)</text>
+		<text>Breeze, tall grass bends</text>
 	</string>
 	<string id="ui_st_zm_f11_wind_dust">
-		<text>Fresh wind (brush sways, dust and debris lift)</text>
+		<text>Fresh wind, bushes sway</text>
 	</string>
 	<string id="ui_st_zm_f11_wind_strong">
-		<text>Strong wind (trees bend, heavy dust and grit)</text>
+		<text>Strong wind, trees bend</text>
 	</string>
 	<string id="ui_st_zm_f11_mirage_calm">
-		<text>Mirage: flat / minimal shimmer</text>
+		<text>Mirage: flat</text>
 	</string>
 	<string id="ui_st_zm_f11_mirage_boil">
-		<text>Mirage: vertical boil (head/tail wind)</text>
+		<text>Mirage: boils upwards</text>
 	</string>
 	<string id="ui_st_zm_f11_mirage_drift">
-		<text>Mirage: drifting %s (~%d deg)</text>
+		<text>Mirage: %s ~%d deg</text>
 	</string>
 	<string id="ui_st_zm_f11_mirage_streak">
-		<text>Mirage: flat streaking %s</text>
+		<text>Mirage: streaks %s</text>
 	</string>
 	<string id="ui_st_zm_f11_wind_cue_msg">
 		<text>%s | %d o'clock | %s</text>

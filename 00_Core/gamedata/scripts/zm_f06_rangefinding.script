@@ -28,7 +28,7 @@ local V21_MODES = { "RANGE", "H / V", "P2P 1->2" }
 local v21_state = {
 	mode      = 1,       -- 1=RANGE, 2=H/V, 3=P2P
 	mode_name = V21_MODES[1],
-	led_left  = "----",
+	led_left  = nil,     -- nil: the live bearing
 	led_right = "----",
 	sub_line  = nil,     -- result line, shown until sub_until
 	sub_until = 0,
@@ -50,7 +50,8 @@ local practice = 0
 local pending_call = nil -- { due_ms, dist_m, by_id, rank_err }
 local rng_fn = math.random
 local follow = nil       -- { dik, t }: the fire key is held on a target
-local FOLLOW_MS, RESULT_MS = 800, 8000
+local FOLLOW_MS, RESULT_MS, REPEAT_MS = 800, 8000, 120
+local used = { t = 0 }
 
 -- Test hook: fn() -> float in [0, 1).
 function set_rng(fn) rng_fn = fn or math.random end
@@ -233,7 +234,7 @@ function vector21_cycle_mode()
 	v21_state.mode = v21_state.mode % #V21_MODES + 1
 	v21_state.mode_name = V21_MODES[v21_state.mode]
 	v21_state.p2p_p1 = nil
-	v21_state.led_left, v21_state.led_right = "----", "----"
+	v21_state.led_left, v21_state.led_right = nil, "----"
 	v21_state.sub_line = nil
 	refresh_v21_hud()
 	return v21_state.mode_name
@@ -267,7 +268,7 @@ function request_range()
 	local true_d
 	if lrf_sec == LRF_PRO then true_d = beam_range(lrf_max) else true_d = trace_range(lrf_max) end
 	if not true_d then
-		v21_state.led_left, v21_state.led_right = "----", "----"
+		v21_state.led_left, v21_state.led_right = nil, "----"
 		refresh_v21_hud()
 		hud_msg(gt("ui_st_zm_f06_no_target"))
 		return nil
@@ -294,7 +295,6 @@ function request_range()
 					v21_state.led_left  = "P1 OK"
 					v21_state.led_right = sformat("%04dm", rounded)
 					result("NOW THE SECOND POINT")
-					hud_msg(sformat("Vector 21 P2P: Point 1 locked (%dm) - lase Point 2", rounded))
 					refresh_v21_hud()
 					return "vector21_p2p_p1", rounded
 				else
@@ -307,7 +307,6 @@ function request_range()
 					v21_state.led_left  = sformat("%04dm", d3)
 					v21_state.led_right = sformat("%03dd %+dm", p_az, p_dh)
 					result(sformat("P2P 1->2: %dm | Az %03d deg | dH %+dm", d3, p_az, p_dh))
-					hud_msg(sformat("Vector 21 P2P: %d m | Az %03d deg | dH %+d m", d3, p_az, p_dh))
 					refresh_v21_hud()
 					return "vector21_p2p", d3
 				end
@@ -316,11 +315,11 @@ function request_range()
 			if v21_state.mode == 2 then
 				v21_state.led_left  = sformat("H %04d", horiz)
 				v21_state.led_right = sformat("V %+04d", vert)
-				result(sformat("HORIZ %dm | VERT %+dm", horiz, vert))
+				result(sformat("SLANT %d m", rounded))
 			else
-				v21_state.led_left  = sformat("%03d DEG", az_i)
+				v21_state.led_left  = nil      -- the live bearing
 				v21_state.led_right = sformat("%04d m", rounded)
-				result(sformat("SLANT %dm | HORIZ %dm | INCL %+.0fd", rounded, horiz, incl_deg))
+				result(sformat("LEVEL %d m", horiz))
 			end
 			local hit_pos = nil
 			if dev and dev.cam_pos and dev.cam_dir then
@@ -331,8 +330,6 @@ function request_range()
 				}
 			end
 			refresh_v21_hud()
-			local msg = sformat(gt("ui_st_zm_f06_lrf_pro"), rounded, incl_deg, horiz, az_i)
-			hud_msg(msg)
 			zm_core.emit("f06_range_called", {
 				dist_m = horiz, slant_m = rounded, incl_deg = incl_deg, azim_deg = azim_deg,
 				by_id = 0, source = "rangefinder_pro",
@@ -386,6 +383,10 @@ local function on_before_key_press(dik, bind, dis, flags)
 	if bind ~= key_bindings.kWPN_FIRE and bind ~= key_bindings.kUSE then return end
 	if not zm_core.enabled(FID) or not looking() then return end
 	flags.ret_value = false
+	local t = zm_core.now()
+	local again = used.dik == dik and t - used.t < REPEAT_MS      -- one press can come in twice
+	used.dik, used.t = dik, t
+	if again then return end
 	if bind == key_bindings.kUSE then
 		vector21_cycle_mode()
 	elseif request_range() == "rangefinder_pro" then
@@ -407,14 +408,12 @@ local function on_key_release(dik)
 	refresh_v21_hud()
 end
 
--- Bottom line of the display: following, the last result, or what the keys do.
+-- Bottom line of the display: following, or the last result.
 function vector21_line()
 	local t = zm_core.now()
 	if follow and t - follow.t >= 300 then return gt("ui_st_zm_f06_v21_follow") end
 	if v21_state.sub_line and t < v21_state.sub_until then return v21_state.sub_line end
-	local P = rawget(_G, "zm_prompts")
-	if type(P) ~= "table" or type(P.bind_name) ~= "function" then return "" end
-	return sformat(gt("ui_st_zm_f06_v21_hint"), P.bind_name("kWPN_FIRE"), P.bind_name("kUSE"))
+	return ""
 end
 
 function vector21_heading()

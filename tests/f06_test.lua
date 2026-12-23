@@ -171,7 +171,7 @@ test("f06 Vector 21: fire key lases, use key changes the mode, only while lookin
 	setup({ inv = { zm_f06_lrf_pro = true }, ray_dist = 400 })
 	local n = 0 ; zm_core.on("vector21_lased", function() n = n + 1 end, "core")
 	local key = through()
-	eq(key(1), false, "not a shot") ; eq(n, 1) ; eq(key(2, 33), false) ; eq(zm_f06_rangefinding.get_vector21_state().mode_name, "H / V")
+	eq(key(1), false, "not a shot") ; eq(n, 1) ; eq(key(2, 33), false) ; eq(key(2, 33), false, "comes in twice") ; eq(zm_f06_rangefinding.get_vector21_state().mode_name, "H / V")
 	eq(key(3), true, "other keys are left alone")
 	zm_f06_rangefinding.looking = function() return false end
 	eq(key(1), true) ; eq(key(2), true) ; eq(n, 1)

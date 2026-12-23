@@ -97,7 +97,7 @@ function key_name(dik)
 	return ok and type(n) == "string" and n ~= "" and n or tostring(dik)
 end
 
-function bind_name(name)
+local function bind_name(name)
 	local ok, dik = pcall(E.bind_dik, name)
 	return key_name(ok and dik) or "?"
 end

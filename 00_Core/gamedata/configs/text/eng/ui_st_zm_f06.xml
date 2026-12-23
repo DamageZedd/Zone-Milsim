@@ -18,9 +18,6 @@
 	<string id="ui_mcm_zm_f06_show_mildot">
 		<text>Show mil-dot reference</text>
 	</string>
-	<string id="ui_st_zm_f06_v21_hint">
-		<text>[%s] RANGE, HOLD TO FOLLOW   [%s] MODE</text>
-	</string>
 	<string id="ui_st_zm_f06_v21_left">
 		<text>MOVES LEFT %.1f m/s</text>
 	</string>
@@ -44,9 +41,6 @@
 	</string>
 	<string id="ui_st_zm_f06_lrf">
 		<text>LRF: %d m</text>
-	</string>
-	<string id="ui_st_zm_f06_lrf_pro">
-		<text>Vector 21: %d m | Incl %+.0f deg (Horiz %d m) | Az %d deg</text>
 	</string>
 	<string id="ui_st_zm_f06_spotter_wait">
 		<text>Spotter ranging...</text>

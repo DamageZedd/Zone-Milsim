@@ -123,4 +123,16 @@
 	<string id="st_zm_f07_radio_descr">
 		<text>A short-range squad radio. While it is in your inventory, companions out of earshot report contacts over the radio.</text>
 	</string>
+	<string id="ui_st_zm_f07_down">
+		<text>Target down, %s meters.</text>
+	</string>
+	<string id="ui_st_zm_f07_still_up">
+		<text>Hit! Still up, %s meters.</text>
+	</string>
+	<string id="ui_mcm_zm_f07_call_hits">
+		<text>Spotter calls your hits and kills</text>
+	</string>
+	<string id="ui_mcm_zm_f07_call_hits_desc">
+		<text>From 40 m on, a companion near you or on the radio says whether the one you hit is down or still up.</text>
+	</string>
 </string_table>

@@ -850,7 +850,7 @@ function ZmNomadProgramUI:Refresh()
 			local new_mv = B.calibrate_mv(ds.true_obs_range_m, ds.true_obs_elev_mil)
 			local new_dsf, pred_mil = B.calibrate_dsf(ds.true_obs_range_m, ds.true_obs_elev_mil)
 			local lines = {
-				ds.true_splash and " TRUING: FROM LAST IMPACT" or " TRUING DROP (MV / DSF)",
+				ds.true_splash and " TRUING: FROM LAST IMPACT" or " NO IMPACT SEEN: BY HAND",
 				sformat("%sObs Rng:  %4d m", sel(1), ds.true_obs_range_m),
 				sformat("%sObs Drop: %5.2f MIL", sel(2), ds.true_obs_elev_mil),
 				sformat(" Pred Drp: %5.2f MIL", pred_mil or 0),

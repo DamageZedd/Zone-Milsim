@@ -4,6 +4,21 @@ All notable changes to **Zone Milsim** are documented in this file.
 
 ## [Unreleased]
 
+### Changed: every device has a job
+- **Kestrel** is the only source of wind and air. It measures while you hold it; the last reading stays and gets old. Its own solution uses the rifle's book speed.
+- **Nomad** is the only device that knows your rifle. Rifles differ by up to 4 % in bullet speed and lose up to 12 % when worn; the 100 m zero stays exact. One impact seen by you or your spotter fills the True page. It also gives the lead for moving targets and the range card.
+- **Vector 21** works like binoculars: fire key lases, holding it while you follow somebody gives their speed, the use key changes the mode, the bearing is always shown, the display dims with night vision. The Home, End and Insert keys are no longer needed. It measures only while you look through it.
+- **Your hands turn the dials.** The text at a dial shows what the devices ask for, for example `U 0.0 > U 0.9`. MCM option **Devices turn the scope dials** (off) brings the old way back.
+- **Suppressive fire** works: companions learn about the enemies near the mark and engage, and those keep their heads down.
+- **Contact reports by radio** put a dot on the reported place for 8 seconds.
+- **Ringing ears** drown out shouted reports; radio reports need the ComTac.
+- **A hot barrel** opens the group. **Bracing** lowers recoil.
+- **Broken bones** make you limp or shake until splinted. You are told when a medic is coming and when a companion stays injured.
+- Dry run: new stages for the Nomad and for a long shot with every device and with each one missing.
+
+### Removed
+- The 2D range card and its key; the Nomad has the range card.
+
 ### Added
 - **F01 companions fall back to a camp (`zm_f01_camp`):** Story companions such as Hip and Fanatic now go down as well. When nobody helps in time they fall back to the nearest friendly camp and wait there until you fetch them; ordinary companions die. Option: **When a companion is not helped in time**. They call out the time left, by radio when far away. Enemies ignore a downed companion, and time stands still while you treat or drag them.
 - **Revive prompt:** a downed companion with nothing to treat shows **[F] Revive**. One medkit gets them up.

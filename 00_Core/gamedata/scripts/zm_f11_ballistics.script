@@ -1247,10 +1247,13 @@ local function on_bullet_impact(bullet)
 	local actor_id = (type(AC_ID) == "number") and AC_ID or 0
 	if bullet.parent_id ~= actor_id or not bullet.position then return end
 	local seen = shot and zm_core.now() - shot.t < 4000 and shot or nil
-	if seen then learn_from(seen, bullet.position) end
+	if seen and seen.landed then return end      -- it bounced on: only where it struck first counts
+	if seen then learn_from(seen, bullet.position) ; seen.landed = true end
 	if not (zm_f06_rangefinding and type(zm_f06_rangefinding.find_spotter) == "function") then return end
 	local comp_id = zm_f06_rangefinding.find_spotter()
 	if not comp_id then return end
+	local C = rawget(_G, "zm_f07_callouts")
+	if type(C) == "table" and type(C.calls_hit) == "function" and C.calls_hit(bullet.target_id) then return end      -- "down" or "still up" instead
 	-- where you aimed when the shot broke, not where the recoil left you
 	local dev = seen or type(device) == "function" and device() or nil
 	if not (dev and dev.cam_pos and dev.cam_dir) then return end

@@ -16,7 +16,7 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 | **F08** | Suppression & Cover | Bullet fly-by and impact suppression, recoil scaling, blur (Dynamic Suppression compatible), and AI cover reaction. |
 | **F09** | IR Friend-or-Foe & FF Discipline | NVG-visible IR strobes on companions, friendly-fire strike tracking, and goodwill penalties. |
 | **F10** | Lasting Injuries | Post-revive limp and weapon aim shake until treated with medkit, medic, or surgery. |
-| **F11** | Precision Ballistics, DOPE & Handheld Devices | Full atmospheric density, wind drift, Coriolis, Eötvös, spin drift, DOPE cards, weapon resting, spotter splash calls, and physical **Kestrel 5700X** & **Trimble Nomad (ATragMX)** handheld devices (`D_CUSTOM` 3D LCD cycling + Living Devices dynamic screen light). |
+| **F11** | Precision Ballistics & Handheld Devices | Full atmospheric density, wind drift, Coriolis, Eötvös, spin drift, weapon resting, spotter splash calls, and physical **Kestrel 5700X** & **Trimble Nomad (ATragMX)** handheld devices (`D_CUSTOM` 3D LCD cycling + Living Devices dynamic screen light). |
 | **F12** | Magazine Feel & Barrel Heat | Quick magazine weight/round-count feel checks and sustained-fire barrel heat accumulation with optic mirage. |
 | **F13** | Hearing Trauma & Active ComTacs | Unsuppressed gunfire acoustic trauma/ringing with attenuation from earplugs and **3M Peltor ComTac V** active headsets. |
 

@@ -58,10 +58,10 @@ function ZmVector21HUD:Refresh()
 	set_led_color(self.sub, nv)
 
 	self.circle:SetText("( + )")
-	self.left:SetText(st.led_left or "----")
 	self.right:SetText(st.led_right or "----")
 	local az, incl = zm_f06_rangefinding.vector21_heading()
-	self.mode:SetText(string.format("%s   %03d DEG   %+d", st.mode_name, az, incl))
+	self.left:SetText(st.led_left or string.format("%03d DEG", az))
+	self.mode:SetText(string.format("%s   INCL %+d", st.mode_name, incl))
 	self.sub:SetText(zm_f06_rangefinding.vector21_line())
 end
 

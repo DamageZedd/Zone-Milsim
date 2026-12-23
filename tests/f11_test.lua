@@ -365,6 +365,8 @@ test("f11 Nomad learns a worn rifle from one seen impact and then hits; without 
 	end
 	local before = aim(400) ; ok(before < -0.08, "low without truing: " .. before)
 	local ds = B.get_device_state() ; ok(ds.true_splash) ; eq(ds.true_obs_range_m, 400)
+	local obs = ds.true_obs_elev_mil ; H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 900, position = { x = 0, y = -3, z = 480 } })
+	eq(ds.true_obs_elev_mil, obs, "a ricochet teaches nothing")
 	local mv = B.calibrate_mv(ds.true_obs_range_m, ds.true_obs_elev_mil)
 	ok(math.abs(mv / (830 * f) - 1) < 0.01, "learned " .. mv .. " real " .. 830 * f)
 	B.set_weapon_truing(11, { mv = mv })

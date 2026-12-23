@@ -306,6 +306,19 @@ local function creatures_near(point, actor)
 	return list
 end
 
+-- Companions leave enemies alone beyond some distance. Not the ones you ordered them to fight.
+local ENGAGE_MS = 15000
+local targets = {}     -- [enemy id] = until
+
+local function on_enemy_eval(obj, enemy, flags)
+	if not next(targets) or type(flags) ~= "table" then return end
+	local id = safe(enemy, "id")
+	local t = id and targets[id]
+	if not t then return end
+	if zm_core.now() >= t then targets[id] = nil return end
+	if zm_core.is_companion(safe(obj, "id")) and not zm_core.is_npc_downed(safe(obj, "id")) then flags.override, flags.result = true, true end
+end
+
 -- Makes the companion know and fight the enemies near the point. Adds their ids to enemies.
 local function point_out(npc, list, enemies, now)
 	for _, c in ipairs(list) do
@@ -319,6 +332,7 @@ local function point_out(npc, list, enemies, now)
 			safe(npc, "enable_memory_object", c.obj, true)
 			if not c.told then
 				c.told = true
+				targets[c.id] = now + ENGAGE_MS
 				enemies[#enemies + 1] = c.id
 			end
 			local t = last_contact[c.id]
@@ -432,6 +446,65 @@ function on_vector21_lased(e)
 	return true
 end
 
+-- ------------------------------------------------------------- the spotter on your shots
+-- Your bullet hit somebody: a moment later the companion beside you (or on the radio) says
+-- whether they are down. Only from KILL_MIN_M on: nearer than that you see it yourself.
+local KILL_MIN_M, JUDGE_MS, WATCH_MS = 40, 500, 4000
+local watched = {}     -- [id] = { t, d, told }
+
+local function alive_creature(id)
+	local o = level and level.object_by_id and level.object_by_id(id)
+	if not o or not (IsStalker(o) or IsMonster(o)) then return nil end
+	return safe(o, "alive") == true, o
+end
+
+local function on_bullet_impact(b)
+	local id = b and b.parent_id == zm_core.ACTOR_ID and tonumber(b.target_id)
+	if not id or id == zm_core.ACTOR_ID or id >= 65535 or not zm_core.enabled(FID) or not cfg("call_hits") then return end
+	local up, o = alive_creature(id)
+	if not up or zm_core.is_companion(id) then return end
+	local now, w = zm_core.now(), watched[id]
+	if w then w.t = now ; if now - w.first > WATCH_MS then w.told = nil ; w.first = now end return end
+	local d = db.actor and zm_core.dist(safe(o, "position"), safe(db.actor, "position"))
+	if d and d >= KILL_MIN_M then watched[id] = { t = now, first = now, d = d } end
+end
+
+local function call_hit(text_id, d, ev, id)
+	local actor = db and db.actor
+	local apos = actor and safe(actor, "position")
+	if not apos then return end
+	local F = zm_core.enabled("f06") and _G.zm_f06_rangefinding
+	local by = type(F) == "table" and F.find_spotter and level.object_by_id(F.find_spotter() or 65535) or nil
+	local via_radio = false
+	if not by then by, via_radio = find_radio_buddy(actor, apos), true end
+	if not by or not can_hear(via_radio) then return end
+	local text = string.format(tr(text_id), round_dist(d) or floor(d + 0.5))
+	if via_radio then text = tr("ui_st_zm_f07_radio") .. text end
+	announce(by, actor, text)
+	if type(actor_menu) == "table" and not cfg("center_text") then pcall(actor_menu.set_msg, 1, text, 4) end
+	zm_core.emit(ev, id, d, by:id())
+end
+
+function judge_hits(now)
+	if not next(watched) then return end
+	now = now or zm_core.now()
+	for id, w in pairs(watched) do
+		local up = alive_creature(id)
+		if up == false then
+			watched[id] = nil
+			call_hit("ui_st_zm_f07_down", w.d, "f07_kill_called", id)
+		elseif up == nil or now - w.t > WATCH_MS then
+			watched[id] = nil
+		elseif not w.told and now - w.t >= JUDGE_MS then
+			w.told = true
+			call_hit(zm_core.is_npc_downed(id) and "ui_st_zm_f07_down" or "ui_st_zm_f07_still_up", w.d, "f07_hit_called", id)
+		end
+	end
+end
+
+-- True while a hit of yours is being called: no correction of the impact on top of it.
+function calls_hit(target_id) return cfg("call_hits") and zm_core.enabled(FID) and watched[tonumber(target_id) or -1] ~= nil end
+
 local function on_key_press(dik)
 	if not zm_core.enabled(FID) then return end
 	if dik == tonumber(cfg("key_suppress") or DEFAULT_KEY_SUPPRESS) then
@@ -447,7 +520,7 @@ zm_feature = {
 	defaults = {
 		use_clock = false, voice_m = 60, radio_m = 1000, max_dist_m = 300,
 		contact_cd_s = 30, global_cd_s = 4, need_sight = true, voice = true,
-		center_text = false, contact_dot = true, key_suppress = DEFAULT_KEY_SUPPRESS,
+		center_text = false, contact_dot = true, call_hits = true, key_suppress = DEFAULT_KEY_SUPPRESS,
 	},
 
 	mcm_options = function()
@@ -459,6 +532,7 @@ zm_feature = {
 			{ id = "voice", type = "check", val = 1, def = true },
 			{ id = "center_text", type = "check", val = 1, def = false },
 			{ id = "contact_dot", type = "check", val = 1, def = true },
+			{ id = "call_hits", type = "check", val = 1, def = true },
 			{ id = "voice_m", type = "track", val = 2, min = 10, max = 200, step = 5, def = 60 },
 			{ id = "radio_m", type = "track", val = 2, min = 100, max = 2000, step = 50, def = 1000 },
 			{ id = "max_dist_m", type = "track", val = 2, min = 50, max = 600, step = 25, def = 300 },
@@ -483,11 +557,14 @@ zm_feature = {
 	end,
 }
 
-local function on_net_destroy() dots = {} end
+local function on_net_destroy() dots, watched, targets = {}, {}, {} end
 
 function on_game_start()
 	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
 	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
+	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)
+	zm_core.tick(FID, 100, judge_hits)
 	zm_core.on("vector21_lased", on_vector21_lased, FID)
 	zm_core.tick(FID, SCAN_MS, scan)
 	zm_core.tick(FID, 250, show_dots)

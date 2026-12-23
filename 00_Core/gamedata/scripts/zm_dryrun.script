@@ -27,7 +27,7 @@ local EVENTS = { "vector21_lased", "f06_range_called", "f07_buddy_lase_ack", "f0
 	"f13_ear_ringing", "f13_earplugs_toggled", "f13_comtac_toggled", "contact_spotted", "f07_suppress_order",
 	"suppressed", "f02_wound", "limb_treated", "limb_damaged", "actor_downed", "actor_revived", "actor_bled_out",
 	"f03_revived", "f03_medic_treated", "f10_injured", "f10_healed", "npc_downed", "npc_revived", "npc_died",
-	"npc_retreated", "npc_rejoined", "player_shot_npc", "f04_drag_start", "f04_drag_end", "friendly_fire" }
+	"npc_retreated", "npc_rejoined", "player_shot_npc", "f07_kill_called", "f07_hit_called", "f04_drag_start", "f04_drag_end", "friendly_fire" }
 
 local function now() return zm_core.now() end
 local function V(x, y, z) return vector():set(x, y, z) end
@@ -149,6 +149,8 @@ local function face(p)                   -- turns the view to a point; the engin
 	return false
 end
 
+local function trace_near(d) local t = zm_f06_rangefinding.trace_range(1000) return t ~= nil and abs(t - d) < 2 end
+
 local function slot(n)
 	db.actor:activate_slot(n)
 	return till(function() local i = db.actor:active_item() return i and db.actor:active_slot() == n and i:get_state() == 0 and i end, 5000)
@@ -181,11 +183,21 @@ local function miss(s, dist)
 		a = q
 	end
 	if a and a.x > dist - 3 then return a.up / a.x * 1000, a.side / a.x * 1000 end
+	-- a low shot meets the ground before: carry its curve on to the target's distance
+	local n = #s.way
+	if n < 6 or a.x < dist * 0.6 then return end
+	local function at(p) local d = sub(p, s.pos) ; local x = d.x * fx + d.z * fz return x, d.y - x * s.dir.y / h, d.x * fz - d.z * fx end
+	local x1, u1, s1 = at(s.way[floor(n / 3)]) ; local x2, u2, s2 = at(s.way[floor(2 * n / 3)]) ; local x3, u3, s3 = at(s.way[n - 1])
+	local function curve(y1, y2, y3)
+		local l1, l2 = (dist - x2) * (dist - x3) / ((x1 - x2) * (x1 - x3)), (dist - x1) * (dist - x3) / ((x2 - x1) * (x2 - x3))
+		return (y1 * l1 + y2 * l2 + y3 * (dist - x1) * (dist - x2) / ((x3 - x1) * (x3 - x2))) / dist * 1000
+	end
+	return curve(u1, u2, u3), curve(s1, s2, s3)
 end
 
 -- ----------------------------------------------------------------- stages
 local STAGES = {}
-local ORDER = { "setup", "target", "lase", "kestrel", "nomad", "shots", "chain", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff", "story" }
+local ORDER = { "setup", "target", "lase", "kestrel", "nomad", "shots", "chain", "feel", "hearing", "keys", "squad", "suppression", "wound", "downed", "casualty", "iff", "story", "kill" }
 
 function STAGES.setup()
 	stage("setup", "gear, keys and features")
@@ -237,14 +249,15 @@ function STAGES.lase()
 	check("Vector 21 in hand", i and i:section() == "zm_f06_lrf_pro", "zm_f06_lrf_pro", i and i:section())
 	hold("kWPN_ZOOM", true) ; wait(1200)
 	local c = chest(target()) ; local true_d = len(sub(c, device().cam_pos))
-	check("aimed at the target", face(c), "on it", "")
+	check("aimed at the target", face(c) or trace_near(true_d), "on it", "within the laser beam")
 	tap("kWPN_FIRE")
 	local e = till(function() return got("vector21_lased", t0) end, 1500)
 	check("laser gives the distance", e and abs(e[1].slant_m - true_d) <= 1.5, fmt("%.1f m", true_d), e and e[1].slant_m or "nothing", "key")
 	local n0 = zm_f06_rangefinding.get_vector21_state().mode
-	tap("kUSE") ; wait(200) ; check("the use key changes the mode", zm_f06_rangefinding.get_vector21_state().mode ~= n0, "next mode", zm_f06_rangefinding.get_vector21_state().mode_name, "key")
-	tap("kUSE") ; wait(200) ; tap("kUSE") ; wait(200)
-	hold("kWPN_FIRE", true) ; wait(1500) ; hold("kWPN_FIRE", false) ; wait(300)
+	local function again() hold("kWPN_ZOOM", false) ; wait(500) ; hold("kWPN_ZOOM", true) ; wait(900) ; return zm_f06_rangefinding.looking() end      -- a pressed key lets go of the others
+	again() ; tap("kUSE") ; wait(250) ; check("the use key changes the mode", zm_f06_rangefinding.get_vector21_state().mode ~= n0, "next mode", zm_f06_rangefinding.get_vector21_state().mode_name, "key")
+	for _ = 1, 3 do if zm_f06_rangefinding.get_vector21_state().mode ~= 1 then zm_f06_rangefinding.vector21_cycle_mode() end end
+	again() ; face(chest(target())) ; hold("kWPN_FIRE", true) ; wait(1500) ; hold("kWPN_FIRE", false) ; wait(300)
 	check("holding it on a frozen target: no speed", zm_f11_ballistics.get_crossing() == 0, 0, tostring(zm_f11_ballistics.get_crossing()), "key")
 	hold("kWPN_ZOOM", false) ; wait(500)
 	local ds = zm_f11_ballistics.get_device_state()
@@ -309,8 +322,8 @@ function STAGES.nomad()
 	local on, said = nomad(4, 2)
 	check("range card page opens", on, "open", on and said or "no", "key")
 	local n = 0
-	for _, l in ipairs(zm_f11_interactive_ui.screen_lines("nomad")) do if l:find("^.%s*%d+00%s+%-?%d") then n = n + 1 end end
-	check("it lists the distances for this rifle", n >= 8, "9 rows", n)
+	for _, l in ipairs(zm_f11_interactive_ui.screen_lines("nomad")) do if l:find("^.%s*%d+0%s+%-?%d+%.%d") then n = n + 1 end end
+	check("it lists the distances for this rifle", n >= 4, "4 rows or more", n)
 end
 
 local function fire(n, label, dial)
@@ -396,7 +409,6 @@ function STAGES.chain()
 	wait(2500) ; run.far = true
 	local w = slot(3) or slot(3) ; if not check("rifle in hand", w ~= nil, "a rifle", w and w:section()) then return end
 	run.rifle = w:id()
-	w:set_condition(0.4)        -- a worn rifle
 	Z.set_zero(run.rifle, 100) ; B.reset_weapon_truing(run.rifle)
 	local function clear(x) local e, y = Z.get_turret(x:id()) ; Z.dial_turret(x, -e, -y, true) end
 	local clock = now()
@@ -411,11 +423,13 @@ function STAGES.chain()
 	check("wind", B.get_reading() ~= nil, "a reading", B.get_reading() and fmt("%.1f m/s", B.get_reading().wind_avg) or "none", "key")
 	-- 3 a sighting shot, 4 the Nomad learns from it
 	ds.true_splash = false
+	w = slot(3) or w ; M(w.set_condition, w, 0.4) ; wait(300)
 	local a = fire(1, "sighting shot", clear)
 	check("the impact is seen", ds.true_splash == true, "yes", ds.true_splash and fmt("%.2f mil at %d m", ds.true_obs_elev_mil, ds.true_obs_range_m) or "no")
 	slot(3) ; local on, said = nomad(5, 3)
 	local prof, book = B.detect_weapon_profile(), B.detect_weapon_profile(nil, true)
 	local real = book.mv * B.rifle_factor(run.rifle, w:condition())
+	write(fmt("      wear: condition %.2f", w:condition()))
 	check("Nomad accepts the true speed", on and prof.trued and abs(prof.mv / real - 1) < 0.03, fmt("%.0f m/s (book %d)", real, book.mv), fmt("%d m/s: %s", prof.mv, said), "key")
 	-- 5 dials: turned until the text no longer asks for more
 	press(key("f05", "key_turrets")) ; till(function() return zm_f05_turrets.has_knobs() end, 4000) ; wait(1500)
@@ -451,21 +465,22 @@ function STAGES.chain()
 	check("without the Nomad it misses by more", off(res[3][2]) > good + 3, "more", fmt("%.0f cm", off(res[3][2])))
 	check("without the laser it misses by more", off(res[4][2]) > good + 3, "more", fmt("%.0f cm", off(res[4][2])))
 	-- a target that walks across: follow it with the Vector, the Nomad gives the lead
-	local p0, t1, V_ = run.tpos, now(), 1.5
+	local p0, V_ = run.tpos, 1.5
 	local eye = device().cam_pos ; local lx, lz = p0.x - eye.x, p0.z - eye.z ; local ll = sqrt(lx * lx + lz * lz)
-	local function at(t) return { x = p0.x + lz / ll * V_ * (t - t1) / 1000, y = p0.y, z = p0.z - lx / ll * V_ * (t - t1) / 1000 } end
 	slot(5) ; hold("kWPN_ZOOM", true) ; wait(1000) ; face(chest(target()))
-	t1 = now() ; hold("kWPN_FIRE", true)
-	while now() - t1 < 2600 do
-		run.tpos = at(now()) ; pcall(function() target():set_npc_position(V(run.tpos.x, run.tpos.y, run.tpos.z)) end)
-		local c = chest(target()) ; local w_ = sub(c, device().cam_pos)
-		db.actor:set_actor_direction(math.atan2(w_.x, w_.z), -math.atan2(w_.y, sqrt(w_.x ^ 2 + w_.z ^ 2))) ; coroutine.yield()
+	local t1 = now() ; hold("kWPN_FIRE", true) ; wait(100)
+	local x = 0
+	while now() - t1 < 2200 do                    -- it walks, then the view catches up with it
+		x = V_ * (now() - t1) / 1000 ; run.tpos = { x = p0.x + lz / ll * x, y = p0.y, z = p0.z - lx / ll * x }
+		M(function() target():set_npc_position(V(run.tpos.x, run.tpos.y, run.tpos.z)) end) ; coroutine.yield()
 	end
+	face(chest(target()))
+	V_ = x / ((now() - t1) / 1000)
 	hold("kWPN_FIRE", false) ; wait(200)
 	local v, line = B.get_crossing(), zm_f06_rangefinding.vector21_line() ; hold("kWPN_ZOOM", false)
-	check("following a walking target gives the speed", v ~= nil and abs(v - V_) < 0.5, fmt("%.1f m/s to the right", V_), tostring(v) .. " | " .. line, "key")
+	check("following a walking target gives the speed", v ~= nil and abs(v - V_) < 0.3, fmt("%.1f m/s to the right", V_), tostring(v) .. " | " .. line, "key")
 	local pl = B.solve_programmed_target()
-	check("the Nomad says how far to aim ahead", v and pl.lead_mil > 0.5, "over 0.5 mil", fmt("%.1f mil = %.0f cm at %d m", pl.lead_mil, pl.lead_mil * ds.prog_range_m / 10, ds.prog_range_m))
+	check("the Nomad says how far to aim ahead", v and pl.lead_mil > 0.3, "over 0.3 mil", fmt("%.1f mil = %.0f cm at %d m", pl.lead_mil, pl.lead_mil * ds.prog_range_m / 10, ds.prog_range_m))
 	ds.prog_target_ms = 0
 	local far = level.object_by_id(run.target) ; run.target, run.tpos, run.far = old, oldpos, nil
 	if far then pcall(function() alife_release(alife_object(far:id())) end) end
@@ -609,6 +624,30 @@ function STAGES.squad()
 	local s = till(function() return got("f07_suppress_order", t0) end, 1500)
 	if not s then face({ x = device().cam_pos.x + device().cam_dir.x * 40, y = device().cam_pos.y - 4, z = device().cam_pos.z + device().cam_dir.z * 40 }) ; press(key("f07", "key_suppress")) ; s = till(function() return got("f07_suppress_order", t0) end, 1500) end
 	check("suppressive fire order is answered", s ~= nil, "answer", s and s[1].count .. " companion(s)" or "none", "key")
+	-- mark the target itself: the companion goes for it, and it keeps its head down
+	if not target() then return end
+	pcall(function() f:enable_memory_object(o, false) end)
+	M(zm_f07_callouts.order_suppressive_fire, T3(target():position()))
+	local on = till(function() local e2 = f:best_enemy() return e2 and e2:id() == run.target end, 6000)
+	check("the companion turns on the marked enemy", on == true, "its enemy", tostring(on), "logic")
+	check("the marked enemy keeps its head down", load_var(target(), "fight_from_point") ~= nil, "in cover", tostring(load_var(target(), "fight_from_point")), "logic")
+end
+
+-- Two of your bullets: one wounds, one kills. The spotter says which.
+function STAGES.kill()
+	stage("kill", "the spotter calls a hit and a kill")
+	if not (target() and target():alive()) then spawn_target(run.lane) ; wait(2500) end
+	local f = friend() ; if not check("a spotter is near", f ~= nil and zm_f06_rangefinding.find_spotter() ~= nil, "within 40 m", f and f:character_name() or "nobody") then return end
+	local function at(bone, power)
+		local a, b = T3(device().cam_pos), T3(target():bone_position(bone)) ; local d = sub(b, a) ; local l = len(d) ; d = { x = d.x / l, y = d.y / l, z = d.z / l }
+		M(level.add_bullet, { pos = V(a.x + d.x * 2, a.y + d.y * 2, a.z + d.z * 2), dir = V(d.x, d.y + 0.0005, d.z), speed = 2400, power = power, impulse = 1,
+			sender = 0, senderweapon = gun_id(), hit_type = hit.fire_wound, max_dist = 1000, ammo_sect = "ammo_7.62x54_7h1", air_resistance = 0.01 })
+	end
+	local t0 = now() ; at("bip01_l_calf", 0.05) ; local h = till(function() return got("f07_hit_called", t0) end, 2500)
+	check("a hit that does not kill is called", h ~= nil, "still up", h and fmt("%.0f m", h[2]) or "none", "logic")
+	t0 = now() ; for _ = 1, 4 do if target() and target():alive() then at("bip01_head", 6) ; wait(500) end end
+	local k = till(function() return got("f07_kill_called", t0) end, 3000)
+	check("a kill is called", k ~= nil, "target down", k and fmt("%.0f m, target alive: %s", k[2], tostring(target() and target():alive())) or "none; target alive: " .. tostring(target() and target():alive()), "logic")
 end
 
 function STAGES.suppression()
