@@ -61,6 +61,9 @@ end
 
 function hole_size(dist_m) return math.min(HOLE_MAX, math.max(HOLE_M, dist_m * HOLE_PER_M)) end
 
+-- One up to 120 m, then a column that grows: as wide as a finger at arm's length through 10x.
+function puffs(dist_m) return math.min(5, 1 + math.floor(dist_m / 120)) end
+
 function play(name, x, y, z)
 	local o = particles_object(name)
 	o:play_at_pos(vector():set(x, y, z))
@@ -93,7 +96,10 @@ local function on_bullet_impact(b)
 	window_n = window_n + 1
 	local ok, err = pcall(function()
 		if solid and look.hole and dist > ENGINE_HOLES_M then hole("zm_hole_" .. look.hole, p, d, hole_size(dist)) end
-		for _, name in ipairs(look.effects) do play(name, p.x - d.x * 0.15, p.y - d.y * 0.15, p.z - d.z * 0.15) end
+		for i = 1, puffs(dist) do
+			local up = (i - 1) * 0.6
+			for _, name in ipairs(look.effects) do play(name, p.x - d.x * 0.15, p.y - d.y * 0.15 + up, p.z - d.z * 0.15) end
+		end
 	end)
 	if not ok then zm_core.dbg(FID, "impact effect failed: %s", tostring(err)) end
 	zm_core.emit("f05_impact", b.material, dist)
