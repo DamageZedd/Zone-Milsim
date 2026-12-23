@@ -95,7 +95,7 @@ local target_cards = make_default_targets()
 local device_state = {
 	kestrel_power     = true,
 	kestrel_backlight = 1,      -- 0 = OFF, 1 = WHITE, 2 = RED NV
-	kestrel_mode      = 1,      -- 1 = MAIN BALLISTICS, 2 = TARGET CARD (A-J), 3 = RANGE CARD, 4 = ENVIRONMENT, 5 = GEAR MENU, 6 = GUN PROFILE, 7 = CAL MV/DSF, 8 = TARGET EDIT, 9 = SYSTEM
+	kestrel_mode      = 1,      -- 1 = MAIN, 4 = ENVIRONMENT, 5 = GEAR MENU, 8 = TARGET EDIT, 9 = SYSTEM
 	nomad_tab         = 3,      -- 1 = GUN, 2 = ATMOS, 3 = TARGET/MAIN SPLIT, 4 = RANGE CARD, 5 = TRUING
 	active_target     = 1,      -- 1..10 (Targets A..J)
 	prog_range_m      = 300,
@@ -113,9 +113,10 @@ local device_state = {
 	unit_dist         = "m",    -- "m" or "yd"
 	true_obs_range_m  = 800,    -- Cal MV / Truing observed range
 	true_obs_elev_mil = 7.5,    -- Cal MV / Truing observed elevation drop
-	wind_auto         = true,   -- wind follows the live weather until you enter your own
+	true_splash       = false,  -- both come from the last shot whose impact was seen
+	wind_auto         = true,   -- wind follows the last Kestrel reading until you enter your own
 	dir_auto          = true,   -- direction of fire follows your view / the last laser ping
-	atmos_auto        = true,   -- temperature, pressure, humidity follow the live weather
+	atmos_auto        = true,   -- temperature, pressure, humidity follow the last Kestrel reading
 	prog_temp_c       = 15,
 	prog_press_hpa    = 1013,
 	prog_humidity     = 0.55,
@@ -123,6 +124,7 @@ local device_state = {
 	lrf_synced        = false,
 }
 
+local KESTREL_MODES = { [1] = true, [4] = true, [5] = true, [8] = true, [9] = true }
 local DEFAULT_STATE = {}
 for k, v in pairs(device_state) do DEFAULT_STATE[k] = v end
 
@@ -142,7 +144,9 @@ local env = {
 local last_range_ping = nil -- { dist_m, slant_m, incl_deg, azim_deg, t }
 local held_id = nil         -- firearm last seen in the right hand
 local last_solution = nil   -- cached ballistic solution for handheld 3D calc LCD
-local last_dope = nil       -- cached DOPE snapshot (stays stale without Kestrel)
+local reading = nil         -- last Kestrel reading: the weather then, and t
+local card = nil            -- range card as the Nomad last worked it out
+local shot = nil            -- line of the last shot: { pos, dir, cam_pos, cam_dir, zoomed, t }
 local rested = false        -- true when weapon is braced on cover/ground
 local rng_fn = math.random
 
@@ -543,43 +547,6 @@ function solve_ballistic_point(range_m, speed, gravity, air_k, opts)
 	}
 end
 
--- Computes a 100..1000 m DOPE card table for the given rifle/ammo and environment.
--- Elevation counts from the zero when zero_m is given.
-function compute_dope_table(speed, gravity, air_k, azim_deg, incl_deg, zero_m)
-	local rows = {}
-	local zero_mil = zero_m and solve_ballistic_point(zero_m, speed, gravity, air_k).elev_mil or 0
-	local cor = cfg("coriolis", true)
-	local atm = cfg("atmospherics", true)
-	local wind_on = cfg("wind", true)
-	local dr = atm and env.density_ratio or 1.0
-	local tv = atm and temp_velocity_mult(env.temp_c) or 1.0
-	local cross_r, head_w = wind_components(azim_deg or 0, env.wind_speed, env.wind_dir_deg)
-	-- Full-value wind column shows hold for current wind speed at 90 deg crosswind
-	for r = 100, 1000, 100 do
-		local pt = solve_ballistic_point(r, speed, gravity, air_k, {
-			density_ratio = dr,
-			temp_v_mult = tv,
-			azim_deg = azim_deg or 0,
-			incl_deg = incl_deg or 0,
-			cross_right = wind_on and cross_r or 0,
-			headwind = wind_on and head_w or 0,
-			coriolis = cor,
-			spin = cor,
-			wind = wind_on,
-		})
-		local pt_full = solve_ballistic_point(r, speed, gravity, air_k, {
-			density_ratio = dr,
-			temp_v_mult = tv,
-			cross_right = wind_on and env.wind_speed or 0,
-			wind = wind_on,
-		})
-		pt.full_wind_mil = mabs(pt_full.wind_mil)
-		pt.elev_mil = pt.elev_mil - zero_mil
-		rows[#rows + 1] = pt
-	end
-	return rows
-end
-
 local function angle_diff(a, b) return mabs((a - b + 180) % 360 - 180) end
 
 -- Distance at which this shot will land: what the barrel points at, or the last
@@ -648,23 +615,58 @@ function adjust_shot(dir, speed, air_k, zero_m, gravity, windage_mil, pos)
 	return { x = dx * cy + dz * sy, y = dy, z = -dx * sy + dz * cy }, new_speed, air_k
 end
 
+-- ----------------------------------------------------------------- the rifle itself
+-- How much slower or faster this rifle shoots than its book speed: every barrel is a little
+-- different and a worn one is slower. Only the Nomad can learn it (truing).
+function rifle_factor(id, condition)
+	if not zm_core.enabled(FID) or not cfg("rifle_speed", true) then return 1 end
+	local own = ((tonumber(id) or 0) * 7919 % 1000) / 1000 * 0.06 - 0.03
+	return 1 + own - 0.06 * (1 - mmax(0, mmin(1, tonumber(condition) or 1)))
+end
+
 -- ----------------------------------------------------------------- devices & readouts
+local STD_AIR = { wind_speed = 0, wind_avg = 0, wind_gust = 0, wind_dir_deg = 0, temp_c = STD_TEMP_C,
+	pressure_hpa = 1013, humidity = 0.55, density_ratio = 1 }
+
+-- The Kestrel measures while it is in your hand; what it read last stays.
+function capture_weather()
+	if not (has_kestrel() and device_state.kestrel_power) then return nil end
+	reading = get_environment()
+	reading.t = zm_core.now()
+	return reading
+end
+
+function get_reading() return reading end
+
+-- "now", "40s", "12m" or nil without a reading
+function reading_age()
+	if not reading then return nil end
+	local s = mmax(0, (zm_core.now() - reading.t) / 1000)
+	return s < 3 and "now" or s < 60 and sformat("%ds", s) or sformat("%dm", s / 60)
+end
+
 function read_kestrel()
 	if not has_kestrel() then
 		hud_msg(gt("ui_st_zm_f11_need_kestrel"), 3)
 		return nil
 	end
+	if is_holding_kestrel() then capture_weather() end
+	if not reading then
+		hud_msg(gt("ui_st_zm_f11_hold_kestrel"), 4)
+		return nil
+	end
+	local r = reading
 	local dev = type(device) == "function" and device() or nil
 	local azim = dev and dir_azimuth_deg(dev.cam_dir) or 0
-	local clk = wind_clock(azim, env.wind_dir_deg)
-	local cross_r = wind_components(azim, env.wind_speed, env.wind_dir_deg)
-	local pct = env.wind_speed > 0.05 and mfloor((mabs(cross_r) / env.wind_speed) * 100 + 0.5) or 0
-	local cue = get_visual_wind_cue(env.wind_speed, env.wind_dir_deg, azim)
-	local msg = sformat(gt("ui_st_zm_f11_kestrel_msg"), env.wind_speed, clk, pct, env.temp_c, env.pressure_hpa)
+	local clk = wind_clock(azim, r.wind_dir_deg)
+	local cross_r = wind_components(azim, r.wind_speed, r.wind_dir_deg)
+	local pct = r.wind_speed > 0.05 and mfloor((mabs(cross_r) / r.wind_speed) * 100 + 0.5) or 0
+	local cue = get_visual_wind_cue(r.wind_speed, r.wind_dir_deg, azim)
+	local msg = sformat(gt("ui_st_zm_f11_kestrel_msg"), r.wind_speed, clk, pct, r.temp_c, r.pressure_hpa)
+	local age = reading_age()
+	if age ~= "now" then msg = msg .. " | " .. sformat(gt("ui_st_zm_f11_age"), age) end
 	hud_msg(msg .. " | " .. cue.mirage_desc, 6)
-	-- Refresh DOPE cache when Kestrel is consulted
-	last_dope = nil
-	zm_core.emit("f11_kestrel_read", get_environment())
+	zm_core.emit("f11_kestrel_read", reading)
 	return msg, cue
 end
 
@@ -755,7 +757,8 @@ local function read_loaded_ammo_section(wpn, sec)
 end
 
 -- Auto-detect right-hand / primary rifle & loaded ammo, returning complete milsim ballistic profile.
-function detect_weapon_profile(wpn_override)
+-- book: without what was entered or trued on the Nomad.
+function detect_weapon_profile(wpn_override, book)
 	local w = wpn_override or find_equipped_firearm()
 	local F = type(zm_f05_zeroing) == "table" and zm_f05_zeroing or {}
 	local raw_id = safe_method(w, "id")
@@ -834,6 +837,7 @@ function detect_weapon_profile(wpn_override)
 		bc_g1      = cal.bc_g1,
 		twist      = cal.twist,
 		mv         = mfloor(speed + 0.5),
+		book_mv    = mfloor(speed + 0.5),
 		bore_cm    = scoped and 5.2 or 3.8,
 		zero_m     = zero_m,
 		dsf        = 1.000,
@@ -848,7 +852,7 @@ function detect_weapon_profile(wpn_override)
 	}
 
 	-- Apply player manual truing overrides for this specific weapon ID if present
-	local ov = (id > 0) and gun_profiles[id] or nil
+	local ov = (id > 0 and not book) and gun_profiles[id] or nil
 	-- speed, BC and drop factor belong to the ammo they were entered for
 	local same_ammo = type(ov) == "table" and (ov.ammo == nil or ov.ammo == prof.ammo_sec)
 	if type(ov) == "table" then
@@ -885,7 +889,6 @@ function set_weapon_truing(wpn_id, patch)
 	if patch.bore_cm ~= nil then cur.bore_cm = mmax(2.0, mmin(12.0, tonumber(patch.bore_cm) or 5.0)) end
 	if patch.dsf ~= nil then cur.dsf = mmax(0.75, mmin(1.35, tonumber(patch.dsf) or 1.0)) end
 	gun_profiles[id] = cur
-	last_dope = nil
 	zm_core.emit("f11_weapon_trued", id, cur)
 	return cur
 end
@@ -894,7 +897,6 @@ function reset_weapon_truing(wpn_id)
 	local id = tonumber(wpn_id)
 	if id and gun_profiles[id] then
 		gun_profiles[id] = nil
-		last_dope = nil
 	end
 end
 
@@ -938,22 +940,24 @@ function set_active_target_slot(idx)
 	return slot
 end
 
--- Air values the device uses: live, or the ones entered by hand. Entering them never
+-- Air values the devices use: the last Kestrel reading (standard air and no wind without one),
+-- or the ones entered by hand. Entering them never
 -- changes the weather itself.
 function get_device_atmos()
-	if device_state.atmos_auto then return get_environment() end
+	local w = reading or STD_AIR
+	if device_state.atmos_auto then return w end
 	local t, p, h = device_state.prog_temp_c, device_state.prog_press_hpa, device_state.prog_humidity
 	return { temp_c = t, pressure_hpa = p, humidity = h, density_ratio = air_density_ratio(t, p, h),
-		wind_speed = env.wind_speed, wind_avg = env.wind_avg, wind_gust = env.wind_gust, wind_dir_deg = env.wind_dir_deg }
+		wind_speed = w.wind_speed, wind_avg = w.wind_avg, wind_gust = w.wind_gust, wind_dir_deg = w.wind_dir_deg }
 end
 
 -- what = "wind" | "dir" | "atmos": keep the entered values until the next capture.
 function set_manual(what)
 	if what == "atmos" and device_state.atmos_auto then
-		device_state.prog_temp_c, device_state.prog_press_hpa, device_state.prog_humidity = env.temp_c, env.pressure_hpa, env.humidity
+		local w = reading or STD_AIR
+		device_state.prog_temp_c, device_state.prog_press_hpa, device_state.prog_humidity = w.temp_c, w.pressure_hpa, w.humidity
 	end
 	device_state[what .. "_auto"] = false
-	last_dope = nil
 end
 
 function set_device_atmos(patch)
@@ -973,16 +977,17 @@ function refresh_auto()
 	local ds = device_state
 	if ds.dir_auto then
 		local look, p = look_azimuth(), last_range_ping
-		if p and (not look or not p.look or angle_diff(look, p.look) <= 5) then
+		if p then      -- range and direction belong together until the next ping
 			ds.prog_azim_deg, ds.prog_incl_deg = mfloor(p.azim_deg + 0.5) % 360, mfloor(p.incl_deg + 0.5)
 		elseif look then
 			ds.prog_azim_deg, ds.prog_incl_deg = mfloor(look + 0.5) % 360, 0
 		end
 	end
 	if ds.wind_auto then
-		ds.prog_wind_speed = mfloor(env.wind_avg * 10 + 0.5) / 10
-		ds.prog_wind2_speed = mfloor(env.wind_gust * 10 + 0.5) / 10
-		ds.prog_wind_clock = wind_clock(ds.prog_azim_deg, env.wind_dir_deg)
+		local w = reading or STD_AIR
+		ds.prog_wind_speed = mfloor(w.wind_avg * 10 + 0.5) / 10
+		ds.prog_wind2_speed = mfloor(w.wind_gust * 10 + 0.5) / 10
+		ds.prog_wind_clock = wind_clock(ds.prog_azim_deg, w.wind_dir_deg)
 	end
 	save_active_target_slot()
 end
@@ -1002,13 +1007,12 @@ function set_device_state(patch)
 	return device_state
 end
 
--- Capture: back to live wind, direction and air.
+-- Back from entered values to the Kestrel reading and the last ping.
 function sync_atmos_from_kestrel()
 	device_state.wind_auto, device_state.dir_auto, device_state.atmos_auto = true, true, true
 	device_state.atmos_synced = true
 	refresh_auto()
-	last_dope = nil
-	return get_environment()
+	return reading
 end
 
 function sync_target_from_lrf()
@@ -1022,15 +1026,20 @@ function sync_target_from_lrf()
 	return true
 end
 
--- Zero as F05 sets it: standard air, no wind.
+-- Zero as F05 sets it: standard air, no wind; exact at 100 m, further marks cut for the book speed.
 local function zero_elev(prof, mv)
-	return solve_ballistic_point(prof.zero_m, mv or prof.mv, prof.gravity, prof.air_k).elev_mil or 0
+	local function at(m, v) return solve_ballistic_point(m, v, prof.gravity, prof.air_k).elev_mil or 0 end
+	mv = mv or prof.mv
+	if prof.zero_m <= 100 then return at(prof.zero_m, mv) end
+	local book = prof.book_mv or mv
+	return at(100, mv) + at(prof.zero_m, book) - at(100, book)
 end
 
 -- range_override: same target and wind at another distance (range cards).
-function solve_programmed_target(wpn_override, slot_override, range_override)
+-- book: with the book speed (the Kestrel's own solution).
+function solve_programmed_target(wpn_override, slot_override, range_override, book)
 	refresh_auto()
-	local prof = detect_weapon_profile(wpn_override)
+	local prof = detect_weapon_profile(wpn_override, book)
 	local slot = (slot_override and target_cards[slot_override]) or target_cards[device_state.active_target]
 	local air = get_device_atmos()
 	local atm = cfg("atmospherics", true)
@@ -1046,7 +1055,8 @@ function solve_programmed_target(wpn_override, slot_override, range_override)
 	local wclk = tonumber(slot and slot.wind_clk or device_state.prog_wind_clock) or 3
 	local wind_from = (azim + (wclk % 12) * 30) % 360
 	if device_state.wind_auto then       -- exact direction, not the rounded clock
-		wspd1, wspd2, wind_from = env.wind_avg, env.wind_gust, env.wind_dir_deg
+		local w = reading or STD_AIR
+		wspd1, wspd2, wind_from = w.wind_avg, w.wind_gust, w.wind_dir_deg
 	end
 	local function solve(wspd)
 		local cross, head = wind_components(azim, wspd, wind_from)
@@ -1087,7 +1097,7 @@ function solve_programmed_target(wpn_override, slot_override, range_override)
 	pt.dsf_applied   = dsf_mult
 	pt.profile       = prof
 	pt.target_name   = (slot and slot.name) or "A"
-	if not slot_override and not range_override then last_solution = pt end
+	if not slot_override and not range_override and not (book and has_solver()) then last_solution = pt end
 	return pt, prof
 end
 
@@ -1140,7 +1150,20 @@ function get_dialed(prof)
 	if ok and e then return e, w end
 end
 
+-- What the devices want on the scope of rifle id, in mil: elevation, wind. nil: no device or no target yet.
+function get_needed(id)
+	if not zm_core.enabled(FID) or not (has_solver() or has_kestrel()) then return nil end
+	if not last_range_ping and device_state.prog_range_m == DEFAULT_STATE.prog_range_m then return nil end
+	local pt, prof = solve_programmed_target(nil, nil, nil, not has_solver())
+	if prof.wpn_id ~= id or pt.oor then return nil end
+	return pt.elev_mil, pt.wind1_mil
+end
+
+-- Only with the option "devices turn the dials"; by default your hands do.
+function auto_dial() return cfg("auto_dial", false) == true end
+
 function apply_solution_to_turrets(pt)
+	if not auto_dial() then return false end
 	pt = pt or last_solution
 	if not pt then return false end
 	local w = find_equipped_firearm()
@@ -1183,25 +1206,75 @@ function run_solver(dist_override)
 	return pt, msg
 end
 
-function get_dope_rows()
-	if last_dope and not has_kestrel() then return last_dope end
-	local dev = type(device) == "function" and device() or nil
-	local azim = dev and dir_azimuth_deg(dev.cam_dir) or 0
-	local incl = dev and dir_inclination_deg(dev.cam_dir) or 0
+-- The Nomad copies its range card to your wrist. Rows: { range_m, elev_mil, wind_mil, tof, oor }.
+function write_card()
 	local prof = detect_weapon_profile()
-	last_dope = compute_dope_table(prof.mv, prof.gravity, prof.air_k, azim, incl, prof.zero_m)
-	return last_dope
+	local rows, step = {}, device_state.range_card_step
+	for i = 1, 10 do
+		local p = solve_programmed_target(nil, nil, i * step)
+		rows[i] = { range_m = i * step, elev_mil = p.elev_mil, wind_mil = p.wind1_mil, tof = p.tof, oor = p.oor }
+	end
+	local wind = (device_state.wind_auto and not reading) and -1 or device_state.prog_wind_speed
+	card = { wpn_id = prof.wpn_id, ammo = prof.ammo_sec, name = prof.name, wind = wind, clock = device_state.prog_wind_clock, rows = rows }
+	return card
+end
+
+-- The card, when it is for the rifle and ammo in use. Second result: a card exists at all.
+function get_card()
+	if not card then return nil, false end
+	local prof = detect_weapon_profile()
+	return card.wpn_id == prof.wpn_id and card.ammo == prof.ammo_sec and card or nil, true
 end
 
 -- ----------------------------------------------------------------- spotter splash corrections
+local function xyz(v) return { x = v.x, y = v.y, z = v.z } end
+
+local function on_bullet_init(bullet)
+	local actor_id = (type(AC_ID) == "number") and AC_ID or 0
+	if not (bullet and bullet.parent_id == actor_id and bullet.position and bullet.direction) then return end
+	local F = rawget(_G, "zm_f05_zeroing")
+	if type(F) == "table" and F.is_swapping and F.is_swapping() then return end      -- our own corrected bullet
+	local dev = type(device) == "function" and device() or nil
+	if not (dev and dev.cam_pos and dev.cam_dir) then return end
+	shot = { pos = xyz(bullet.position), dir = xyz(bullet.direction), cam_pos = xyz(dev.cam_pos), cam_dir = xyz(dev.cam_dir),
+		zoomed = is_actor_zoomed_optic(), t = zm_core.now() }
+end
+
+-- An impact seen through the scope or by the spotter tells how much elevation that distance
+-- really takes: what was dialed, less what the shot landed high. It fills the truing page.
+function learn_from(s, hit_pos)
+	local F = rawget(_G, "zm_f06_rangefinding")
+	if not s.zoomed and not (type(F) == "table" and F.find_spotter and F.find_spotter()) then return end
+	local prof = detect_weapon_profile()
+	local dialed = get_dialed(prof)
+	if not dialed then return end
+	local dx, dy, dz = hit_pos.x - s.pos.x, hit_pos.y - s.pos.y, hit_pos.z - s.pos.z
+	local d = msqrt(dx * dx + dy * dy + dz * dz)
+	if d < 150 then return end
+	local incl = dir_inclination_deg(s.dir)
+	local high = (dir_inclination_deg({ x = dx, y = dy, z = dz }) - incl) * PI / 180 * 1000
+	local w = reading or STD_AIR
+	local jump = wind_components(dir_azimuth_deg(s.dir), w.wind_avg, w.wind_dir_deg) * 0.014
+	local zero = zero_elev(prof)
+	local need = (dialed - high - (device_state.aero_jump and jump or 0) + zero) / mmax(0.5, mcos(incl * PI / 180)) - zero
+	if need <= 0.05 then return end
+	device_state.true_obs_range_m = mfloor(d + 0.5)
+	device_state.true_obs_elev_mil = mfloor(need * 100 + 0.5) / 100
+	device_state.true_splash = true
+	zm_core.emit("f11_observed", device_state.true_obs_range_m, device_state.true_obs_elev_mil)
+end
+
 local function on_bullet_impact(bullet)
 	if not zm_core.enabled(FID) or not cfg("spotter_splash", true) or not bullet then return end
 	local actor_id = (type(AC_ID) == "number") and AC_ID or 0
 	if bullet.parent_id ~= actor_id or not bullet.position then return end
+	local seen = shot and zm_core.now() - shot.t < 4000 and shot or nil
+	if seen then learn_from(seen, bullet.position) end
 	if not (zm_f06_rangefinding and type(zm_f06_rangefinding.find_spotter) == "function") then return end
 	local comp_id = zm_f06_rangefinding.find_spotter()
 	if not comp_id then return end
-	local dev = type(device) == "function" and device() or nil
+	-- where you aimed when the shot broke, not where the recoil left you
+	local dev = seen or type(device) == "function" and device() or nil
 	if not (dev and dev.cam_pos and dev.cam_dir) then return end
 
 	-- Vector from shooter to impact
@@ -1275,7 +1348,7 @@ end
 local SCOPED_CUE_CD_MS = 12000
 local last_scoped_cue_t = nil
 
-local function is_actor_zoomed_optic()
+function is_actor_zoomed_optic()
 	local a = db and db.actor
 	if not a then return false end
 	local w = safe_method(a, "active_item")
@@ -1316,9 +1389,19 @@ local function on_weapon_zoom_in()
 end
 
 -- ----------------------------------------------------------------- events & keys
+-- Two pings of the laser on the same target within some seconds: how fast it crosses, + = to the right.
+function target_speed(a, b, source)
+	if not (a and type(source) == "string" and source:find("rangefinder", 1, true)) then return 0 end
+	local dt = (b.t - a.t) / 1000
+	if dt < 0.7 or dt > 10 or mabs(a.dist_m - b.dist_m) > 0.15 * b.dist_m then return 0 end
+	local v = msin(((b.azim_deg - a.azim_deg + 540) % 360 - 180) * PI / 180) * b.dist_m / dt
+	return mabs(v) >= 0.5 and mabs(v) <= 9 and mfloor(v * 10 + 0.5) / 10 or 0
+end
+
 local function on_range_called(e)
 	if type(e) ~= "table" or not e.dist_m then return end
 	local dev = type(device) == "function" and device() or nil
+	local prev = last_range_ping
 	last_range_ping = {
 		dist_m = e.dist_m,
 		slant_m = e.slant_m or e.dist_m,
@@ -1326,13 +1409,18 @@ local function on_range_called(e)
 		azim_deg = e.azim_deg or (dev and dir_azimuth_deg(dev.cam_dir)) or 0,
 		t = zm_core.now(),
 	}
-	last_range_ping.look = look_azimuth()
+	device_state.prog_target_ms = target_speed(prev, last_range_ping, e.source)
 	-- Auto-sync Vector 21 LRF ping into programmed target state & handheld 3D calc LCD!
 	device_state.prog_range_m = mfloor((last_range_ping.dist_m or 300) + 0.5)
 	device_state.dir_auto     = true
 	device_state.lrf_synced   = true
 	refresh_auto()
-	if has_solver() or has_kestrel() then solve_programmed_target() end
+	if not (has_solver() or has_kestrel()) then return end
+	local pt = solve_programmed_target(nil, nil, nil, not has_solver())
+	local v = device_state.prog_target_ms
+	if v ~= 0 and has_solver() then
+		hud_msg(sformat(gt("ui_st_zm_f11_moving"), device_state.prog_range_m, gt(v > 0 and "ui_st_zm_f11_right" or "ui_st_zm_f11_left"), mabs(v), mabs(pt.lead_mil)), 5)
+	end
 end
 
 local function ui_call(name, ...)
@@ -1386,6 +1474,8 @@ zm_feature = {
 		finger = true,
 		finger_speed = 1.0,
 		click_program = true,
+		rifle_speed = true,
+		auto_dial = false,
 	},
 
 	mcm_options = function()
@@ -1400,6 +1490,8 @@ zm_feature = {
 			{ id = "atmospherics", type = "check", val = 1, def = true },
 			{ id = "coriolis", type = "check", val = 1, def = true },
 			{ id = "spotter_splash", type = "check", val = 1, def = true },
+			{ id = "rifle_speed", type = "check", val = 1, def = true },
+			{ id = "auto_dial", type = "check", val = 1, def = false },
 			{ id = "weapon_resting", type = "check", val = 1, def = true },
 			{ id = "finger", type = "check", val = 1, def = true },
 			{ id = "click_program", type = "check", val = 1, def = true },
@@ -1436,10 +1528,17 @@ zm_feature = {
 			cards[i] = n
 		end
 		t.cards = cards
+		t.range_card = card
+		if reading then
+			t.reading = {}
+			for k, v in pairs(reading) do t.reading[k] = v end
+			t.reading.t = zm_core.now() - reading.t      -- its age
+		end
 	end,
 
 	load = function(t)
-		rested, last_dope, last_solution, last_range_ping, last_scoped_cue_t = false, nil, nil, nil, nil
+		rested, last_solution, last_range_ping, last_scoped_cue_t = false, nil, nil, nil
+		reading, card, shot = nil, nil, nil
 		gun_profiles, held_id = {}, nil
 		for k, v in pairs(DEFAULT_STATE) do device_state[k] = v end
 		target_cards = make_default_targets()
@@ -1447,6 +1546,11 @@ zm_feature = {
 			if tonumber(t.wind_dir_deg) then
 				env.wind_dir_deg = tonumber(t.wind_dir_deg) % 360
 			end
+			if type(t.reading) == "table" and tonumber(t.reading.wind_avg) then
+				reading = t.reading
+				reading.t = zm_core.now() - (tonumber(reading.t) or 0)
+			end
+			if type(t.range_card) == "table" and type(t.range_card.rows) == "table" then card = t.range_card end
 			if type(t.gun_profiles) == "table" then
 				for k, v in pairs(t.gun_profiles) do
 					local id = tonumber(k)
@@ -1457,6 +1561,7 @@ zm_feature = {
 				for k, v in pairs(t.device) do
 					if device_state[k] ~= nil and type(v) == type(device_state[k]) then device_state[k] = v end
 				end
+				if not KESTREL_MODES[device_state.kestrel_mode] then device_state.kestrel_mode = 1 end
 				for i, c in ipairs(type(t.cards) == "table" and t.cards or {}) do
 					for k, v in pairs(c) do
 						if target_cards[i] and type(v) == type(target_cards[i][k]) then target_cards[i][k] = v end
@@ -1473,10 +1578,14 @@ zm_feature = {
 
 function on_game_start()
 	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("bullet_on_init", on_bullet_init)
 	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
 	RegisterScriptCallback("actor_on_weapon_zoom_in", on_weapon_zoom_in)
 	zm_core.on("f06_range_called", on_range_called, FID)
-	zm_core.tick(FID, 1000, update_environment)
+	zm_core.tick(FID, 1000, function()
+		update_environment()
+		if is_holding_kestrel() then capture_weather() end
+	end)
 	zm_core.tick(FID, 250, check_weapon_rest)
 	zm_core.tick(FID, 200, note_held_weapon)
 end

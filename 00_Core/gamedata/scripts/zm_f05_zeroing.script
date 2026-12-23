@@ -441,7 +441,14 @@ local function on_bullet_init(bullet)
 	local grav, air_k = get_gravity(), get_air_k(bullet.section)
 	local elev_mil, wind_mil = get_turret(swap.id)
 	-- the elevation turret counts from the zero, like the device solutions
-	local angle = solve_zero_pitch(zero_m, speed, grav, air_k) + elev_mil / 1000
+	-- (exact at 100 m; the marks beyond are cut for the book speed, this rifle may be slower)
+	local B, book = rawget(_G, "zm_f11_ballistics"), speed
+	if type(B) == "table" and type(B.rifle_factor) == "function" then
+		local ok_c, cond = pcall(function() return wpn:condition() end)
+		speed = book * B.rifle_factor(swap.id, ok_c and cond or 1)
+	end
+	local function pitch(m, v) return solve_zero_pitch(m, v, grav, air_k) end
+	local angle = (zero_m <= 100 and pitch(zero_m, speed) or pitch(100, speed) + pitch(zero_m, book) - pitch(100, book)) + elev_mil / 1000
 	local new_dir = pitch_dir(dir, angle)
 	local out_speed, out_air_k = speed, air_k
 	if zm_core.enabled("f11") and type(zm_f11_ballistics) == "table" and type(zm_f11_ballistics.adjust_shot) == "function" then

@@ -41,6 +41,7 @@ local function setup(opts)
 		position = function() return { x = 0, y = 0, z = 0 } end,
 		object = function(_, sec) return inv[sec] end,
 		active_item = function() return { section = function() return "wpn_svd" end } end,
+		active_detector = function() return opts.held and { section = function() return opts.held end } or nil end,
 	}
 	rawset(_G, "ini_sys", { r_float_ex = function(_, sec, k, def) return k == "bullet_speed" and 830 or def end })
 	rawset(_G, "device", function()
@@ -73,7 +74,7 @@ test("f11 atmospherics: cold high-pressure air is denser; hot temp boosts powder
 	done()
 end)
 
-test("f11 ballistics: wind drift, Coriolis, spin drift, Eotvos and DOPE table", function()
+test("f11 ballistics: wind drift, Coriolis, spin drift, and Eotvos", function()
 	setup()
 	zm_f11_ballistics.set_environment({ wind_speed = 8, wind_dir_deg = 270, temp_c = 15, pressure_hpa = 1013 })
 	local cross, head = zm_f11_ballistics.wind_components(0, 8, 270)
@@ -84,16 +85,11 @@ test("f11 ballistics: wind drift, Coriolis, spin drift, Eotvos and DOPE table", 
 	ok(pt_e.coriolis_m > 0 and pt_e.spin_m > 0, "Coriolis and spin drift right in Northern Hemisphere")
 	ok(pt_e.drop_m < pt_w.drop_m, "Eotvos: shooting East drops slightly less than West")
 
-	local dope = zm_f11_ballistics.compute_dope_table(830, 19.62, 0.3, 0, 0)
-	eq(#dope, 10)
-	eq(dope[1].range_m, 100)
-	eq(dope[10].range_m, 1000)
-	ok(dope[10].elev_mil > dope[1].elev_mil, "elevation grows with range")
 	done()
 end)
 
 test("f11 devices: Kestrel and Ballistic Solver readouts & adjust_shot", function()
-	setup({ inv = { zm_kestrel = true, zm_ballistic_calc = true } })
+	setup({ inv = { zm_kestrel = true, zm_ballistic_calc = true }, held = "zm_kestrel" })
 	zm_f11_ballistics.set_environment({ wind_speed = 6, wind_dir_deg = 90, temp_c = 5, pressure_hpa = 1020 })
 	local kmsg = zm_f11_ballistics.read_kestrel()
 	ok(kmsg and kmsg:find("6.0 m/s", 1, true), "Kestrel reports wind")
@@ -199,7 +195,7 @@ end
 test("f11 bullets land where the device says, at every range and wind", function()
 	for _, c in ipairs({ { 200, 5, 90 }, { 350, 11, 250 }, { 500, 8, 20 }, { 600, 13, 130 } }) do
 		local dist, wind, from = c[1], c[2], c[3]
-		setup({ inv = { zm_ballistic_calc = true }, ray_dist = dist })
+		setup({ inv = { zm_ballistic_calc = true, zm_kestrel = true }, ray_dist = dist })
 		local F = H.load_script("zm_f05_zeroing")
 		ray_pick = function() return { set_position = function() end, set_direction = function() end, set_flags = function() end,
 			set_range = function() end, set_ignore_object = function() end, query = function() return true end, get_distance = function() return dist end } end
@@ -209,6 +205,7 @@ test("f11 bullets land where the device says, at every range and wind", function
 		end
 		local B = zm_f11_ballistics
 		B.set_environment({ wind_speed = wind, wind_dir_deg = from, temp_c = 2, pressure_hpa = 1025, humidity = 0.4 })
+		B.capture_weather()
 		B.set_device_state({ prog_range_m = dist })
 		local pt, prof = B.solve_programmed_target()
 		eq(prof.mv, 1350) ; eq(prof.air_k, 1) ; ok(not pt.oor)
@@ -223,7 +220,7 @@ test("f11 bullets land where the device says, at every range and wind", function
 end)
 
 test("f11 wind is the game's own wind; grass leans away from where it comes from", function()
-	setup()
+	setup({ inv = { zm_kestrel = true }, held = "zm_kestrel" })
 	weather = { get_value_numric = function(k) return k == "wind_velocity" and 500 or math.rad(90) end }
 	for _ = 1, 25 do H.clock = H.clock + 1000 ; H.fire("actor_on_update") end
 	local e = zm_f11_ballistics.get_environment()
@@ -237,11 +234,11 @@ test("f11 wind is the game's own wind; grass leans away from where it comes from
 end)
 
 test("f11 auto setup: live until edited, manual values stay, capture returns to auto; survives a save", function()
-	setup({ inv = { zm_kestrel = true } })
+	setup({ inv = { zm_kestrel = true }, held = "zm_kestrel" })
 	H.load_script("zm_f11_lcd") ; H.load_script("zm_f11_interactive_ui")
 	local B = zm_f11_ballistics
 	local ds = B.get_device_state()
-	B.set_environment({ wind_speed = 6, wind_dir_deg = 90 })
+	B.set_environment({ wind_speed = 6, wind_dir_deg = 90 }) ; B.capture_weather()
 	local K = zm_f11_interactive_ui.model("kestrel")
 	eq(ds.prog_wind_speed, 6) ; eq(ds.prog_wind_clock, 3) ; ok(K.lcd_body.text:find("Wind.", 1, true))
 	K.sel_row = 3 ; K:OnRight() ; eq(ds.prog_wind_speed, 6.5) ; eq(ds.wind_auto, false) ; ok(K.lcd_body.text:find("Wind*", 1, true))
@@ -252,7 +249,7 @@ test("f11 auto setup: live until edited, manual values stay, capture returns to 
 	-- Nomad air values never touch the weather
 	local N = zm_f11_interactive_ui.model("nomad")
 	ds.nomad_tab, N.sel_row = 2, 1
-	local t0 = B.get_environment().temp_c
+	local t0 = B.get_environment().temp_c ; B.capture_weather()
 	N:OnRight() ; eq(B.get_environment().temp_c, t0) ; eq(B.get_device_atmos().temp_c, t0 + 1)
 	N:OnSyncKestrel() ; eq(B.get_device_atmos().temp_c, t0)
 	-- range card row = main screen at the same range
@@ -302,6 +299,120 @@ test("f05 re-fired bullet leaves at the weapon's real speed; measured speed reac
 	ok(math.abs(F.get_air_k("ammo_x") - 1) < 0.06)
 	level.add_bullet, level.object_by_id = nil, old
 	done()
+end)
+
+-- A scoped rifle whose shots are flown like the engine does; returns fire(dist) -> height and side miss in m.
+local function range_day(o)
+	o = o or {}
+	setup({ inv = o.inv or { zm_kestrel = true, zm_ballistic_calc = true }, held = o.held, zoomed = true })
+	local F = H.load_script("zm_f05_zeroing") ; F.on_game_start()
+	local w = { id = function() return o.id or 5 end, section = function() return "wpn_m24" end, GetFireDistance = function(s) return s.d or 1500 end,
+		SetFireDistance = function(s, d) s.d = d end, GetScopeStatus = function() return 1 end, IsScopeAttached = function() return true end,
+		IsZoomed = function() return true end, condition = function() return o.cond or 1 end }
+	db.actor.active_item = function() return w end
+	H.objects[o.id or 5] = w ; local old = level.object_by_id ; level.object_by_id = function(id) return H.objects[id] end
+	ini_sys.r_float_ex = function(_, sec, k, def)
+		if k == "bullet_speed" then return 830 elseif k == "air_resistance_k" then return 0.3 elseif k == "gravity_const" then return 9.81 end
+		return def
+	end
+	ini_sys.r_string_ex = function(_, sec, k) return k == "ammo_class" and "ammo_x" or nil end
+	F.can_dial = function() return true end
+	local B, dist, out = zm_f11_ballistics, 300, nil
+	ray_pick = function() return { set_position = function() end, set_direction = function() end, set_flags = function() end,
+		set_range = function() end, set_ignore_object = function() end, query = function() return true end, get_distance = function() return dist end } end
+	level.add_bullet = function(t) out = { dir = t.dir, v = t.speed } end
+	local n = 0
+	local function fire(m)
+		dist, n = m, n + 1
+		H.fire("actor_on_weapon_zoom_in", w)
+		H.fire("bullet_on_init", { parent_id = 0, weapon_id = o.id or 5, bullet_id = n, section = "ammo_x", speed = 830, position = { x = 0, y = 1.6, z = 0 }, direction = { x = 0, y = 0, z = 1 } })
+		local h = math.sqrt(out.dir.x ^ 2 + out.dir.z ^ 2) ; local v = out.v
+		local t = (v - math.sqrt(v * v - 2 * v * 0.3 * m)) / (v * 0.3)
+		local x, y = out.dir.x / h * m, out.dir.y / h * m - 9.81 * t * t / 2
+		H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 100 + n, position = { x = x, y = 1.6 + y, z = m } })
+		return y, x
+	end
+	return B, F, fire, w, function() level.add_bullet, level.object_by_id = nil, old ; done() end
+end
+
+test("f11 no device knows the weather by itself: a reading needs the Kestrel in your hand and gets old", function()
+	setup({ inv = { zm_kestrel = true, zm_ballistic_calc = true } })
+	local B = zm_f11_ballistics
+	B.set_environment({ wind_speed = 7, wind_dir_deg = 90, temp_c = -5 })
+	for _ = 1, 25 do H.clock = H.clock + 100 ; H.fire("actor_on_update") end
+	eq(B.get_reading(), nil) ; eq(B.read_kestrel(), nil) ; eq(B.solve_programmed_target().wind_mil, 0) ; eq(B.get_device_atmos().temp_c, 15)
+	db.actor.active_detector = function() return { section = function() return "zm_kestrel" end } end
+	B.set_environment({ wind_speed = 7, wind_dir_deg = 90 }) ; ok(B.capture_weather()) ; eq(B.reading_age(), "now")
+	ok(B.solve_programmed_target().wind_mil > 0.1)
+	db.actor.active_detector = nil
+	B.set_environment({ wind_speed = 1, wind_dir_deg = 0 }) ; H.clock = H.clock + 125000
+	eq(B.reading_age(), "2m") ; eq(B.get_device_atmos().wind_avg, 7, "old reading stays")
+	local blob = {} ; B.zm_feature.save(blob) ; B.zm_feature.load({}) ; eq(B.get_reading(), nil)
+	H.clock = H.clock + 5000 ; B.zm_feature.load(blob) ; eq(B.get_reading().wind_avg, 7) ; eq(B.reading_age(), "2m")
+	B.zm_feature.load({ device = { kestrel_mode = 6 } }) ; eq(B.get_device_state().kestrel_mode, 1, "page that is gone")
+	done()
+end)
+
+test("f11 Nomad learns a worn rifle from one seen impact and then hits; without it the shot is low", function()
+	local B, F, fire, w, finish = range_day({ id = 11, cond = 0.3 })
+	B.set_environment({ wind_speed = 0, wind_dir_deg = 0, temp_c = 15, pressure_hpa = 1013, humidity = 0.55 }) ; B.capture_weather()
+	local f = B.rifle_factor(11, 0.3) ; ok(f < 0.96, "slow: " .. f)
+	ok(math.abs(fire(100)) < 0.01, "100 m zero is exact")
+	local function aim(m, book)
+		B.set_device_state({ prog_range_m = m }) ; local pt = B.solve_programmed_target(nil, nil, nil, book)
+		local e, x = F.get_turret(11) ; F.dial_turret(w, pt.elev_mil - e, pt.wind1_mil - x, true)
+		return fire(m)
+	end
+	local before = aim(400) ; ok(before < -0.08, "low without truing: " .. before)
+	local ds = B.get_device_state() ; ok(ds.true_splash) ; eq(ds.true_obs_range_m, 400)
+	local mv = B.calibrate_mv(ds.true_obs_range_m, ds.true_obs_elev_mil)
+	ok(math.abs(mv / (830 * f) - 1) < 0.01, "learned " .. mv .. " real " .. 830 * f)
+	B.set_weapon_truing(11, { mv = mv })
+	for _, m in ipairs({ 200, 300, 400, 500 }) do ok(math.abs(aim(m)) < 0.05, "trued at " .. m .. ": " .. aim(m)) end
+	ok(aim(400, true) < -0.08, "the Kestrel's book solution still misses low")
+	F.set_zero(11, 300) ; ok(math.abs(aim(400)) < 0.05, "also with the zero at 300: " .. aim(400))
+	finish()
+end)
+
+test("f11 rifles differ, wear slows them, the option turns it off", function()
+	setup()
+	local B, lo, hi = zm_f11_ballistics, 9, 0
+	for id = 1, 400 do local f = B.rifle_factor(id, 1) ; lo, hi = math.min(lo, f), math.max(hi, f) end
+	ok(lo >= 0.97 and lo < 0.975 and hi <= 1.03 and hi > 1.025) ; ok(math.abs(B.rifle_factor(7, 1) - B.rifle_factor(7, 0) - 0.06) < 1e-9)
+	setup({ mcm = { ["zm/f11/rifle_speed"] = false } }) ; eq(zm_f11_ballistics.rifle_factor(7, 0), 1)
+	done()
+end)
+
+test("f11 two pings of a walking target give its speed and the lead", function()
+	setup({ inv = { zm_ballistic_calc = true } })
+	local B = zm_f11_ballistics ; local ds = B.get_device_state()
+	local function ping(az, d, src) zm_core.emit("f06_range_called", { dist_m = d, azim_deg = az, incl_deg = 0, source = src or "rangefinder_pro" }) end
+	ping(359.8, 300) ; eq(ds.prog_target_ms, 0)
+	H.clock = H.clock + 2000 ; ping(0.4, 302)        -- 0.6 degrees in 2 s at 300 m, over north
+	ok(ds.prog_target_ms > 1.4 and ds.prog_target_ms < 1.8, ds.prog_target_ms) ; ok(B.get_last_solution().lead_mil > 1)
+	H.clock = H.clock + 2000 ; ping(0.4, 302) ; eq(ds.prog_target_ms, 0, "stands still")
+	H.clock = H.clock + 2000 ; ping(40, 180) ; eq(ds.prog_target_ms, 0, "another target")
+	H.clock = H.clock + 2000 ; ping(39, 180, "spotter") ; eq(ds.prog_target_ms, 0, "no speed from an estimate")
+	done()
+end)
+
+test("f11 range card: empty until the Nomad fills it, only for that rifle and ammo", function()
+	local B, F, fire, w, finish = range_day()
+	local c, other = B.get_card() ; eq(c, nil) ; eq(other, false)
+	B.write_card() ; c = B.get_card() ; eq(#c.rows, 10) ; ok(c.rows[5].elev_mil > c.rows[2].elev_mil) ; eq(c.wind, -1, "no reading")
+	local blob = {} ; B.zm_feature.save(blob) ; B.zm_feature.load({}) ; eq(B.get_card(), nil) ; B.zm_feature.load(blob) ; ok(B.get_card())
+	w.id = function() return 6 end ; c, other = B.get_card() ; eq(c, nil) ; eq(other, true)
+	finish()
+end)
+
+test("f11 the dial asks for what the devices work out; they turn nothing themselves", function()
+	local B, F, fire, w, finish = range_day()
+	eq(B.get_needed(5), nil, "no target yet")
+	zm_core.emit("f06_range_called", { dist_m = 400, azim_deg = 0, incl_deg = 0, source = "rangefinder_pro" })
+	local e = B.get_needed(5) ; ok(e > 1.5 and e < 3.5, e) ; eq(B.get_needed(9), nil, "another rifle")
+	eq(B.apply_solution_to_turrets(B.solve_programmed_target()), false) ; eq((F.get_turret(5)), 0)
+	db.actor.object = function() return nil end ; eq(B.get_needed(5), nil, "no device")
+	finish()
 end)
 
 -- In the engine these are luabind classes/instances: type() is "userdata", so a check

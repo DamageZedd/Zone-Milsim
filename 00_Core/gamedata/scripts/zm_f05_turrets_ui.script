@@ -5,7 +5,7 @@
 --]]
 
 local GUI = nil
-local BTN_W, VAL_W, ROW_H = 46, 96, 26
+local BTN_W, VAL_W, ROW_H = 46, 120, 26
 local PANEL_X, PANEL_Y = 40, 430
 local READ_W = 130                      -- the value beside a dial in hand mode, clear of dial and fingers
 local READ_GAP, READ_DY = { elev = 150, wind = 105 }, { elev = -40, wind = 52 }

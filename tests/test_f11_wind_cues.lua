@@ -142,6 +142,7 @@ test("f11 scoped mirage cue triggers on zoom-in with cooldown and Kestrel return
 	eq(#cues, 2)
 
 	-- Kestrel also returns visual cue alongside wind reading
+	zm_f11_ballistics.capture_weather()
 	local kmsg, kcue = zm_f11_ballistics.read_kestrel()
 	ok(kmsg and kmsg:find("5.0 m/s", 1, true), "Kestrel message intact")
 	ok(kcue and kcue.drift_dir == "right", "Kestrel returns visual wind cue")

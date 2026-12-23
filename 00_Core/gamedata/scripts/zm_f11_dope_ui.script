@@ -52,18 +52,20 @@ end
 
 function ZmF11DopeCard:Refresh()
 	local B = zm_f11_ballistics
-	local e = B.get_environment()
+	local card, other = B.get_card()
 	self.title:SetText(gt("ui_st_zm_f11_dope_title"))
-	if B.has_kestrel() then
-		self.env_line:SetText(string.format("Wind %.1fm/s | %.0fC | %.0fhPa", e.wind_speed, e.temp_c, e.pressure_hpa))
-	else
-		self.env_line:SetText(gt("ui_st_zm_f11_dope_no_kestrel"))
+	if not card then
+		self.env_line:SetText("")
+		self.table_txt:SetText(gt(other and "ui_st_zm_f11_dope_other" or "ui_st_zm_f11_dope_empty"))
+		return
 	end
-	local rows = B.get_dope_rows()
-	local lines = { "RNG    ELEV   WIND   DRIFT   TOF" }
-	for _, r in ipairs(rows) do
-		lines[#lines + 1] = string.format("%4dm  %4.1fm  %4.1fm  %5.2fm  %.2fs",
-			r.range_m, r.elev_mil, r.full_wind_mil or 0, r.drift_mil or 0, r.tof or 0)
+	self.env_line:SetText(card.name .. (card.wind < 0 and " | " .. gt("ui_st_zm_f11_dope_no_kestrel")
+		or string.format(" | %.1f m/s @ %d:00", card.wind, card.clock)))
+	local lines = { "RNG     ELEV    WIND    TOF" }
+	for _, r in ipairs(card.rows) do
+		lines[#lines + 1] = r.oor and string.format("%4dm   ---", r.range_m)
+			or string.format("%4dm   %s %4.1f  %s %4.1f  %.2fs", r.range_m, r.elev_mil < 0 and "D" or "U", math.abs(r.elev_mil),
+				r.wind_mil < 0 and "L" or "R", math.abs(r.wind_mil), r.tof)
 	end
 	self.table_txt:SetText(table.concat(lines, "\\n"))
 end

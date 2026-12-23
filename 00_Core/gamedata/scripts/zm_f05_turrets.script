@@ -224,7 +224,18 @@ function values()
 		e, w = r(st.shown.elev), r(st.shown.wind)
 	end
 	local function s(v, plus, minus) return string.format("%s %.1f", v > 0 and plus or v < 0 and minus or "-", math.abs(v)) end
-	return { elev = s(e, "U", "D"), wind = s(w, "R", "L"), zero = string.format("%d m", Z().get_zero(st.id)) }
+	local t = { elev = s(e, "U", "D"), wind = s(w, "R", "L"), zero = string.format("%d m", Z().get_zero(st.id)) }
+	-- what the devices ask for, until it is set
+	local B = rawget(_G, "zm_f11_ballistics")
+	if type(B) == "table" and type(B.get_needed) == "function" then
+		if not st.need_t or time_global() - st.need_t > 300 then
+			st.need_t, st.need = time_global(), { B.get_needed(st.id) }
+		end
+		local ne, nw = st.need[1], st.need[2]
+		if ne and math.abs(ne - e) > 0.051 then t.elev = t.elev .. " > " .. s(ne, "U", "D") end
+		if nw and math.abs(nw - w) > 0.051 then t.wind = t.wind .. " > " .. s(nw, "R", "L") end
+	end
+	return t
 end
 
 function knob_pos(k)
