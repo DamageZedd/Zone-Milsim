@@ -1,4 +1,7 @@
-# Milsim Boot Camp (design, waiting for the user's approval; nothing built)
+# Milsim Boot Camp (design; place decided, nothing built)
+
+**Decided by the user, 2026-12-23:** "We build our own map it needs to be a high quality AAA feel like a real military boot camp training area".
+So approach B. The recommendation for A below is history. The proof comes first: a bare level of ours that loads in GAMMA.
 
 
 The user, 2026-12-23: "One thing I think we should add for later is a feature that Squad has that I really like, is their training
@@ -7,6 +10,25 @@ a deep look at the layout of Squad's training area. We need a firing range and t
 like an actual tutorial, stuff that's hands-on, and drills so you can learn everything. You should also be able to access it from the
 menu, the main menu and the pause menu, in case you need to test systems or learn new things. I think we do need a testing map. The
 firing range should go out to 1 kilometer away."
+
+## Proof, 2026-12-23: a level of ours runs in GAMMA
+
+`tools/camp/camp.py` builds the geometry in Blender (85,000 faces, 1100 pines, about 20 s) and `tools/camp/pack.py` writes walk map, game graph
+and spawn file. Started with `-start server(zm_bootcamp/single/alife/new) client(localhost)`: loads without a script error seen in the log's
+last lines, player alive, walls and blocks at their places by ray, 79 to 91 FPS on the user's machine. All nine stations stand as a block-out.
+
+Learned: the level needs one light marked as sun (type 3); textures take their name from the Blender node; vertex light with the share of open sky
+in "Hemi" gives soft shade without light maps; a new game writes "player - autosave", which overwrote the user's file of that name once (put back
+from a backup taken just before). The camp must never do that: own player name and no saving. Not tried yet: people walking there, the menus,
+the way back, how the mod's own systems run there.
+
+## Quality plan (the user: "high quality AAA feel like a real military boot camp training area")
+
+1. Ground: soft edges between gravel, asphalt and grass, tyre tracks, ditches, puddles; real grass blades.
+2. Buildings: real thickness, frames, gutters, doors, cables, lamps, bullet scars; rooms with things in them.
+3. Range: falling steel and paper figures, number boards, sandbag rests, ammo tables, flags that move.
+4. Life: vehicles, crates, signs with our own text, instructors, sounds, dusk and night light.
+5. Every station compared with photos of real training areas before it counts as done.
 
 ## Goals
 
