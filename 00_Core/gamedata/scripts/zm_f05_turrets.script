@@ -1,0 +1,300 @@
+--[[
+	Zone Milsim - F05 scope turrets you can turn (zm_f05_turrets)
+
+	Scope models have no moving turrets, so ours are put over them: two knobs attached
+	to the weapon where its elevation and windage turrets are (zm_f05_turret_data).
+	The turret key tilts the scope towards the player and gives a mouse pointer:
+	  - the buttons next to each knob, or the knob itself (left = more, right = less)
+	  - hold a button to keep turning, Shift = whole mils
+	  - arrow keys: up / down = elevation, left / right = windage
+	One click is 0.1 mil and turns the knob 3.6 degrees (10 mil per turn).
+	On scopes whose turrets are not known the buttons are a panel.
+	Red dots and holographic sights are never zeroed; for them the panel has the
+	controls of the real sight (zm_f05_sights).
+
+	The dialog itself is zm_f05_turrets_ui; the values live in zm_f05_zeroing.
+--]]
+
+local FID = "f05"
+local ATT = { elev = "zm_f05_elev", wind = "zm_f05_wind" }
+local MODEL = { elev = [[dynamics\zm\zm_turret_elev.ogf]], wind = [[dynamics\zm\zm_turret_wind.ogf]] }
+local MODEL_R, MODEL_H = 0.01, 0.01   -- size of the knob model, metres
+local FIT = 1.06                      -- a little larger than the scope's own turret, to cover it
+local DEG_PER_MIL = 36
+-- The pose shows the scope from its side and from above: these turns put the 0 there.
+local FACE_ELEV, FACE_WIND = 41, 38
+local TURN_MS = 90                    -- the knob follows a click this fast
+local REPEAT_AFTER_MS, REPEAT_MS = 380, 75
+local RAISE_MS = 350
+
+-- The pose while dialing shows the scope from behind, above and the side its windage
+-- turret is on, with the turrets at VIEW_AT (metres right, up, forward of the camera).
+VIEW_ROT = { -24.0, 44.7, -21.9 }          -- pitch, yaw, roll for a right-hand windage turret
+VIEW_AT = { 0.0, 0.0, 0.17 }
+local PIVOT = { -0.05, -0.05, -0.14 }     -- what HUD offsets turn around, near the camera
+
+local st = nil     -- { id, sec, data, knobs, shown = {elev, wind}, held, next_t, coarse }
+
+local function now() return zm_core.now() end
+local function Z() return zm_f05_zeroing end
+
+-- ----------------------------------------------------------------- engine adapter
+E = {}
+
+function E.weapon()
+	local w = db.actor and db.actor:active_item()
+	return w and (Z().can_dial(w) or zm_f05_sights.get(w)) and w or nil
+end
+
+function E.visual(w)
+	local hud = ini_sys:r_string_ex(w:section(), "hud")
+	return hud and ini_sys:r_string_ex(hud, "item_visual")
+end
+
+function E.has_file(path)
+	local ok, r = pcall(function() return getFS():exist("$game_meshes$", path) ~= nil end)
+	return ok and r
+end
+
+function E.attach(w, data)
+	if type(w.add_attachment) ~= "function" or w:bone_id(data.bone, true) == 65535 then return false end
+	for k, name in pairs(ATT) do
+		if not E.has_file(MODEL[k]) then return false end     -- a missing model stops the game
+	end
+	for k, name in pairs(ATT) do
+		local d = data[k]
+		local t = w:add_attachment(name, MODEL[k])
+		if not t then E.detach(w) return false end
+		t:set_type(script_attachment_type.Hud)
+		t:set_parent_bone(data.bone)
+		t:set_position(d.x, d.y, d.z)
+		t:set_scale(d.r / MODEL_R * FIT, d.h / MODEL_H * FIT, d.r / MODEL_R * FIT)
+	end
+	return true
+end
+
+function E.detach(w)
+	for _, name in pairs(ATT) do pcall(function() w:remove_attachment(name) end) end
+end
+
+-- Knob axis: up for elevation, away from the scope for windage.
+function E.turn(w, k, deg, side)
+	local t = w:get_attachment(ATT[k])
+	if not t then return end
+	local f = side == "L" and -1 or 1
+	if k == "elev" then t:set_rotation(FACE_ELEV * f - deg, 0, 0)
+	else t:set_rotation(0, -f * (deg + FACE_WIND * f), 90 * f) end
+end
+
+-- Screen position (1024x768) of the outer end of a knob: its place on the bone, projected.
+function E.screen(w, k)
+	local d = st.data[k]
+	local m = w:bone_transform(st.data.bone, true)
+	local x, y, z = d.x, d.y, d.z
+	if k == "elev" then y = y + d.h else x = x + (st.data.side == "L" and -d.h or d.h) end
+	local c, i, j, l = m.c, m.i, m.j, m.k
+	local p = game.world2ui(vector():set(
+		c.x + i.x * x + j.x * y + l.x * z,
+		c.y + i.y * x + j.y * y + l.y * z,
+		c.z + i.z * x + j.z * y + l.z * z), true)
+	if p and p.x > -100 then return p.x, p.y end
+end
+
+-- A point between the turrets in camera space: right, up, forward.
+function E.turrets_at(w, data)
+	local m, d = w:bone_transform(data.bone, true), device()
+	local e, o = data.elev, data.wind
+	local x, y, z = (e.x + o.x) / 2, (e.y + o.y) / 2, (e.z + o.z) / 2
+	local px = m.c.x + m.i.x * x + m.j.x * y + m.k.x * z - d.cam_pos.x
+	local py = m.c.y + m.i.y * x + m.j.y * y + m.k.y * z - d.cam_pos.y
+	local pz = m.c.z + m.i.z * x + m.j.z * y + m.k.z * z - d.cam_pos.z
+	local function on(a) return px * a.x + py * a.y + pz * a.z end
+	return { on(d.cam_right), on(d.cam_top), on(d.cam_dir) }
+end
+
+function E.raise(o, ms)
+	if type(game.set_hud_offset) ~= "function" then return end
+	if o then game.set_hud_offset(0, o[1], o[2], o[3], o[4], o[5], o[6], ms)
+	else game.clear_hud_offset(0, 250) end
+end
+
+-- Offset that brings the point p (camera space, weapon at rest) to VIEW_AT.
+function pose_for(p, side)
+	local f = side == "L" and -1 or 1
+	local pitch, yaw, roll = VIEW_ROT[1], VIEW_ROT[2] * f, VIEW_ROT[3] * f
+	local x, y, z = p[1] - PIVOT[1], p[2] - PIVOT[2], p[3] - PIVOT[3]
+	local a = math.rad(roll) ; x, y = x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
+	a = math.rad(pitch) ; y, z = y * math.cos(a) - z * math.sin(a), y * math.sin(a) + z * math.cos(a)
+	a = math.rad(yaw) ; x, z = x * math.cos(a) + z * math.sin(a), z * math.cos(a) - x * math.sin(a)
+	return { VIEW_AT[1] - x - PIVOT[1], VIEW_AT[2] - y - PIVOT[2], VIEW_AT[3] - z - PIVOT[3], pitch, yaw, roll }
+end
+
+function E.dialog(on) zm_f05_turrets_ui.show(on) end
+function E.click() pcall(function() sound_object([[zm\zm_kestrel_click]]):play(db.actor, 0, sound_object.s2d) end) end
+
+-- ----------------------------------------------------------------- queries
+function is_open() return st ~= nil end
+function has_knobs() return st ~= nil and st.knobs == true end
+-- The red dot's data and controls, nil on a scope.
+function dot() return st and st.dot end
+function side() return st and st.data and st.data.side or "R" end
+
+-- Text values: elevation "U 3.2", windage "L 0.4", zero "300 m".
+function values()
+	if not st then return nil end
+	if st.dot then
+		local wpn = E.weapon()
+		return wpn and { light = zm_f05_sights.value(wpn) }
+	end
+	local e, w = Z().get_turret(st.id)
+	local function s(v, plus, minus) return string.format("%s %.1f", v > 0 and plus or v < 0 and minus or "-", math.abs(v)) end
+	return { elev = s(e, "U", "D"), wind = s(w, "R", "L"), zero = string.format("%d m", Z().get_zero(st.id)) }
+end
+
+function knob_pos(k)
+	if not has_knobs() then return nil end
+	local w = E.weapon()
+	if w then return E.screen(w, k) end
+end
+
+-- ----------------------------------------------------------------- open / close
+-- Puts the knobs on and turns the scope to the player; waits while the weapon is still aimed.
+local function fit_knobs(w)
+	st.wait = Z().is_aiming(w)
+	if st.wait then return end
+	st.data = zm_f05_turret_data.get(E.visual(w))
+	st.knobs = st.data ~= nil and E.attach(w, st.data)
+	if not st.knobs then return end
+	local e, wi = Z().get_turret(st.id)
+	st.shown.elev, st.shown.wind = e, wi
+	E.turn(w, "elev", e * DEG_PER_MIL, st.data.side)
+	E.turn(w, "wind", wi * DEG_PER_MIL, st.data.side)
+	st.settle = now() + (st.waited and 350 or 0)      -- let the aim animation finish first
+end
+
+local function raise(w, t)
+	st.settle = nil
+	st.pose = pose_for(E.turrets_at(w, st.data), st.data.side)
+	st.check = t + RAISE_MS + 150
+	E.raise(st.pose, RAISE_MS)
+end
+
+function open()
+	if st then return true end
+	if not zm_core.enabled(FID) then return false end
+	local w = E.weapon()
+	if not w then
+		if db.actor and db.actor:active_item() then Z().message("ui_st_zm_f05_no_turrets") end
+		return false
+	end
+	local carry = rawget(_G, "zm_f11_carry")
+	if carry and carry.is_up() then carry.hide("turrets") end
+	st = { id = w:id(), shown = {} }
+	local d = zm_f05_sights.get(w)
+	if d then st.dot = zm_f05_sights.controls(d)
+	else fit_knobs(w) end
+	E.dialog(true)
+	zm_core.dbg(FID, "turrets open (knobs=%s)", tostring(st.knobs))
+	return true
+end
+
+function close(why)
+	if not st then return end
+	local s = st
+	st = nil
+	E.dialog(false)
+	if s.knobs then
+		E.raise(nil)
+		local w = level.object_by_id(s.id)
+		if w and why ~= "level" then E.detach(w) end
+	end
+	zm_core.dbg(FID, "turrets closed (%s)", tostring(why))
+end
+
+function toggle() if st then close("key") else open() end end
+
+-- ----------------------------------------------------------------- turning
+local ACT = {
+	elev_up = { 0.1, 0 }, elev_down = { -0.1, 0 },
+	wind_right = { 0, 0.1 }, wind_left = { 0, -0.1 },
+}
+
+function act(name, coarse)
+	local w = st and E.weapon()
+	if not w or w:id() ~= st.id then return false end
+	if st.dot then
+		local ok = zm_f05_sights.act(w, name)
+		if ok then E.click() end
+		return ok
+	end
+	local e0, w0 = Z().get_turret(st.id)
+	local z0 = Z().get_zero(st.id)
+	if ACT[name] then
+		local k = coarse and 10 or 1
+		Z().dial_turret(w, ACT[name][1] * k, ACT[name][2] * k, true)
+	elseif name == "zero_up" then Z().shift_zero(w, 1)
+	elseif name == "zero_down" then Z().shift_zero(w, -1)
+	elseif name == "reset" then Z().dial_turret(w, -e0, -w0, true)
+	else return false end
+	local e1, w1 = Z().get_turret(st.id)
+	local changed = e1 ~= e0 or w1 ~= w0 or Z().get_zero(st.id) ~= z0
+	if changed then E.click() end
+	return changed
+end
+
+-- A button or knob is pressed / let go.
+function press(name, coarse)
+	if not (st and name) then return end
+	st.held, st.coarse, st.next_t = name, coarse, now() + REPEAT_AFTER_MS
+	act(name, coarse)
+end
+function release() if st then st.held = nil end end
+
+-- ----------------------------------------------------------------- upkeep
+local last = 0
+local function update()
+	local t = now()
+	local dt = t - last
+	last = t
+	if not st then return end
+	local w = E.weapon()
+	if not zm_core.enabled(FID) or not w or w:id() ~= st.id or not zm_f05_turrets_ui.is_shown() then return close("gone") end
+	if st.held and (ACT[st.held] or st.held:find("^zero") or st.held == "up" or st.held == "down") and t >= st.next_t then
+		st.next_t = t + REPEAT_MS
+		act(st.held, st.coarse)
+	end
+	if st.wait then st.waited = true ; fit_knobs(w) end
+	if st.settle and t >= st.settle then raise(w, t) end
+	if st.check and t >= st.check then                -- in place: take out what is left of the error
+		st.check = nil
+		local p = E.turrets_at(w, st.data)
+		for i = 1, 3 do st.pose[i] = st.pose[i] + math.max(-0.15, math.min(0.15, VIEW_AT[i] - p[i])) end
+		E.raise(st.pose, 200)
+	end
+	if st.knobs then
+		local e, wi = Z().get_turret(st.id)
+		local want = { elev = e, wind = wi }
+		for k, v in pairs(want) do
+			local cur = st.shown[k]
+			if cur ~= v then
+				local step = (v - cur) * math.min(1, dt / TURN_MS)
+				cur = math.abs(v - cur) < 0.01 and v or cur + step
+				st.shown[k] = cur
+				E.turn(w, k, cur * DEG_PER_MIL, st.data.side)
+			end
+		end
+	end
+end
+
+local function on_key_press(dik)
+	if st or dik ~= tonumber(zm_core.cfg(FID, "key_turrets")) then return end
+	open()
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", update)
+	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("actor_on_net_destroy", function() close("level") end)
+	RegisterScriptCallback("actor_on_before_death", function() close("death") end)
+	zm_core.on("actor_downed", function() close("downed") end, "f05")
+end

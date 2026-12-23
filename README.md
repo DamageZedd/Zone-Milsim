@@ -10,7 +10,7 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 | **F02** | Limb Triage & Blood/IV | Per-limb arterial/internal/minor bleeding, tourniquet timers, blood volume, 500 mL IV saline transfusion, timed treatments, BHS integration. |
 | **F03** | AI Medics | Companion and friendly NPC medics claim, approach, revive, and treat downed/injured squadmates. |
 | **F04** | Casualty Dragging | Drag downed allies out of the line of fire to cover before triage. |
-| **F05** | Scope Zeroing & 0.1-MIL Turrets | Click-by-click elevation/windage zeroing with real trajectory pitch adjustment and HUD confirmation. |
+| **F05** | Scope Zeroing & 0.1-MIL Turrets | Click-by-click elevation/windage zeroing with real trajectory pitch adjustment, 3D dials you click on the scope, and true-to-life brightness controls for red dots. |
 | **F06** | Rangefinding & Vector 21 LRF | Self-estimation progression, spotter companion callouts, and physical **Safran Vectronix Vector 21 Nite** laser rangefinder integration. |
 | **F07** | Tactical Callouts & Suppressive Orders | Compass/clock enemy contact callouts over voice/radio and squad suppressive fire orders. |
 | **F08** | Suppression & Cover | Bullet fly-by and impact suppression, recoil scaling, blur (Dynamic Suppression compatible), and AI cover reaction. |

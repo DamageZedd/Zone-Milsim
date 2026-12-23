@@ -42,4 +42,91 @@
 	<string id="ui_st_zm_f05_turret_msg">
 		<text>Turret: UP %.1f mil | WIND %.1f mil %s</text>
 	</string>
+	<string id="ui_mcm_zm_f05_key_turrets">
+		<text>Turn the scope turrets by hand</text>
+	</string>
+	<string id="ui_st_zm_f05_no_turrets">
+		<text>No scope turrets on this weapon</text>
+	</string>
+	<string id="ui_st_zm_f05_turret_hint">
+		<text>Click a dial or its buttons to turn it. Hold to keep turning, Shift = whole mils, right click = other way. Esc exit.</text>
+	</string>
+	<string id="ui_st_zm_f05_lbl_zero">
+		<text>ZERO</text>
+	</string>
+	<string id="ui_st_zm_f05_lbl_elev">
+		<text>ELEVATION (MIL)</text>
+	</string>
+	<string id="ui_st_zm_f05_lbl_wind">
+		<text>WINDAGE (MIL)</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_minus">
+		<text>-</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_plus">
+		<text>+</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_down">
+		<text>DOWN</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_up">
+		<text>UP</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_left">
+		<text>LEFT</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_right">
+		<text>RIGHT</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_reset">
+		<text>BACK TO 0.0</text>
+	</string>
+	<string id="ui_st_zm_f05_lbl_light">
+		<text>BRIGHTNESS</text>
+	</string>
+	<string id="ui_st_zm_f05_auto">
+		<text>AUTO</text>
+	</string>
+	<string id="ui_st_zm_f05_off">
+		<text>OFF</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_off">
+		<text>OFF</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_nv">
+		<text>NV</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_ret">
+		<text>RETICLE</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_cycle">
+		<text>POWER BUTTON</text>
+	</string>
+	<string id="ui_st_zm_f05_btn_switch">
+		<text>POWER BUTTON</text>
+	</string>
+	<string id="ui_st_zm_f05_dot_hint">
+		<text>Use the buttons of the sight. Hold up or down to keep stepping. Esc exit.</text>
+	</string>
+	<string id="ui_st_zm_f05_note_buttons">
+		<text>Push buttons. Up or down also switches it on.</text>
+	</string>
+	<string id="ui_st_zm_f05_note_knob">
+		<text>Rotary dial. Off is below the first step.</text>
+	</string>
+	<string id="ui_st_zm_f05_note_cycle">
+		<text>One button: each press is the next level.</text>
+	</string>
+	<string id="ui_st_zm_f05_note_switch">
+		<text>Push button on and off. Brightness is automatic.</text>
+	</string>
+	<string id="ui_st_zm_f05_note_auto">
+		<text>Brightness is automatic. This sight has no buttons for it.</text>
+	</string>
+	<string id="ui_st_zm_f05_note_none">
+		<text>No battery and no switches. Daylight and tritium light the reticle.</text>
+	</string>
+	<string id="ui_st_zm_f05_note_fixed">
+		<text>This scope has no turrets on the outside.</text>
+	</string>
 </string_table>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Zone Milsim F05 turret button templates -->
+<w>
+	<back x="0" y="0" width="200" height="52" stretch="1">
+		<texture a="190">ui_inGame2_pda_buttons_background</texture>
+	</back>
+	<label x="0" y="0" width="190" height="18">
+		<text font="letterica16" r="238" g="196" b="112" align="c" vert_align="c"/>
+	</label>
+	<value x="0" y="0" width="96" height="26">
+		<text font="letterica18" r="235" g="235" b="230" align="c" vert_align="c"/>
+	</value>
+	<button x="0" y="0" width="46" height="26" stretch="1">
+		<texture>ui_inGame2_pda_buttons_background</texture>
+	</button>
+	<button_text x="0" y="0" width="46" height="26">
+		<text font="letterica16" r="215" g="215" b="210" align="c" vert_align="c"/>
+	</button_text>
+	<note x="0" y="0" width="330" height="40">
+		<text font="letterica16" r="190" g="190" b="182" align="l" vert_align="t" complex_mode="1"/>
+	</note>
+	<hint x="112" y="716" width="800" height="20">
+		<text font="letterica16" r="215" g="215" b="205" align="c" vert_align="c"/>
+	</hint>
+</w>

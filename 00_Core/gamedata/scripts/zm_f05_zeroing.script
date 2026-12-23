@@ -28,6 +28,7 @@ local DEFAULT_KEY_UP   = (DIK_keys ~= nil and DIK_keys.DIK_PRIOR) or 201  -- PgU
 local DEFAULT_KEY_DN   = (DIK_keys ~= nil and DIK_keys.DIK_NEXT) or 209   -- PgDn
 local DEFAULT_KEY_WL   = (DIK_keys ~= nil and DIK_keys.DIK_LBRACKET) or 26 -- [
 local DEFAULT_KEY_WR   = (DIK_keys ~= nil and DIK_keys.DIK_RBRACKET) or 27 -- ]
+local DEFAULT_KEY_TURRETS = (DIK_keys ~= nil and DIK_keys.DIK_DELETE) or 211 -- Delete
 
 local zeros = {}     -- weapon_id (number) -> range_m (number)
 local turrets = {}   -- weapon_id (number) -> { elev_mil = number, wind_mil = number }
@@ -177,6 +178,8 @@ end
 
 local function is_zero_eligible(wpn)
 	if not is_firearm(wpn) then return false end
+	local S = rawget(_G, "zm_f05_sights")
+	if S and S.get(wpn) then return false end      -- red dots and the like have nothing to dial
 	if cfg("iron_sights", false) then return true end
 	return has_scope(wpn)
 end
@@ -228,7 +231,12 @@ function get_turret(weapon_id)
 	return (t and t.elev_mil) or 0, (t and t.wind_mil) or 0
 end
 
-function dial_turret(wpn, d_elev_mil, d_wind_mil)
+function can_dial(wpn) return is_zero_eligible(wpn) end
+function is_aiming(wpn) return weapon_is_zoomed(wpn) end
+function message(id, value) hud_msg(value and (gt(id) .. ": " .. value) or gt(id)) end
+
+-- quiet = no HUD message (the turret screen shows the values itself)
+function dial_turret(wpn, d_elev_mil, d_wind_mil, quiet)
 	if not is_zero_eligible(wpn) then return nil end
 	local id = safe(wpn, "id")
 	if not id then return nil end
@@ -237,9 +245,17 @@ function dial_turret(wpn, d_elev_mil, d_wind_mil)
 	t.wind_mil = mmin(15, mmax(-15, mfloor((t.wind_mil + (d_wind_mil or 0)) * 10 + 0.5) / 10))
 	turrets[id] = t
 	local wdir = t.wind_mil >= 0 and "R" or "L"
-	hud_msg(sformat(gt("ui_st_zm_f05_turret_msg"), t.elev_mil, math.abs(t.wind_mil), wdir))
+	if not quiet then hud_msg(sformat(gt("ui_st_zm_f05_turret_msg"), t.elev_mil, math.abs(t.wind_mil), wdir)) end
 	zm_core.emit("f05_turret_changed", id, t.elev_mil, t.wind_mil)
 	return t.elev_mil, t.wind_mil
+end
+
+-- One zero step up or down, without a message.
+function shift_zero(wpn, dir)
+	local id = is_zero_eligible(wpn) and safe(wpn, "id")
+	if not id then return nil end
+	local _, _, step = range_bounds()
+	return set_zero(id, get_zero(id) + (dir >= 0 and step or -step))
 end
 
 function step_zero(wpn, dir)
@@ -347,6 +363,12 @@ local function on_key_press(dik)
 	if not zm_core.enabled(FID) then return end
 	local wpn = active_weapon()
 	if not wpn then return end
+	local S = rawget(_G, "zm_f05_sights")
+	if S and S.get(wpn) then
+		if dik == tonumber(cfg("key_up", DEFAULT_KEY_UP)) then S.key_step(wpn, 1)
+		elseif dik == tonumber(cfg("key_down", DEFAULT_KEY_DN)) then S.key_step(wpn, -1) end
+		return
+	end
 	if dik == tonumber(cfg("key_up", DEFAULT_KEY_UP)) then
 		step_zero(wpn, 1)
 	elseif dik == tonumber(cfg("key_down", DEFAULT_KEY_DN)) then
@@ -480,6 +502,8 @@ local function prune_zeros()
 			if not (ok and se) then saved[id] = nil end
 		end
 	end
+	local S = rawget(_G, "zm_f05_sights")
+	if S then S.prune(function(id) local ok, se = pcall(function() return sim:object(id) end) return ok and se ~= nil end) end
 end
 
 -- ----------------------------------------------------------------- feature contract
@@ -491,6 +515,7 @@ zm_feature = {
 		key_down = DEFAULT_KEY_DN,
 		key_wind_left = DEFAULT_KEY_WL,
 		key_wind_right = DEFAULT_KEY_WR,
+		key_turrets = DEFAULT_KEY_TURRETS,
 		min_m = 100,
 		max_m = 600,
 		step_m = 100,
@@ -505,6 +530,7 @@ zm_feature = {
 			{ id = "key_down", type = "key_bind", val = 2, def = DEFAULT_KEY_DN },
 			{ id = "key_wind_left", type = "key_bind", val = 2, def = DEFAULT_KEY_WL },
 			{ id = "key_wind_right", type = "key_bind", val = 2, def = DEFAULT_KEY_WR },
+			{ id = "key_turrets", type = "key_bind", val = 2, def = DEFAULT_KEY_TURRETS },
 			{ id = "min_m", type = "track", val = 2, min = 50, max = 300, step = 25, def = 100 },
 			{ id = "max_m", type = "track", val = 2, min = 200, max = 1000, step = 50, def = 600 },
 			{ id = "step_m", type = "track", val = 2, min = 25, max = 200, step = 25, def = 100 },
@@ -520,6 +546,8 @@ zm_feature = {
 
 	on_disable = function()
 		restore_fire_distance()
+		local S = rawget(_G, "zm_f05_sights")
+		if S then S.restore() end
 		zm_core.dbg(FID, "disabled")
 	end,
 
@@ -534,11 +562,15 @@ zm_feature = {
 		local c = {}
 		for id, v in pairs(chrono) do c[tostring(id)] = { a = v.ammo, v = v.mv } end
 		t.chrono = c
+		local S = rawget(_G, "zm_f05_sights")
+		if S then t.sights = S.save() end
 	end,
 
 	load = function(t)
 		restore_fire_distance(true)
 		zeros, turrets, chrono = {}, {}, {}
+		local S = rawget(_G, "zm_f05_sights")
+		if S then S.load(type(t) == "table" and t.sights) end
 		for k, v in pairs(type(t) == "table" and type(t.chrono) == "table" and t.chrono or {}) do
 			local id = tonumber(k)
 			if id and type(v) == "table" and type(v.a) == "string" and tonumber(v.v) then chrono[id] = { ammo = v.a, mv = tonumber(v.v) } end

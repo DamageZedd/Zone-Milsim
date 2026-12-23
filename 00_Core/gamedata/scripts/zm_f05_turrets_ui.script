@@ -1,0 +1,214 @@
+--[[
+	Zone Milsim - F05 turret buttons (zm_f05_turrets_ui)
+	Mouse pointer and buttons for zm_f05_turrets. The rows follow the 3D knobs on the
+	scope; without knobs they form a panel on the left. Laid out in 1024x768.
+--]]
+
+local GUI = nil
+local BTN_W, VAL_W, ROW_H = 46, 96, 26
+local PANEL_X, PANEL_Y = 40, 430
+local KNOB_R = 34                       -- pointer distance that counts as "on the knob"
+
+-- row = { left button, value, right button }
+local ROWS = {
+	zero = { "zero_down", "zero_up", "ui_st_zm_f05_btn_minus", "ui_st_zm_f05_btn_plus" },
+	elev = { "elev_down", "elev_up", "ui_st_zm_f05_btn_down", "ui_st_zm_f05_btn_up" },
+	wind = { "wind_left", "wind_right", "ui_st_zm_f05_btn_left", "ui_st_zm_f05_btn_right" },
+	light = { "down", "up", "ui_st_zm_f05_btn_down", "ui_st_zm_f05_btn_up" },
+}
+local LABEL = { zero = "ui_st_zm_f05_lbl_zero", elev = "ui_st_zm_f05_lbl_elev", wind = "ui_st_zm_f05_lbl_wind", light = "ui_st_zm_f05_lbl_light" }
+-- Single buttons under the brightness row of a red dot
+local EXTRA = { "single", "nv", "ret", "off" }
+local OPPOSITE = { elev_up = "elev_down", elev_down = "elev_up", wind_right = "wind_left", wind_left = "wind_right",
+	zero_up = "zero_down", zero_down = "zero_up", up = "down", down = "up" }
+
+local function gt(id) return game.translate_string(id) end
+local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
+
+-- Top-left corner of every row. e / w = screen position of the knobs, nil = panel.
+function layout(ex, ey, wx, wy, side, r)
+	local W = (BTN_W * 2 + VAL_W) * r
+	if not (ex and wx) then
+		return { zero = { PANEL_X, PANEL_Y }, elev = { PANEL_X, PANEL_Y + 58 }, wind = { PANEL_X, PANEL_Y + 116 }, reset = { PANEL_X, PANEL_Y + 158 } }
+	end
+	local x = clamp(ex - W / 2, 8, 1016 - W)
+	local y = clamp(ey - 96, 90, 600)
+	local x2 = side == "L" and wx - 50 * r - W or wx + 50 * r
+	x2 = clamp(x2, 8, 1016 - W)
+	local y2 = clamp(wy - ROW_H / 2, y + ROW_H + 24, 690)
+	return { zero = { x, y - 58 }, elev = { x, y }, wind = { x2, y2 }, reset = { x2, y2 + ROW_H + 8 } }
+end
+
+class "ZmF05Turrets" (CUIScriptWnd)
+
+function ZmF05Turrets:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self:SetAutoDelete(true)
+	local ok, r = pcall(utils_xml.screen_ratio)
+	self.r = ok and type(r) == "number" and r > 0 and r or 1
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_f05_turrets.xml")
+	self.rows, self.btn = {}, {}
+	for k, d in pairs(ROWS) do
+		local o = { bg = xml:InitStatic("back", self) }
+		o.label = xml:InitTextWnd("label", self) ; o.label:SetText(gt(LABEL[k]))
+		o.value = xml:InitTextWnd("value", self)
+		for i = 1, 2 do
+			local b = { act = d[i], bg = xml:InitStatic("button", self), txt = xml:InitTextWnd("button_text", self) }
+			b.txt:SetText(gt(d[i + 2]))
+			self.btn[#self.btn + 1] = b
+			o[i] = b
+		end
+		self.rows[k] = o
+	end
+	self.reset = { act = "reset", bg = xml:InitStatic("button", self), txt = xml:InitTextWnd("button_text", self) }
+	self.reset.txt:SetText(gt("ui_st_zm_f05_btn_reset"))
+	self.btn[#self.btn + 1] = self.reset
+	self.extra = {}
+	for _, k in ipairs(EXTRA) do
+		local b = { act = k, bg = xml:InitStatic("button", self), txt = xml:InitTextWnd("button_text", self) }
+		self.extra[k] = b
+		self.btn[#self.btn + 1] = b
+	end
+	self.note = xml:InitTextWnd("note", self)
+	self.hint = xml:InitTextWnd("hint", self)
+end
+
+function ZmF05Turrets:__finalize() GUI = nil end
+
+local function put(wnd, x, y, w, h)
+	wnd:SetWndPos(vector2():set(x, y))
+	wnd:SetWndSize(vector2():set(w, h))
+end
+
+function ZmF05Turrets:PlaceButton(b, x, y, w)
+	b.x, b.y, b.w = x, y, w
+	put(b.bg, x, y, w, ROW_H) ; put(b.txt, x, y, w, ROW_H)
+end
+
+local function show_button(b, on)
+	b.bg:Show(on) ; b.txt:Show(on)
+	if not on then b.x = nil end
+end
+
+-- A red dot: the brightness and only the buttons the real sight has.
+function ZmF05Turrets:RefreshDot(c, v)
+	local r = self.r
+	local B, V = BTN_W * r, VAL_W * r
+	local W, x, y = B * 2 + V, PANEL_X, PANEL_Y
+	self.knobs = nil
+	for k, o in pairs(self.rows) do
+		local on = k == "light"
+		o.bg:Show(on) ; o.label:Show(on) ; o.value:Show(on)
+		show_button(o[1], on and c.steps) ; show_button(o[2], on and c.steps)
+	end
+	show_button(self.reset, false)
+	local o = self.rows.light
+	put(o.bg, x - 4 * r, y - 22, W + 8 * r, ROW_H + 26)
+	put(o.label, x, y - 20, W, 18)
+	put(o.value, x + B, y, V, ROW_H) ; o.value:SetText(v.light)
+	if c.steps then self:PlaceButton(o[1], x, y, B) ; self:PlaceButton(o[2], x + B + V, y, B) end
+	y = y + ROW_H + 12
+	for _, k in ipairs(EXTRA) do
+		local b = self.extra[k]
+		show_button(b, c[k] ~= nil and c[k] ~= false)
+		if c[k] then
+			b.txt:SetText(gt("ui_st_zm_f05_btn_" .. (k == "single" and c.single or k)))
+			self:PlaceButton(b, x, y, W)
+			y = y + ROW_H + 6
+		end
+	end
+	self.note:Show(true)
+	self.note:SetText(gt(c.note))
+	put(self.note, x, y + 2, 330 * r, 40)
+	self.hint:SetText(gt("ui_st_zm_f05_dot_hint"))
+	self:Highlight()
+end
+
+function ZmF05Turrets:Highlight()
+	local hot = self:Target()
+	for _, b in ipairs(self.btn) do
+		b.txt:SetTextColor(b.act == hot and GetARGB(255, 255, 214, 120) or GetARGB(255, 215, 215, 210))
+	end
+end
+
+function ZmF05Turrets:Refresh()
+	local T, r = zm_f05_turrets, self.r
+	local v = T.values()
+	if not v then return end
+	local dot = T.dot()
+	if dot then return self:RefreshDot(dot, v) end
+	for k, o in pairs(self.rows) do
+		local on = k ~= "light"
+		o.bg:Show(on) ; o.label:Show(on) ; o.value:Show(on)
+		show_button(o[1], on) ; show_button(o[2], on)
+	end
+	for _, b in pairs(self.extra) do show_button(b, false) end
+	show_button(self.reset, true)
+	self.note:Show(false)
+	self.hint:SetText(gt("ui_st_zm_f05_turret_hint"))
+	local ex, ey = T.knob_pos("elev")
+	local wx, wy = T.knob_pos("wind")
+	self.knobs = ex and wx and { elev = { ex, ey }, wind = { wx, wy } } or nil
+	local pos = layout(ex, ey, wx, wy, T.side(), r)
+	local B, V = BTN_W * r, VAL_W * r
+	for k, p in pairs({ zero = 1, elev = 1, wind = 1 }) do
+		local o = self.rows[k]
+		local x, y = pos[k][1], pos[k][2]
+		put(o.bg, x - 4 * r, y - 22, B * 2 + V + 8 * r, ROW_H + 26)
+		put(o.label, x, y - 20, B * 2 + V, 18)
+		self:PlaceButton(o[1], x, y, B)
+		put(o.value, x + B, y, V, ROW_H) ; o.value:SetText(v[k])
+		self:PlaceButton(o[2], x + B + V, y, B)
+	end
+	self:PlaceButton(self.reset, pos.reset[1], pos.reset[2], B * 2 + V)
+	self:Highlight()
+end
+
+-- What the mouse pointer is on.
+function ZmF05Turrets:Target()
+	local c = GetCursorPosition()
+	for _, b in ipairs(self.btn) do
+		if b.x and c.x >= b.x and c.x <= b.x + b.w and c.y >= b.y and c.y <= b.y + ROW_H then return b.act end
+	end
+	for k, p in pairs(self.knobs or {}) do
+		local dx, dy = (c.x - p[1]) / self.r, c.y - p[2]
+		if dx * dx + dy * dy <= KNOB_R * KNOB_R then return k == "elev" and "elev_up" or "wind_right" end
+	end
+end
+
+function ZmF05Turrets:Update()
+	CUIScriptWnd.Update(self)
+	self:Refresh()
+end
+
+function ZmF05Turrets:OnKeyboard(dik, action)
+	CUIScriptWnd.OnKeyboard(self, dik, action)
+	local K, T = DIK_keys, zm_f05_turrets
+	if action == ui_events.WINDOW_KEY_RELEASED then
+		if dik == K.DIK_LSHIFT then self.shift = false else T.release() end
+		return true
+	elseif action ~= ui_events.WINDOW_KEY_PRESSED then return true end
+	if dik == K.DIK_LSHIFT then self.shift = true
+	elseif dik == K.DIK_ESCAPE or dik == tonumber(zm_core.cfg("f05", "key_turrets")) then T.close("key")
+	elseif dik == K.MOUSE_1 then T.press(self:Target(), self.shift)
+	elseif dik == K.MOUSE_2 then T.press(OPPOSITE[self:Target() or ""], self.shift)
+	elseif dik == K.DIK_UP then T.press(T.dot() and "up" or "elev_up", self.shift)
+	elseif dik == K.DIK_DOWN then T.press(T.dot() and "down" or "elev_down", self.shift)
+	elseif dik == K.DIK_LEFT then T.press("wind_left", self.shift)
+	elseif dik == K.DIK_RIGHT then T.press("wind_right", self.shift) end
+	return true
+end
+
+function is_shown() return GUI ~= nil and GUI:IsShown() end
+
+function show(on)
+	if on then
+		if not GUI then GUI = ZmF05Turrets() end
+		GUI.shift = false
+		GUI:Refresh()
+		if not GUI:IsShown() then GUI:ShowDialog(false) end
+	elseif is_shown() then
+		GUI:HideDialog()
+	end
+end

@@ -71,6 +71,8 @@ Both devices are ready as soon as you draw them. You only program them to change
 * **Changing a value** while programming keeps it until you capture again. Your own values are marked with `*` (for example `Wind*`), automatic ones are not. They are saved with your game.
 * **Back to automatic:** red Capture button on the Kestrel, double-arrow key on the Nomad.
 * **Dialing:** Elevation counts from your current zero. Turrets, zero and wind act on aimed shots through a scope; iron sights can be added in MCM → F05.
+* **Turning the dials by hand:** Press **Delete** with a scoped weapon in hand. The scope tilts towards you with an elevation and a windage dial on it. Click a dial or its buttons (left = more, right = less, hold to keep turning, **Shift** = whole mils), or use the arrow keys. One click is 0.1 mil. On a scope whose dials are not mapped, the same buttons come up as a panel.
+* **Red dots and holographic sights are not zeroed.** Delete shows the controls the real sight has: EOTech up / down / NV buttons, Aimpoint and LCO dials, the single DeltaPoint button, the OKP-7 on / off button with automatic brightness, and nothing on battery-free sights such as the Meprolight M21. **PgUp / PgDn** also step the brightness, so you can judge it while aiming.
 * `OUT OF RANGE` / `NO REACH` means the bullet runs out of speed before the target.
 
 ---
@@ -188,5 +190,6 @@ All keybinds can be customized anytime in **MCM → Zone Milsim**:
 | Vector 21 — `Azi` Compass + Inclinometer | **`End`** | F06 |
 | Vector 21 — Cycle Mode (`DIST / H/V / AZI / P2P / niGT`) | **`Insert`** | F06 |
 | Scope Zeroing (0.1-MIL Turrets) | MCM configurable | F05 |
+| Scope dials / red dot controls | Delete | F05 |
 | Limb Triage & IV Saline Menu | MCM configurable | F02 |
 | ComTac V Wear / Gain Cycle | Right-Click Item (or MCM hotkey) | F13 |

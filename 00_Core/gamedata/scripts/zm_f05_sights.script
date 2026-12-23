@@ -1,0 +1,281 @@
+--[[
+	Zone Milsim - F05 red dots, holographic and electronic sights (zm_f05_sights)
+
+	These sights have no turrets to dial, so F05 never zeroes them. What can be worked
+	is what the real sight has: EOTech buttons, an Aimpoint dial, nothing at all on a
+	Meprolight. zm_f05_turrets shows those controls, this file knows them and applies
+	the brightness (engine setting r__reticle_brightness, on top of the player's own
+	value, which is put back whenever another weapon is in hand).
+
+	kind:  buttons = up / down (+ off), knob = rotary dial with an off position,
+	       cycle = one button stepping through the levels, switch = on / off with
+	       automatic brightness, auto = automatic only, none = no controls,
+	       fixed = magnified, but no turrets on the outside
+	day / nv = number of daylight / night vision levels, start = level at first use
+	nvbtn = night vision has its own button, ret = the sight can change its reticle
+	guess = levels or controls not confirmed from a manual or review
+--]]
+
+local CVAR = "r__reticle_brightness"
+local CVAR_MAX = 4
+
+local EOTECH = { kind = "buttons", day = 20, nv = 10, start = 12, nvbtn = true }
+local MICRO = { kind = "knob", day = 8, nv = 4, guess = true }
+local PRO = { kind = "knob", day = 6, nv = 4, guess = true }
+local KOBRA = { kind = "buttons", day = 16, ret = true }
+local OKP = { kind = "switch" }
+local PASSIVE = { kind = "none" }
+local THERMAL = { kind = "buttons", day = 8, guess = true }
+
+SIGHTS = {
+	eot = EOTECH, e0t2 = EOTECH, exps3 = EOTECH,
+	uh2 = { kind = "buttons", day = 15, nv = 4, nvbtn = true },
+	compm4s = { kind = "knob", day = 9, nv = 7 },
+	aimpoint = MICRO, aim_low = MICRO, aim_t2 = MICRO,
+	aimpoint_pro = PRO, point_aimpro = PRO,
+	aim_acro = { kind = "buttons", day = 6, nv = 4 },
+	rmr = { kind = "buttons", day = 6, nv = 2 }, trijicon_rmr = { kind = "buttons", day = 6, nv = 2 },
+	deltapoint = { kind = "cycle", day = 8 },
+	lco1 = { kind = "knob", day = 16 },
+	["c-more"] = { kind = "knob", day = 10, nv = 2 },
+	he510 = { kind = "buttons", day = 10, nv = 2, ret = true, guess = true },
+	romeo4 = { kind = "buttons", day = 10, nv = 2, ret = true },
+	romeo8 = { kind = "buttons", day = 10, nv = 2, ret = true, guess = true },
+	kobra = KOBRA,
+	ekp8_02 = { kind = "buttons", day = 16, guess = true }, ekp8_18 = { kind = "buttons", day = 16, guess = true },
+	kp_sr2 = { kind = "buttons", day = 16, guess = true },
+	pk6 = { kind = "knob", day = 2, ret = true },
+	pka = { kind = "knob", day = 8, guess = true },
+	okp = OKP, ["0kp2"] = OKP, okep77 = OKP,
+	d0cter = { kind = "auto" },
+	mepro = PASSIVE, ["1p63"] = PASSIVE, ["1p76"] = PASSIVE, rakurs = PASSIVE,
+	p1x42 = { kind = "knob", day = 8, guess = true },
+	["1p87"] = { kind = "buttons", day = 8, guess = true },
+	hco = { kind = "buttons", day = 8, guess = true },
+	bossxe = { kind = "knob", day = 8, guess = true },
+	kemper = { kind = "buttons", day = 8, guess = true },
+	ac10632 = { kind = "buttons", day = 8, guess = true },
+	t12 = THERMAL, canted_t12 = THERMAL, echo1 = THERMAL, gauss_sight = THERMAL,
+	gee36 = { kind = "fixed" },
+}
+
+-- Scopes with a small red dot on top: the scope is what gets dialled.
+local SCOPE_KITS = { kashtan_rmr = true, mark8_rmr = true, psicho_rmr = true }
+
+-- Red dot and magnifier sets: the red dot in front decides.
+local MAGNIFIED = { e0t2_mag = "e0t2", uh1_mag = "uh2", t2_mag = "aim_t2" }
+
+local state = {}    -- weapon id -> { pos, on, nv }
+local names = {}    -- weapon section -> sight name or false
+local base, wrote   -- the player's own brightness; the last value written by this file
+
+-- ----------------------------------------------------------------- which sight
+local function lookup(name)
+	if not name or name == "" then return nil end
+	if SIGHTS[name] then return name end
+	for k, v in pairs(MAGNIFIED) do
+		if name:sub(1, #k) == k then return v end
+	end
+end
+
+-- Weapon variants are "<weapon>_<sight>", with the plain weapon as parent_section.
+function name_of(sec)
+	if type(sec) ~= "string" then return nil end
+	if names[sec] ~= nil then return names[sec] or nil end
+	local found
+	local whole = false          -- the sight's full name is known
+	local parent = ini_sys and ini_sys:r_string_ex(sec, "parent_section")
+	if parent and parent ~= sec and sec:sub(1, #parent + 1) == parent .. "_" then
+		found, whole = lookup(sec:sub(#parent + 2)), true
+	end
+	if not found and not whole then
+		local p = sec:find("_", 5, true)
+		while p and not found do
+			local tail = sec:sub(p + 1)
+			if SCOPE_KITS[tail] then break end
+			found = lookup(tail)
+			p = sec:find("_", p + 1, true)
+		end
+	end
+	if not found and sec == "wpn_g36" then found = "gee36" end
+	names[sec] = found or false
+	return found
+end
+
+function get(wpn)
+	if not wpn then return nil end
+	local ok, sec = pcall(function() return wpn:section() end)
+	local n = ok and name_of(sec)
+	if n then return SIGHTS[n], n end
+end
+
+-- ----------------------------------------------------------------- state
+local function top(d) return (d.nv or 0) + (d.day or 0) end
+
+local function st_of(id, d)
+	if not state[id] then
+		state[id] = { on = true, nv = false, pos = (d.nv or 0) + (d.start or math.ceil((d.day or 1) / 2)) }
+	end
+	return state[id]
+end
+
+local function is_nv(d, s) return (d.nv or 0) > 0 and s.pos <= d.nv end
+
+-- Brightness factor: night vision levels are barely visible, the start level is the game's own.
+function factor(d, s)
+	if d.kind == "none" or d.kind == "auto" or d.kind == "fixed" then return 1 end
+	if not s.on then return 0 end
+	if d.kind == "switch" then return 1 end
+	local nv, day = d.nv or 0, d.day
+	if s.pos <= nv then return 0.04 * (5 ^ ((s.pos - 1) / math.max(1, nv - 1))) end
+	local p, mid = s.pos - nv, d.start or math.ceil(day / 2)
+	if p <= mid then return 0.35 ^ ((mid - p) / math.max(1, mid - 1)) end
+	return 2.5 ^ ((p - mid) / (day - mid))
+end
+
+-- Text for the screen.
+function value(wpn)
+	local d = get(wpn)
+	if not d then return "" end
+	local s = st_of(wpn:id(), d)
+	local tr = game.translate_string
+	if d.kind == "fixed" then return "-" end
+	if d.kind == "none" or d.kind == "auto" or d.kind == "switch" and s.on then return tr("ui_st_zm_f05_auto") end
+	if not s.on then return tr("ui_st_zm_f05_off") end
+	if is_nv(d, s) then return string.format("NV %d/%d", s.pos, d.nv) end
+	return string.format("%d/%d", s.pos - (d.nv or 0), d.day)
+end
+
+-- Which buttons the sight has, for the screen.
+function controls(d)
+	local k = d.kind
+	return {
+		steps = k == "buttons" or k == "knob",
+		single = (k == "cycle" or k == "switch") and k or nil,
+		off = k == "buttons" or k == "cycle",
+		nv = d.nvbtn == true,
+		ret = d.ret == true,
+		note = "ui_st_zm_f05_note_" .. k,
+	}
+end
+
+local function next_reticle(wpn)
+	local M = rawget(_G, "z_mark_switch")
+	if not (M and M.parse_parameters and M.select_mark) then return false end
+	local ok, changed = pcall(function()
+		local info = M.parse_parameters(wpn)
+		local n, cur = tonumber(info.ms_count) or 1, tonumber(info.ms_current) or 0
+		return n > 1 and M.select_mark(wpn, (cur + 1) % n)
+	end)
+	return ok and changed == true
+end
+
+-- One press. Returns true when something changed.
+function act(wpn, name)
+	local d = get(wpn)
+	if not d then return false end
+	local s, c = st_of(wpn:id(), d), controls(d)
+	local nv = d.nv or 0
+	local pos, on = s.pos, s.on
+	if (name == "up" or name == "down") and c.steps then
+		local dir = name == "up" and 1 or -1
+		if d.kind == "knob" then                    -- off sits below the first level
+			local p = (s.on and s.pos or 0) + dir
+			p = math.max(0, math.min(top(d), p))
+			s.on = p > 0
+			if p > 0 then s.pos = p end
+		elseif not s.on then s.on = true            -- either button switches it on
+		else
+			local lo, hi = 1, top(d)
+			if d.nvbtn then
+				if s.pos <= nv then hi = nv else lo = nv + 1 end
+			end
+			s.pos = math.max(lo, math.min(hi, s.pos + dir))
+		end
+	elseif name == "single" and c.single then
+		if d.kind == "switch" or not s.on then s.on = not s.on
+		else s.pos = s.pos % top(d) + 1 end
+	elseif name == "off" and c.off then s.on = false
+	elseif name == "nv" and c.nv then
+		if s.pos <= nv then s.pos, s.back = s.back or nv + (d.start or math.ceil(d.day / 2)), s.pos
+		else s.pos, s.back = s.back or math.ceil(nv * 0.4), s.pos end
+		s.on = true
+	elseif name == "ret" and c.ret then return s.on and next_reticle(wpn)
+	else return false end
+	apply(wpn)
+	return s.pos ~= pos or s.on ~= on
+end
+
+-- Zero up / down key on a red dot: one brightness step, so it can be judged while aiming.
+function key_step(wpn, dir)
+	local d = get(wpn)
+	if not d then return false end
+	local c = controls(d)
+	local ok = act(wpn, c.steps and (dir > 0 and "up" or "down") or "single")
+	if ok then zm_f05_turrets.E.click() end
+	local steps = c.steps or c.single
+	zm_f05_zeroing.message(steps and "ui_st_zm_f05_lbl_light" or c.note, steps and value(wpn))
+	return true
+end
+
+-- ----------------------------------------------------------------- brightness
+E = {
+	read = function() return tonumber((get_console():get_string(CVAR) or ""):match("[%d%.]+")) end,
+	write = function(v) get_console():execute(string.format("%s %.3f", CVAR, v)) end,
+}
+
+function restore()
+	if wrote then
+		local now = E.read()
+		if now and math.abs(now - wrote) < 0.002 then E.write(base) end
+	end
+	base, wrote = nil, nil
+end
+
+function apply(wpn)
+	local d = zm_core.enabled("f05") and get(wpn)
+	local f = d and factor(d, st_of(wpn:id(), d)) or 1
+	if f == 1 then return restore() end
+	local now = E.read()
+	if not now then return end                          -- an engine without the setting
+	if not wrote or math.abs(now - wrote) > 0.002 then base = now end   -- changed in the menu
+	local v = math.min(CVAR_MAX, base * f)
+	if not wrote or math.abs(now - v) > 0.002 then
+		E.write(v)
+		wrote = v
+	end
+end
+
+-- ----------------------------------------------------------------- save / load
+function save()
+	local t = {}
+	for id, s in pairs(state) do t[tostring(id)] = { p = s.pos, o = s.on, b = s.back } end
+	return t
+end
+
+function load(t)
+	state = {}
+	for k, v in pairs(type(t) == "table" and t or {}) do
+		local id = tonumber(k)
+		if id and type(v) == "table" and tonumber(v.p) then state[id] = { pos = tonumber(v.p), on = v.o ~= false, back = tonumber(v.b) } end
+	end
+end
+
+function prune(keep)
+	for id in pairs(state) do if not keep(id) then state[id] = nil end end
+end
+
+local next_t = 0
+local function update()
+	local t = zm_core.now()
+	if t < next_t then return end
+	next_t = t + 150
+	apply(db.actor and db.actor:active_item())
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", update)
+	RegisterScriptCallback("actor_on_net_destroy", restore)
+	-- the menu shows and saves the player's own value; update() applies the sight's again
+	RegisterScriptCallback("main_menu_on_init", restore)
+end
