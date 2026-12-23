@@ -5,13 +5,15 @@
 	every hole farther than 100 m away, and its effects are too small to see from there. So each
 	impact of the player's bullet gets a hole and a puff of ours at the point it hit, just as
 	large as needed to be seen: a small cloud up close, larger the farther away.
-	Only textures and effects of the vanilla game; a missing one would end the game.
+	The holes are drawn by tools/make_holes.py: the game's own are too faint to correct a scope by.
+	Only effects of the vanilla game; a missing one would end the game.
 --]]
 
 local FID = "f05"
-local ENGINE_HOLES_M, PUFF_FROM_M = 95, 12
-local HOLE_M, HOLE_PER_M, HOLE_MAX = 0.07, 0.0025, 0.9      -- of the whole mark; the hole is its dark middle
-local HOLE_TTL_S, PUFF_MS, PER_S, FULL_PER_S = 300, 220, 14, 2
+local ENGINE_HOLES_M, PUFF_FROM_M = 40, 12          -- nearer than this the engine's own hole is plain enough
+-- Size of the whole mark: chipped rim 1.4 mil wide, the dark hole in it 0.6 mil, at every distance.
+local HOLE_M, HOLE_PER_M, HOLE_MAX = 0.1, 0.0025, 2
+local HOLE_TTL_S, PUFF_MS, PER_S, FULL_PER_S = 900, 220, 14, 2
 
 -- Chosen by measuring and looking at 40 and 150 m: the bullet effects of the game (hit_fx) cannot be
 -- seen from there at all, and one puff is too thin behind a scope's glass and gone before the recoil
