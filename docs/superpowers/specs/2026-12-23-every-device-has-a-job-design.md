@@ -35,7 +35,7 @@ something. Under 200 m with normal ammo no device is needed. No new keybinds.
 - **Truing**: the spotter's last called splash fills the Nomad's truing page; one press accepts it.
 - **Hands turn the dials.** Devices no longer dial. The text at a dial shows "now -> needed".
   MCM option `auto_dial` (off) brings the old behaviour back.
-- **Bracing** lowers recoil. **Barrel heat** opens the group.
+- **Bracing** lowers recoil and tightens the group to about a third: GAMMA spreads an SV-98 over 30-60 cm at 330 m, which hid what the devices do. **Barrel heat** opens the group.
 
 ## Squad (F07, F08), hearing (F13)
 

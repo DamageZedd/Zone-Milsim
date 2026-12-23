@@ -117,3 +117,13 @@ test("f12 an upgrade fitted while the barrel is hot is kept", function()
 	ok(near(w.c.disp, 0.003), "base with the upgrade: " .. w.c.disp)
 	done()
 end)
+
+test("f12 a braced weapon groups tighter, also when hot, and goes back at once", function()
+	setup()
+	local w = gun(71, 0.004) ; db.actor.active_item = function() return w end
+	local on = true ; rawset(_G, "zm_f11_ballistics", { is_rested = function() return on end })
+	zm_core.emit("f11_rested_changed", true) ; ok(near(w.c.disp, 0.0014), w.c.disp) ; cool(1) ; ok(near(w.c.disp, 0.0014), "once only")
+	fire(w, 40) ; ok(near(w.c.disp, 0.0028), "hot: " .. w.c.disp)
+	on = false ; cool(60) ; ok(near(w.c.disp, 0.004), w.c.disp)
+	rawset(_G, "zm_f11_ballistics", nil) ; done()
+end)

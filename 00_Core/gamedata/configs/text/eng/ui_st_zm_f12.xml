@@ -57,4 +57,10 @@
 	<string id="ui_st_zm_f12_overheat">
 		<text>Barrel hot - scope mirage</text>
 	</string>
+	<string id="ui_mcm_zm_f12_rest_spread">
+		<text>Spread with a braced weapon</text>
+	</string>
+	<string id="ui_mcm_zm_f12_rest_spread_desc">
+		<text>Rest the weapon on cover or the ground while aiming and the group gets tighter: 0.35 is about a third of the normal spread. 1 switches it off.</text>
+	</string>
 </string_table>

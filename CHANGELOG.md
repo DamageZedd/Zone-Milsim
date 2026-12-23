@@ -13,7 +13,7 @@ All notable changes to **Zone Milsim** are documented in this file.
 - **The spotter calls your hits:** "Target down" for a kill, "Hit! Still up" for a wound, from 40 m on.
 - **Contact reports by radio** put a dot on the reported place for 8 seconds.
 - **Ringing ears** drown out shouted reports; radio reports need the ComTac.
-- **A hot barrel** opens the group. **Bracing** lowers recoil.
+- **A hot barrel** opens the group. **Bracing** the weapon on cover or the ground lowers recoil and tightens the group to about a third.
 - **Broken bones** make you limp or shake until splinted. You are told when a medic is coming and when a companion stays injured.
 - Dry run: new stages for the Nomad and for a long shot with every device and with each one missing.
 
