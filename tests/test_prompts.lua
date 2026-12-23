@@ -210,6 +210,14 @@ T("the use key is the game's own without a prompt; other keys always", function(
 	tick(100) ; ok(down()) ; fx.menu = true ; tick(400) ; fx.menu = nil ; up() ; eq(tri.action(), nil, "menu opened meanwhile")
 end)
 
+T("a door or body under the crosshair beats a patient beside it", function()
+	boot()
+	local n = patient() ; wound(7, "torso", { bleed = 2 }) ; fx.items = { bandage = 1 } ; look(n._bone.bip01_spine1)
+	fx.target = H.make_npc(9) ; fx.target._door = true ; fx.dist = 1.2 ; tick(600)
+	ok(not down()) ; up() ; eq(tri.action(), nil)
+	fx.target = nil ; tick(100) ; ok(P.get_body(), "back without the door") ; ok(down()) ; up() ; ok(tri.action())
+end)
+
 T("limb dots off: no treating by looking, dragging stays", function()
 	boot({ ["zm/f02/limb_dots"] = false })
 	patient({ drag = true }) ; wound(7, "torso", { bleed = 2 }) ; fx.items = { bandage = 1 } ; tick(100)

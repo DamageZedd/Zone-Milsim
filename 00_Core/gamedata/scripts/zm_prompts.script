@@ -224,6 +224,8 @@ local function find_body(t, target)
 			if b and (not best_a or a < best_a) then best, best_a = b, a end
 		end
 	end
+	-- Something else to use is right under the crosshair: the key is for that.
+	if best and target and tid ~= best.id and E.target_dist() <= USE_M then best = nil end
 	if best then
 		local job = T().action()
 		if job and job.id == best.id then                -- being treated: stay on that limb
