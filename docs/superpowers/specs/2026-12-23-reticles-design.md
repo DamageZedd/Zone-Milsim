@@ -36,3 +36,11 @@ estimate in the table of sources, never passed off as the real one.
 | Razor HD Gen II 1-6 (vortex) | JM-1 BDC | MOA: marks at 2.4, 5.6, 9.5, 14.6 (300-600 yd), thin cross, heavy side bars from about 14.5, heavy end at the bottom; 200 yd zero | Vortex JM-1 manual |
 | Mark 3/4 fixed and hunting scopes | TMR | mil: fine .04, marks each .5 (.3) and 1 (.4) to 5, heavy .12 beyond, mark at 10 | leupold.com TMR_Reticle_Spec_Sheet.pdf |
 | Trihawk 3x30 (trihawk) | Trident MOA | MOA: ring about 44 across open at top, sides and bottom; trident tip in the middle; marks each 4 below | Swampfox Trihawk reticle guide |
+| 1P78 Kashtan (1p78) | own | mil: chevron with a dot below its tip for 500 m; chevrons for 600 and 700 m ("7"); vertical marks at 2.5, 5, 7.5, 10 each side, 2.1, 2.4, 2.9, 3.6 high, hanging from the line through the tip; "4" at the right; long side lines from about 12 to 18; post below 7.2 high; 400 m zero | maker's manual drawing and photo, russianoptics.net/1P78Kashtan.html |
+| PSO-1 (pso1), POSP (posp6x) | PSO-1 | mil: marks each 1 to 10 left and right (1 long, 2 at 5 and 10), lines from 12 to 32; chevrons at 0 (1.2 wide), 3.36, 7.22, 11.44 (.55 wide, .9 high); 1.7 m range curve lower left, base line 19.9 below, 31.8 to 5.3 left, curve heights 2:17.8 left.. as drawn; "10" at both ends, "1,7" below | Wikimedia PSO1-reticle.svg (47.9 units = 1 mil), read as measurements |
+| Razor HD Gen II 1-6, more | JM-1 | mark widths 2.865, 2.15, 1.7, 1.435; line .5; side bars from 15, 1.5 thick; bottom post from 35; dot .5 (all MOA) | Vortex JM-1 manual, page 5 |
+
+Real magnification: the game's "10x" is a view 9.05 degrees high, about 7.3x by the size of things on the screen (view without a scope: 60
+degrees). `SetScopeZoomFactor` and `SetMinScopeZoomFactor` exist, so the real figure (1P59 3-10x, March-F 3-24x, ACOG 4x ...) can be set.
+View height for M times: 2 atan(tan(30 deg) / M); engine value = that / 0.75.
+Not possible with one picture: the 1P59's range ring at the rim, which turns with the zoom.
