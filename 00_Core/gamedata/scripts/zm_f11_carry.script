@@ -1,0 +1,379 @@
+--[[
+	Zone Milsim - F11 device in the left hand, any weapon in the right (zm_f11_carry)
+
+	The engine only shows a detector next to a one-handed item: with a rifle out
+	it swaps to the pistol first. So while a weapon is out, the Kestrel / Nomad is
+	not drawn as a detector. The device model (with its live 3D screen) is attached
+	to the left hand, only the left arm plays the device's motions, and the right
+	hand raises the weapon out of the way (Modded Exes script attachments,
+	game.play_hud_motion and game.set_hud_offset).
+
+	- Detector key: device up / down, weapon stays in the hand.
+	- Fire key while a device is up (here or as a normal detector): program it.
+	  The device stays in the hand while the weapon is put away and comes back.
+	- Aiming or reloading puts the device away. Changing weapons keeps it up.
+	- With empty hands the device is a normal detector, as before.
+
+	It also switches off the near weapon blur of Screen Space Shaders while a
+	device is up; that blur is strongest at reading distance.
+--]]
+
+local FID = "f11"
+local ATT = "zm_f11_device"
+local BONE = "l_hand"
+local ATTACH_MS = 160            -- the hand leaves the weapon first, then holds the device
+local RETRY_MS, RETRY_FOR_MS = 60, 900
+local HIDE_SPEED = 1.4
+-- The engine draws no weapon while a hand motion plays, so the left hand's motion
+-- pauses for a frame or two at each weapon change.
+local GAP_MS = 150
+local LOWER_MS = 350             -- device moves from the face to the side before the weapon returns
+local KEEP_OFF_MS = 700          -- no fire right after the device went down on the fire key
+
+-- Device placement in the left hand (metres, degrees h/p/b); the grip is the same
+-- in every motion. show/hide = motion length in seconds.
+DATA = {
+	zm_kestrel = { visual = [[dynamics\zm\zm_kestrel_hud.ogf]], show = 1.4, hide = 1.2,
+		pos = { -0.067238, 0.040447, 0.006532 }, rot = { 130.388, -76.097, -4.14 } },
+	zm_ballistic_calc = { visual = [[dynamics\zm\zm_ballistic_calc_hud.ogf]], show = 1.53, hide = 1.27,
+		pos = { -0.068104, 0.043081, 0.010883 }, rot = { 170.251, -84.502, 17.522 } },
+}
+
+-- Raised weapon: right hand offset, metres and degrees (pitch, yaw, roll).
+RAISED = {
+	pistol = { 0.045, -0.015, 0.0, -24, 9, -3 },
+	long   = { 0.05, -0.04, -0.02, -32, 13, -4 },
+	none   = { 0, -0.6, 0, 0, 0, 0 },          -- empty hand: out of view
+}
+
+local s = nil        -- { sec, phase = "show"|"held"|"hide", t, anm, auto, raised }
+local pend = nil     -- { sec, auto, t, next_t } waiting for the weapon to be ready
+local aiming = false
+
+local function now() return zm_core.now() end
+
+-- ----------------------------------------------------------------- engine adapter
+E = {}
+
+function E.available()
+	return type(game) == "table" and type(game.play_hud_motion) == "function"
+		and type(game.set_hud_offset) == "function" and type(game.hud_motion_part) == "function"
+		and db.actor ~= nil and type(db.actor.add_attachment) == "function"
+end
+
+function E.slot_section()
+	local it = db.actor and db.actor:item_in_slot(9)
+	return it and it:section() or nil
+end
+
+function E.detector_section()
+	local it = db.actor and db.actor:active_detector()
+	return it and it:section() or nil
+end
+
+-- "weapon", "none" (nothing, or the bare-hands item of Wearable Devices) or
+-- "other" (binoculars, PDA, grenade...: needs both hands)
+function E.right_hand()
+	local it = db.actor and db.actor:active_item()
+	if not it then return "none" end
+	local sec = it:section()
+	if sec == "wd_emptyhands" then return "none" end
+	if not IsWeapon(it) or ini_sys:r_string_ex(sec, "class") == "WP_BINOC" then return "other" end
+	return "weapon", ini_sys:r_string_ex(sec, "kind") == "w_pistol" and "pistol" or "long"
+end
+
+function E.lowered() return type(game.actor_weapon_lowered) == "function" and game.actor_weapon_lowered() == true end
+function E.ready() return type(game.hud_motion_allowed) ~= "function" or game.hud_motion_allowed() end
+-- 1 = the left hand's motion, other numbers = somebody else's motion, nil = none
+function E.part() return game.hud_motion_part() end
+function E.lost()
+	local l = rawget(_G, "lam2")
+	return type(l) == "table" and type(l.is_running) == "function" and l.is_running() == true
+end
+function E.play(sec, anm, speed, sharp_start)
+	game.play_hud_motion(1, sec .. "_carry_hud", anm, not sharp_start, speed or 1)
+end
+function E.slot() return db.actor:active_slot() end
+function E.activate_slot(n) db.actor:activate_slot(n) end
+-- the item in the hands is put away and waits for our motion to end
+function E.switching()
+	local it = db.actor:active_item()
+	return it ~= nil and it:get_state() == 3
+end
+function E.in_hand()
+	local it = db.actor:active_item()
+	return it ~= nil and it:get_state() ~= 3
+end
+function E.stop() game.stop_hud_motion() end
+function E.raise(o, ms) game.set_hud_offset(0, o[1], o[2], o[3], o[4], o[5], o[6], ms or 350) end
+function E.unraise(ms) game.clear_hud_offset(0, ms or 250) end
+
+function E.attach(sec)
+	local d, a = DATA[sec], db.actor
+	if a:get_attachment(ATT) then a:remove_attachment(ATT) end
+	local t = a:add_attachment(ATT, d.visual)
+	if not t then return false end
+	t:set_type(script_attachment_type.Hud)
+	t:set_parent_bone(BONE)
+	t:set_position(d.pos[1], d.pos[2], d.pos[3])
+	t:set_rotation(d.rot[1], d.rot[2], d.rot[3])
+	t:set_scale(1)
+	local function v3(key)
+		local r = {}
+		for n in string.gmatch(ini_sys:r_string_ex(sec, key) or "", "[^,%s]+") do r[#r + 1] = tonumber(n) or 0 end
+		return r[1] or 0, r[2] or 0, r[3] or 0
+	end
+	t:set_ui(ini_sys:r_string_ex(sec, "custom_ui_func"))
+	t:set_ui_bone(t:bone_id(ini_sys:r_string_ex(sec, "custom_ui_bone")))
+	t:set_ui_position(v3("custom_ui_pos"))
+	t:set_ui_rotation(v3("custom_ui_rot"))
+	return true
+end
+
+function E.detach()
+	if db.actor and db.actor:get_attachment(ATT) then db.actor:remove_attachment(ATT) end
+end
+
+function E.move_anm()
+	if type(IsMoveState) ~= "function" then return "anm_idle" end
+	if IsMoveState("mcSprint") then return "anm_idle_sprint" end
+	if IsMoveState("mcAnyMove") then return "anm_idle_moving" end
+	return "anm_idle"
+end
+
+function E.menu_open()
+	return type(game) == "table" and type(game.top_input_receiver) == "function" and game.top_input_receiver() == true
+end
+
+function E.sound(sec, key)
+	local snd = ini_sys:r_string_ex(sec, key)
+	if snd then pcall(function() sound_object(snd):play(db.actor, 0, sound_object.s2d) end) end
+end
+
+function E.programming()
+	return zm_f11_program.is_open() or (rawget(_G, "zm_f11_finger") ~= nil and zm_f11_finger.is_running())
+end
+
+function E.get_cvar(n)
+	local ok, v = pcall(function() return get_console():get_string(n) end)
+	return ok and v or nil
+end
+function E.set_cvar(n, v) get_console():execute(n .. " " .. v) end
+
+-- ----------------------------------------------------------------- near blur
+local SHARP = { ssfx_wpn_dof_1 = "(0,0,0,0)", ssfx_wpn_dof_2 = "0" }
+local blur = nil     -- the shader's own values, put back afterwards
+
+local function is_zero(v)
+	for n in string.gmatch(v, "[%d%.]+") do if (tonumber(n) or 0) ~= 0 then return false end end
+	return true
+end
+
+local function sharp(on)
+	if on then
+		blur = blur or {}
+		for n, zero in pairs(SHARP) do
+			local v = E.get_cvar(n)
+			if v and not is_zero(v) then
+				-- third number: a menu / reload blur fading in or out right now
+				local a, fade, c = string.match(v, "^(%(?[^,]+,[^,]+,)%s*([%d%.]+)(.*)$")
+				if not a or tonumber(fade) == 0 then blur[n] = v
+				elseif not blur[n] then blur[n] = a .. "0" .. c end
+				E.set_cvar(n, zero)
+			end
+		end
+	elseif blur then
+		for n, v in pairs(blur) do E.set_cvar(n, v) end
+		blur = nil
+	end
+end
+
+-- ----------------------------------------------------------------- queries
+function supported(sec) return DATA[sec] ~= nil and zm_core.enabled(FID) and E.available() end
+function is_up() return s ~= nil and s.phase ~= "hide" end
+function section() return is_up() and s.sec or nil end
+-- The programmable device in the left hand, carried or drawn as a detector.
+function held_section()
+	local sec = section() or E.detector_section()
+	return DATA[sec or ""] and sec or nil
+end
+
+-- ----------------------------------------------------------------- show / hide
+local function play(anm, speed, sharp_start)
+	s.anm = anm
+	E.play(s.sec, anm, speed, sharp_start)
+end
+
+-- Pauses the motion so the engine can change what the right hand holds.
+local function open_gap(slot)
+	s.gap = now()
+	E.stop()
+	if slot then E.activate_slot(slot) end
+end
+
+local function lower_weapon(ms)
+	if s and s.raised then s.raised = nil ; E.unraise(ms) end
+end
+
+local function drop(keep_motion, why)
+	if not s then return end
+	zm_core.dbg(FID, "carry: down (%s)", tostring(why))
+	lower_weapon()
+	E.detach()
+	s = nil
+	if not keep_motion then E.stop() end
+end
+
+local function begin(sec, auto)
+	s = { sec = sec, phase = "show", t = now(), auto = auto, slot = E.slot() }
+	play("anm_show")
+	E.sound(sec, "snd_draw")
+	zm_core.dbg(FID, "carry: %s up", sec)
+end
+
+-- auto = put the device away again after programming. False when it cannot be used now.
+function show(sec, auto)
+	if s and s.phase == "hide" then drop() end
+	if s or pend then return true end
+	if not supported(sec) or E.slot_section() ~= sec or aiming then return false end
+	if E.right_hand() ~= "weapon" then return false end
+	if E.ready() then begin(sec, auto) else pend = { sec = sec, auto = auto, t = now(), next_t = 0 } end
+	return true
+end
+
+function hide(why)
+	pend = nil
+	if not is_up() then return end
+	zm_core.dbg(FID, "carry: hide (%s)", tostring(why))
+	s.gap = nil
+	lower_weapon()
+	s.phase, s.t = "hide", now()
+	play("anm_hide", HIDE_SPEED)
+	E.sound(s.sec, "snd_holster")
+end
+
+-- At once, no motion (death, level change, disabled).
+function close() pend = nil ; aiming = false ; drop(false, "closed") ; sharp(false) end
+
+-- ----------------------------------------------------------------- upkeep
+local sharp_t = 0
+local function update()
+	if not db.actor then return end
+	local t = now()
+	if t >= sharp_t then
+		sharp_t = t + 100
+		sharp(held_section() ~= nil)
+	end
+	if pend then
+		if E.right_hand() ~= "weapon" or t - pend.t > RETRY_FOR_MS then pend = nil
+		elseif t >= pend.next_t then
+			pend.next_t = t + RETRY_MS
+			if E.ready() then local p = pend ; pend = nil ; begin(p.sec, p.auto) end
+		end
+	end
+	if not s then return end
+	if not zm_core.enabled(FID) then return close() end
+	local part = E.part()
+	if s.phase == "hide" then
+		if t - s.t >= DATA[s.sec].hide * 1000 / HIDE_SPEED then drop(part ~= 1, "hidden")
+		elseif part ~= 1 or E.lost() then drop(true, "hide interrupted") end
+		return
+	end
+	if E.slot_section() ~= s.sec then return hide("not equipped") end
+	if not s.attached and t - s.t >= ATTACH_MS then
+		s.attached = true
+		if not E.attach(s.sec) then return drop(false, "no model") end
+	end
+
+	if E.programming() then
+		s.prog, s.gap = true, nil
+		lower_weapon()
+		return
+	elseif s.prog then                       -- back from programming: to the side, then the weapon
+		s.prog, s.phase = nil, "held"
+		play("anm_idle")
+		s.back = s.slot and t + LOWER_MS or nil
+		if s.auto then
+			if not s.slot then return hide("programmed") end
+			s.auto = "done"
+		end
+		s.raised = "none" ; E.raise(RAISED.none, 0)
+		return
+	end
+
+	local hand, kind = E.right_hand()
+	if hand == "other" then return hide("two-handed item") end
+	if E.lost() or (part ~= nil and part ~= 1) then return drop(true, "hands taken") end
+
+	if s.back and t >= s.back then
+		s.back = nil
+		if hand == "none" then open_gap(s.slot) return end
+	end
+	if s.gap then
+		if E.in_hand() or t - s.gap > GAP_MS then
+			s.gap, s.phase = nil, "held"
+			play(E.move_anm(), nil, true)
+			if E.part() ~= 1 then return drop(true, "motion refused") end
+		end
+		return
+	elseif E.switching() or part == nil then
+		return open_gap()
+	end
+
+	if hand == "weapon" then s.slot = E.slot() elseif not s.back then s.slot = nil end
+	if s.auto == "done" and hand == "weapon" and not s.back then return hide("programmed") end
+	local pose = hand == "none" and "none" or not E.lowered() and kind or nil
+	if s.raised ~= pose then
+		if pose then E.raise(RAISED[pose], pose == "none" and 0 or nil) else E.unraise() end
+		s.raised = pose
+	end
+	if s.phase == "show" and t - s.t >= DATA[s.sec].show * 1000 then s.phase = "held" end
+	if s.phase == "held" then
+		local anm = E.move_anm()
+		if anm ~= s.anm then play(anm) end
+	end
+end
+
+-- ----------------------------------------------------------------- keys
+local fire_off_t = 0
+local function is_slot_key(bind)
+	for i = 1, 6 do if key_bindings["kWPN_" .. i] == bind then return true end end
+	return bind == key_bindings.kWPN_NEXT
+end
+
+function on_before_key_press(dik, bind, dis, flags)
+	if dis or not flags or flags.ret_value == false or key_bindings == nil then return end
+	if not zm_core.enabled(FID) or E.menu_open() or zm_f11_program.is_open() then return end
+	local kb = key_bindings
+	if bind == kb.kDETECTOR then
+		if is_up() then
+			hide("key") ; flags.ret_value = false
+		elseif E.detector_section() == nil and show(E.slot_section() or "") then
+			flags.ret_value = false
+		end
+	elseif bind == kb.kWPN_FIRE then
+		if now() < fire_off_t then flags.ret_value = false ; return end
+		local sec = held_section()
+		if sec and not aiming and zm_core.cfg(FID, "click_program") ~= false then
+			flags.ret_value = false
+			fire_off_t = now() + KEEP_OFF_MS
+			zm_f11_program.open(sec)
+		elseif is_up() then
+			flags.ret_value = false
+		end
+	elseif (bind == kb.kWPN_ZOOM or bind == kb.kWPN_RELOAD) and is_up() then
+		hide("aim or reload")
+	elseif is_up() and s.phase ~= "hide" and E.right_hand() == "none" and is_slot_key(bind) then
+		open_gap()                             -- empty hand: let the engine draw this weapon
+	end
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", update)
+	RegisterScriptCallback("on_before_key_press", on_before_key_press)
+	RegisterScriptCallback("actor_on_weapon_zoom_in", function() aiming = true ; hide("aiming") end)
+	RegisterScriptCallback("actor_on_weapon_zoom_out", function() aiming = false end)
+	RegisterScriptCallback("actor_on_net_destroy", close)
+	RegisterScriptCallback("actor_on_before_death", function() close() end)
+	zm_core.on("actor_downed", function() close() end, "f11_carry")
+end

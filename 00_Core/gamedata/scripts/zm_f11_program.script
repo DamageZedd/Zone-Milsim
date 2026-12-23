@@ -9,6 +9,7 @@
 	- Opening closes the inventory and every other menu, draws the device if it
 	  is holstered, then hands keyboard and mouse to the device (an invisible
 	  input dialog) and steadies the HUD so the screen is readable.
+	- The fire key also starts it while the device is in the hand (zm_f11_carry).
 	- Unequipping or holstering the device, or Esc / the program key, ends it.
 
 	Controls while programming:
@@ -69,7 +70,16 @@ function E.slot_item()
 	return ok and it or nil
 end
 
+-- Device in the left hand next to a weapon (zm_f11_carry), nil when not installed.
+local function carry()
+	local m = rawget(_G, "zm_f11_carry")
+	return type(m) == "table" and m or nil
+end
+
 function E.held_section()
+	local c = carry()
+	local carried = c and c.section()
+	if carried then return carried end
 	local a = db and db.actor
 	if not (a and type(a.active_detector) == "function") then return nil end
 	local ok, det = pcall(a.active_detector, a)
@@ -183,6 +193,8 @@ function open(sec)
 	if st then return true end
 	E.close_menus()
 	st = { sec = sec, t = now(), phase = "drawing" }
+	-- with a weapon out the device comes up in the left hand first
+	if carry() and E.held_section() ~= sec then carry().show(sec, true) end
 	local f = finger()
 	local free = not f or f.prepare(sec)
 	if E.held_section() ~= sec then

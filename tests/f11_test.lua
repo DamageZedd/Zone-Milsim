@@ -540,6 +540,166 @@ test("f11 finger: Nomad quick range keys step the target range", function()
 	done()
 end)
 
+test("f11 finger: raw mouse counts move the finger and do not turn the view", function()
+	local P, fx = prog_setup({ held = "zm_kestrel" })
+	level_input = { on_mouse_move = function() end }
+	local F = H.load_script("zm_f11_finger")
+	F.on_game_start()
+	local flags = { ret_value = false }
+	H.fire("on_before_mouse_move", 50, 0, false, flags)
+	eq(flags.ret_value, false, "view turns normally outside programming")
+	F.E.available = function() return true end
+	F.E.weapon = function() return nil end
+	for _, n in ipairs({ "play", "stop", "seek", "set_ik", "ik_enabled", "activate_slot" }) do F.E[n] = function() end end
+	P.open() ; run(500)
+	local x0, y0 = F.position()
+	for _ = 1, 10 do H.fire("on_before_mouse_move", 10, -8, false, flags) end
+	eq(flags.ret_value, true)
+	run(500)
+	local x1, y1 = F.position()
+	ok(math.abs((x1 - x0) - 100 * 0.4 * 0.11) < 0.05, "right") ; ok(math.abs((y1 - y0) - 80 * 0.4 * 0.11) < 0.05, "up")
+	ok(P.is_active(), "still programming")
+	level_input = nil
+	done()
+end)
+
+-- ---------------------------------------------------------------------------
+-- F11 device in the left hand, weapon in the right (zm_f11_carry)
+-- ---------------------------------------------------------------------------
+local KB = { kDETECTOR = 1, kWPN_FIRE = 2, kWPN_ZOOM = 3, kWPN_RELOAD = 4 }
+local function carry_setup(o)
+	local P, fx, F = finger_setup(o)
+	key_bindings = H.enum and H.enum(KB) or KB
+	local C = H.load_script("zm_f11_carry")
+	C.on_game_start()
+	local E = C.E
+	fx.right, fx.kind, fx.ready, fx.cv = "weapon", "long", true, { ssfx_wpn_dof_1 = "(0.150000, 0.400000, 0.000000, 1.100000)", ssfx_wpn_dof_2 = "0.15" }
+	fx.held, fx.lh, fx.move = nil, nil, "anm_idle"
+	db.actor = db.actor or {}
+	E.available = function() return true end
+	E.slot_section = function() return fx.slot and fx.slot:section() end
+	E.detector_section = function() return fx.held end
+	E.right_hand = function() return fx.right, fx.kind end
+	E.ready = function() return fx.ready end
+	E.lowered = function() return false end
+	E.lost = function() return fx.lost == true end
+	E.play = function(sec, anm) fx.lh = anm ; fx.part = fx.taken and nil or 1 end
+	E.stop = function() fx.lh, fx.part = nil, nil ; fx.stops = (fx.stops or 0) + 1 end
+	E.part = function() return fx.other or fx.part end
+	E.slot = function() return fx.act or 2 end
+	E.switching = function() return fx.hidden == true end
+	E.in_hand = function() return fx.right ~= "none" and not fx.hidden end
+	-- like the engine: nothing is drawn while a hand motion plays
+	E.activate_slot = function(n) if fx.part == nil then fx.slots[#fx.slots + 1] = n ; fx.right = "weapon" ; fx.weapon = "rifle" end end
+	E.raise = function(v) fx.raised = v end
+	E.unraise = function() fx.raised = nil end
+	E.attach = function(sec) fx.att = sec ; return true end
+	E.detach = function() fx.att = nil end
+	E.move_anm = function() return fx.move end
+	E.menu_open = function() return fx.menu == true end
+	E.sound = function() end
+	E.get_cvar = function(n) return fx.cv[n] end
+	E.set_cvar = function(n, v) fx.cv[n] = v end
+	P.E.held_section = function() return C.section() or fx.held end
+	fx.key = function(b) local f = { ret_value = true } ; H.fire("on_before_key_press", 0, b, false, f) ; return f.ret_value end
+	-- the finger empties the right hand and gives the weapon back
+	F.E.activate_slot = function(n) if n == 0 then fx.slots[#fx.slots + 1] = n end
+		if n == 0 then fx.weapon, fx.right = nil, "none" end end      -- giving it back is blocked by the motion
+	return P, fx, F, C
+end
+
+test("f11 carry: detector key shows the device next to a rifle and hides it again", function()
+	local P, fx, F, C = carry_setup({ weapon = "rifle" })
+	eq(fx.key(KB.kDETECTOR), false, "engine does not swap to the pistol")
+	eq(fx.lh, "anm_show") ; eq(fx.att, nil) ; run(300) ; eq(fx.att, "zm_kestrel")
+	eq(fx.raised, C.RAISED.long) ; eq(#fx.slots, 0, "rifle stays")
+	run(1500) ; eq(fx.lh, "anm_idle") ; eq(C.held_section(), "zm_kestrel")
+	fx.move = "anm_idle_sprint" ; run(50) ; eq(fx.lh, "anm_idle_sprint")
+	fx.kind = "pistol" ; run(50) ; eq(fx.raised, C.RAISED.pistol, "changing weapon keeps it up")
+	eq(fx.key(KB.kDETECTOR), false) ; eq(fx.lh, "anm_hide") ; eq(fx.raised, nil)
+	run(1300) ; eq(fx.att, nil) ; eq(fx.lh, nil) ; eq(C.is_up(), false)
+	done()
+end)
+
+test("f11 carry: empty hands, other devices and menus are left to the engine", function()
+	local P, fx, F, C = carry_setup()
+	fx.right = "none" ; eq(fx.key(KB.kDETECTOR), true)
+	fx.right = "other" ; eq(fx.key(KB.kDETECTOR), true)
+	fx.right = "weapon" ; fx.menu = true ; eq(fx.key(KB.kDETECTOR), true) ; fx.menu = nil
+	fx.slot = nil ; eq(fx.key(KB.kDETECTOR), true)
+	eq(fx.key(KB.kWPN_FIRE), true, "no device: fire works")
+	done()
+end)
+
+test("f11 carry: aiming, reloading and two-handed items put it away; a taken-over hand drops it", function()
+	local P, fx, F, C = carry_setup({ weapon = "rifle" })
+	local function up() C.show("zm_kestrel") ; run(1700) ; eq(C.is_up(), true) end
+	up() ; eq(fx.key(KB.kWPN_ZOOM), true, "aim goes through") ; eq(C.is_up(), false) ; run(1300)
+	up() ; eq(fx.key(KB.kWPN_RELOAD), true) ; eq(C.is_up(), false) ; run(1300)
+	up() ; fx.right = "other" ; run(50) ; eq(C.is_up(), false) ; run(1300) ; fx.right = "weapon"
+	up() ; fx.lost = true ; run(50) ; eq(fx.att, nil) ; eq(fx.raised, nil) ; fx.lost = nil
+	up() ; fx.slot = nil ; run(1400) ; eq(fx.att, nil, "device left the slot")
+	done()
+end)
+
+test("f11 carry: motion pauses for a weapon change and comes back; empty hand is out of view", function()
+	local P, fx, F, C = carry_setup({ weapon = "rifle" })
+	C.show("zm_kestrel") ; run(1700) ; fx.stops = 0
+	fx.hidden = true ; run(20) ; eq(fx.lh, nil, "engine may draw now")
+	fx.hidden, fx.kind = false, "pistol" ; run(40) ; eq(fx.lh, "anm_idle") ; eq(fx.stops, 1) ; eq(fx.raised, C.RAISED.pistol)
+	fx.right = "none" ; run(50) ; eq(fx.raised, C.RAISED.none) ; eq(C.is_up(), true)
+	KB.kWPN_2 = 12 ; key_bindings.kWPN_2 = 12
+	eq(fx.key(12), true, "slot key reaches the engine") ; eq(fx.lh, nil)
+	fx.right = "weapon" ; run(40) ; eq(fx.lh, "anm_idle")
+	fx.other = 2 ; run(20) ; eq(C.is_up(), false, "another animation wins") ; eq(fx.att, nil)
+	done()
+end)
+
+test("f11 carry: waits for a busy weapon, gives up quietly", function()
+	local P, fx, F, C = carry_setup({ weapon = "rifle" })
+	fx.ready = false ; eq(fx.key(KB.kDETECTOR), false) ; run(300) ; eq(C.is_up(), false)
+	fx.ready = true ; run(100) ; eq(C.is_up(), true)
+	C.close() ; fx.ready = false ; fx.key(KB.kDETECTOR) ; run(1200) ; fx.ready = true ; run(200) ; eq(C.is_up(), false)
+	done()
+end)
+
+test("f11 carry: left click programs in place; rifle goes away and comes back, device stays", function()
+	local P, fx, F, C = carry_setup({ weapon = "rifle" })
+	fx.key(KB.kDETECTOR) ; run(1700)
+	eq(fx.key(KB.kWPN_FIRE), false, "no shot") ; ok(P.is_open())
+	run(400) ; ok(P.is_active()) ; eq(fx.slots[1], 0) ; eq(fx.att, "zm_kestrel") ; eq(fx.raised, nil) ; eq(fx.drawn, 0, "no second device")
+	run(600) ; P.handle_key(1) ; run(900)
+	eq(P.is_open(), false) ; run(400) ; eq(fx.slots[2], 2, "rifle back") ; eq(C.is_up(), true) ; eq(fx.lh, "anm_idle") ; eq(fx.raised, C.RAISED.long)
+	done()
+end)
+
+test("f11 carry: program key with only the rifle out brings the device up and puts it away after", function()
+	local P, fx, F, C = carry_setup({ weapon = "rifle" })
+	P.open() ; run(500) ; ok(P.is_active()) ; eq(fx.att, "zm_kestrel")
+	P.handle_key(1) ; run(1300) ; eq(fx.slots[2], 2) ; eq(fx.lh, "anm_hide") ; run(1200) ; eq(fx.att, nil)
+	done()
+end)
+
+test("f11 carry: click also programs a device drawn as a detector; option turns it off", function()
+	local P, fx, F, C = carry_setup()
+	fx.right, fx.held = "none", "zm_kestrel"
+	eq(fx.key(KB.kWPN_FIRE), false) ; ok(P.is_open()) ; P.close("key") ; run(1500)
+	local cfg = zm_core.cfg ; zm_core.cfg = function(f, k) if k == "click_program" then return false end return cfg(f, k) end
+	eq(fx.key(KB.kWPN_FIRE), true) ; eq(P.is_open(), false) ; zm_core.cfg = cfg
+	done()
+end)
+
+test("f11 carry: near blur is off while the device is up and restored after", function()
+	local P, fx, F, C = carry_setup({ weapon = "rifle" })
+	run(200) ; eq(fx.cv.ssfx_wpn_dof_2, "0.15")
+	C.show("zm_kestrel") ; run(200)
+	eq(fx.cv.ssfx_wpn_dof_1, "(0,0,0,0)") ; eq(fx.cv.ssfx_wpn_dof_2, "0")
+	fx.cv.ssfx_wpn_dof_1 = "(0.15,0.4,0.5,1.1)" ; run(200) ; eq(fx.cv.ssfx_wpn_dof_1, "(0,0,0,0)", "a menu fade cannot bring it back")
+	C.hide() ; run(1500)
+	eq(fx.cv.ssfx_wpn_dof_1, "(0.150000, 0.400000, 0.000000, 1.100000)") ; eq(fx.cv.ssfx_wpn_dof_2, "0.15")
+	done()
+end)
+
 test("f11 finger: losing the device or dying drops the hand at once", function()
 	local P, fx, F = finger_setup()
 	P.open() ; run(500) ; fx.held = nil ; tickp()

@@ -172,6 +172,9 @@ function is_rested()   return rested end
 function get_last_solution() return last_solution end
 
 local function active_det_sec()
+	local c = rawget(_G, "zm_f11_carry")
+	local carried = type(c) == "table" and c.section()
+	if carried then return carried end
 	local a = db and db.actor
 	if not a or type(a.active_detector) ~= "function" then return nil end
 	local ok, det = pcall(function() return a:active_detector() end)
@@ -1259,6 +1262,7 @@ zm_feature = {
 		weapon_resting = true,
 		finger = true,
 		finger_speed = 1.0,
+		click_program = true,
 	},
 
 	mcm_options = function()
@@ -1275,6 +1279,7 @@ zm_feature = {
 			{ id = "spotter_splash", type = "check", val = 1, def = true },
 			{ id = "weapon_resting", type = "check", val = 1, def = true },
 			{ id = "finger", type = "check", val = 1, def = true },
+			{ id = "click_program", type = "check", val = 1, def = true },
 			{ id = "finger_speed", type = "track", val = 2, min = 0.3, max = 3, step = 0.1, def = 1.0 },
 		}
 	end,

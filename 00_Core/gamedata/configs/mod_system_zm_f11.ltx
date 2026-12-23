@@ -163,6 +163,29 @@ anm_prog                 = zm_nomad_prog
 [zm_ballistic_calc_point_hud]:zm_ballistic_calc_prog_hud
 anm_prog                 = zm_nomad_point
 
+; Device in the left hand while a weapon is in the right (zm_f11_carry).
+[zm_kestrel_carry_hud]:hud_base
+hands_position           = 0, 0, 0
+hands_position_16x9      = 0, 0, 0
+hands_orientation        = 0, 0, 0
+hands_orientation_16x9   = 0, 0, 0
+anm_show                 = zm_kestrel_show
+anm_hide                 = zm_kestrel_hide
+anm_idle                 = zm_kestrel_idle
+anm_idle_moving          = zm_kestrel_walk
+anm_idle_sprint          = zm_kestrel_sprint
+
+[zm_ballistic_calc_carry_hud]:hud_base
+hands_position           = 0, 0, 0
+hands_position_16x9      = 0, 0, 0
+hands_orientation        = 0, 0, 0
+hands_orientation_16x9   = 0, 0, 0
+anm_show                 = zm_nomad_show
+anm_hide                 = zm_nomad_hide
+anm_idle                 = zm_nomad_idle
+anm_idle_moving          = zm_nomad_walk
+anm_idle_sprint          = zm_nomad_sprint
+
 [zm_f06_lrf_pro]:wpn_binoc
 kind                     = i_device
 visual                   = dynamics\zm\zm_vector21_world.ogf

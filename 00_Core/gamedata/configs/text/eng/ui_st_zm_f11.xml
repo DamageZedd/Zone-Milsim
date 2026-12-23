@@ -111,6 +111,12 @@
 	<string id="ui_mcm_zm_f11_finger_desc">
 		<text>In programming mode the mouse moves your right index finger over the keypad and a click presses the key under it. Holsters your weapon meanwhile. Off: keyboard only.</text>
 	</string>
+	<string id="ui_mcm_zm_f11_click_program">
+		<text>Left click starts programming</text>
+	</string>
+	<string id="ui_mcm_zm_f11_click_program_desc">
+		<text>While the Kestrel or Nomad is in your hand, the fire key brings it up to program it. Off: use the program key only.</text>
+	</string>
 	<string id="ui_mcm_zm_f11_finger_speed">
 		<text>Finger speed</text>
 	</string>

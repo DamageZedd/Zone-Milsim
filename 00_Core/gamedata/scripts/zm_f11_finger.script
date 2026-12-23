@@ -21,6 +21,7 @@ local HAND_BONE, TIP_BONE = 26, 29     -- r_hand, bip01_r_finger12 in every HUD 
 local FPS = 30
 local RISE_MS, DROP_MS = 420, 260
 local HOME_MS = 220
+local RAW_GAIN = 0.4                   -- UI units per mouse count
 local PRESS_MS, RELEASE_MS = 70, 90
 local FOLLOW = 26                      -- 1/s, how tightly the finger follows the mouse
 local MAX_FIX = 8                      -- mm, never shift the hand further than this
@@ -94,6 +95,7 @@ E = {}
 function E.available()
 	return type(game) == "table" and type(game.play_hud_motion) == "function"
 		and type(game.set_part_cycle_time) == "function"
+		and level_input ~= nil and level_input.on_mouse_move ~= nil
 		and type(hud_adjust) == "table"
 		and type(hud_adjust.hands_bone_anim_pos) == "function"
 		and type(hud_adjust.set_hand_target_transform) == "function"
@@ -127,13 +129,19 @@ function E.set_ik(on) hud_adjust.set_arm_ik_enabled(0, on) end
 function E.bone(id) return hud_adjust.hands_bone_anim_pos(id) end
 function E.set_hand(m) hud_adjust.set_hand_target_transform(0, m) end
 
--- Mouse travel since the last call, in UI units; the hidden cursor is kept centred.
+-- Mouse travel since the last call, in UI units. It comes from the engine's raw
+-- mouse callback: the cursor position does not change while the cursor is hidden.
+local raw_x, raw_y = 0, 0
 function E.mouse_delta()
-	if type(GetCursorPosition) ~= "function" then return 0, 0 end
-	local p = GetCursorPosition()
-	local dx, dy = p.x - 512, p.y - 384
-	if dx ~= 0 or dy ~= 0 then SetCursorPosition(vector2():set(512, 384)) end
+	local dx, dy = raw_x * RAW_GAIN, raw_y * RAW_GAIN
+	raw_x, raw_y = 0, 0
 	return dx, dy
+end
+
+function on_before_mouse_move(x, y, dis, flags)
+	if not s then return end
+	raw_x, raw_y = raw_x + x, raw_y + y
+	if flags then flags.ret_value = true end      -- used here, do not turn the view
 end
 
 function E.fire(act) zm_f11_program.do_action(act) end
@@ -334,4 +342,7 @@ end
 
 function on_game_start()
 	RegisterScriptCallback("actor_on_update", update)
+	if level_input ~= nil and level_input.on_mouse_move ~= nil then
+		RegisterScriptCallback("on_before_mouse_move", on_before_mouse_move)
+	end
 end

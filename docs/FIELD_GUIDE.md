@@ -51,6 +51,12 @@ All devices are injected via safe DLTX trader profiles (`@[supplies_1..3]`) and 
 
 ## 3. Device Operating Manuals
 
+### 3.0 Holding a device next to your weapon
+* With the Kestrel or Nomad in the detector slot, press your **detector key** with any weapon out, rifles included. The device comes up in your left hand and the weapon is held up in your right. Press it again to put the device away.
+* **Left click** while the device is in your hand brings it up to program it. The weapon goes away while you press keys and comes back when you leave with `Esc`. (Can be turned off in MCM: *Left click starts programming*.)
+* You can walk, sprint and change weapons with the device in hand. Aiming or reloading puts it away.
+* The near blur of Screen Space Shaders is off while a device is in your hand, so the screen stays sharp.
+
 ### 3.1 Kestrel 5700X Elite Ballistics (`zm_kestrel`)
 **Slot:** **Detector Slot (`Slot 8`)** — held in your **left hand** while keeping your rifle or pistol ready in your right hand (`lh_lead_gun = true`). Drawing powers it on with a thumb press on the Power button; stowing powers it off.
 
