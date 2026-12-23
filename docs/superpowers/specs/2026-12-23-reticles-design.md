@@ -16,3 +16,19 @@ Original pictures on scopes with dials (guns using it): acog_lum_centered 110, l
 march_fmc3 33, pso1m21 30, vortex 27, 1p59 27, 1p78 26, shorty 25, posp6x 23, pso1 22, cortex 21, monstrum 20, hamr 11,
 1pn93t 10, march_unic(_new) 10, susat_lum 6, bravo4 5, diavari 4, trihawk 4, march_fml1 4, pu 2, elcan 2, dedal 2, and one
 each of acog_ta47c_9mm, monstrum_2x32_mark, po4, scout_sb_3-20x.
+
+The user, 2026-12-23 (later): "Remember, everything is a simulation here, so they need to be exactly like their real-life
+counterparts." So: every picture follows the maker's published drawing and subtensions, true to scale against the dials. A
+scope whose real reticle has no mil marks (ACOG, PU) gets none. A dimension we could not find a source for is marked as an
+estimate in the table of sources, never passed off as the real one.
+
+## Real reticles: sources and figures
+
+| Game scope (original picture) | Real reticle | Figures | Source |
+|---|---|---|---|
+| Burris TAC30 (tac30) | Ballistic CQ | mil: ring 7 inside 9 outside; dot .66; dots below at 1.0 (.33), 1.8 (.25), 2.8 (.2), 3.9 (.55, open in the ring); side bars from 1 to 2.5 with ends .75 high, bar .2; upper bar the same; 100 yd zero | burrisoptics.com/reticles/ballistic-cq |
+| March-F 1-8 Shorty (shorty) | FMC-3 | mil: dot .2; ring 6 wide, line .25; cross line .15; marks each 1 mil, .75 long, 2 long at each 5 (numbered) and 1.5 in between low down; to 9 left, right and up, 19 down; posts from 10 (20 down), .5 at the tip, tapering wider | marchscopes.com FMC-3 detail |
+| March-F 3-24x52 (march_fmc3), K98 (march_fml1) | FML-1 | mil: dot .1; line .07; marks each .5 (.25 long) and 1 (.5 long), 1 long at 5, 10; numbers each 2; to 4 left, right and up, 15 down; gap 1, then 1 mil of .2 marks, then posts .5 at the tip | marchscopes.com A06_FML-1 |
+| Mark 4 HAMR (hamr) | CM-R2 | ring 5.0/6.1 MOA (1.5/1.75 mil) open below; post from 3.0 MOA; lines at 6.5, 11, 17, 24, 33 MOA wide 4.3, 3.4, 2.9, 2.5, 2.2 (4..8 numbered at 4, 6, 8) | leupold.com Illum_CM-R2.pdf |
+| 1P59/1P69 Giperon (1p59) | own | row of 1-mil marks to 10 each side, numbered 5 and 10, long lines outside, chevron in the middle, three more below with "12" at the middle one; broken range lines above; range ring 1-10 at the edge that turns with the zoom | photos through a 1P59, poster of the SV-98 sight |
+
