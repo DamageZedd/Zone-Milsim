@@ -38,6 +38,8 @@ AUTHORED_SPEED = 0.667      -- m/s backwards the pull loop was authored for
 PAIR_X, PAIR_Y, PAIR_Z = -0.005, 0, 1.0835  -- NPC root relative to actor root (game axes)
 SPEED_RUN, SPEED_SPRINT = "zm_f04_run", "zm_f04_sprint"
 SNAG_M = 3
+TURN_STEP, LOOK_PAST = math.rad(2), math.rad(80)
+GRIP_Z = 0.55                 -- m ahead of you: your hands, the point he swings round
 
 local type, tonumber, tostring, pcall = type, tonumber, tostring, pcall
 local msin, mcos, msqrt, mmin, mmax = math.sin, math.cos, math.sqrt, math.min, math.max
@@ -119,15 +121,10 @@ function E.let_animate(npc)
 	try(function() state_mgr.set_state(npc, "wounded_heavy", nil, nil, nil, { fast_set = true }) end)
 end
 
--- Plays one phase on all three layers at once (stalker, actor body, HUD hands).
-function E.anim(npc, phase, speed)
+-- Plays one phase on the player's two layers (body, HUD hands); his side is E.lie.
+function E.anim(phase, speed)
 	local m = MOTIONS[phase]
 	if not m then return end
-	E.hush(npc)
-	try(function()
-		npc:clear_animations()
-		npc:add_animation(m.npc, true, false)
-	end)
 	try(function() db.actor:play_cycle(m.actor) end)
 	if type(game) == "table" and type(game.play_hud_motion) == "function" then
 		pcall(game.play_hud_motion, 2, HUD_SECTION, m.hud, false, speed or 1)
@@ -140,17 +137,31 @@ function E.anim_hands(speed)
 		pcall(game.play_hud_motion, 2, HUD_SECTION, MOTIONS.pull.hud, false, speed)
 	end
 end
--- Puts the motion back when none is left, or when he is upright although he should be lying
--- (somebody else gave him another pose).
-local LYING_M = 0.75
-function E.keep_anim(npc, phase)
+-- His own side of a phase.
+function E.lie(npc, motion)
+	E.hush(npc)
 	try(function()
-		local h, f = npc:bone_position("bip01_head"), npc:bone_position("bip01_l_foot")
-		if npc:animation_count() > 0 and h.y - f.y < LYING_M then return end
-		E.hush(npc)
 		npc:clear_animations()
-		npc:add_animation(MOTIONS[phase].npc, true, false)
+		npc:add_animation(motion, true, false)
 	end)
+end
+
+-- Turns him: the AI swings the body to where it looks, about 0.6 s for half a turn, while the
+-- motion runs on. set_desired_direction is ignored on a wounded stalker, and an angle given to
+-- add_animation is undone by the next set_npc_position.
+-- (Never force_set_angle: it makes him a loose physics body and kills him.)
+function E.face(npc, yaw)
+	try(function() npc:set_sight(look.direction, vec3(msin(yaw), 0, mcos(yaw)), 0) end)
+end
+
+-- True when no motion is left or he is upright although he should be lying (somebody else
+-- gave him another pose).
+local LYING_M = 0.75
+function E.lost_pose(npc)
+	return try(function()
+		local h, f = npc:bone_position("bip01_head"), npc:bone_position("bip01_l_foot")
+		return npc:animation_count() == 0 or h.y - f.y >= LYING_M
+	end) == true
 end
 
 -- Actor root position and heading (radians, 0 = +Z).
@@ -171,13 +182,18 @@ function ground_pos(pos, vpos)
 	return { x = pos.x, y = vpos and vpos.y or pos.y, z = pos.z }
 end
 
+function E.ground(pos)
+	local vpos = try(function()
+		local vid = level.vertex_id(vec3(pos.x, pos.y, pos.z))
+		return vid and vid < 4294967295 and level.vertex_position(vid) or nil
+	end)
+	return ground_pos(pos, vpos)
+end
+
 function E.place(npc, pos)
 	if not pos then return end
 	try(function()
-		local vpos
-		local vid = level.vertex_id(vec3(pos.x, pos.y, pos.z))
-		if vid and vid < 4294967295 then vpos = level.vertex_position(vid) end
-		local g = ground_pos(pos, vpos)
+		local g = E.ground(pos)
 		npc:set_npc_position(vec3(g.x, g.y, g.z))
 	end)
 end
@@ -199,10 +215,6 @@ end
 function E.yaw(obj)
 	local d = try(function() return obj:direction() end)
 	return d and math.atan2(d.x, d.z) or nil
-end
-
-function E.face(npc, yaw)
-	try(function() npc:set_desired_direction(vec3(msin(yaw), 0, mcos(yaw))) end)
 end
 
 function E.npc_pos(npc) return try(function() return npc:position() end) end
@@ -313,7 +325,7 @@ local function set_phase(c, ph, t_now, speed)
 	else
 		E.stop_moving()
 	end
-	if c.animated then E.anim(level.object_by_id(c.id), ph, speed or 1) end
+	if c.animated then E.anim(ph, speed or 1) end
 end
 
 -- Immediate cleanup; every exit path ends here.
@@ -354,12 +366,10 @@ function grab(npc)
 	local animated = E.anim_ok()
 	local xf = E.actor_xf()
 	local from = xf and to_local(xf, pos_of(npc)) or { x = PAIR_X, y = PAIR_Y, z = PAIR_Z }
-	local ny = E.yaw(npc)
-	local from_yaw = (xf and ny) and math.atan2(msin(ny - xf.h), mcos(ny - xf.h)) or 0
-	cur = { id = id, animated = animated, from = from, from_yaw = from_yaw,
+	cur = { id = id, animated = animated, from = from,
 		start_hp = tonumber(db.actor.health) or 1 }
 	E.collide(npc, false)
-	E.hold(npc, true)
+	E.hold(npc, not animated)      -- held (also by somebody else before) he would not turn
 	cur.helper = E.reserve(npc, true)
 	E.actor_effects(true)
 	E.msg("st_zm_f04_grab")
@@ -369,13 +379,47 @@ function grab(npc)
 	return true
 end
 
--- His offset for this update (eases in during the grab's lying hold).
-local function current_offset(c, t_now)
-	local px, py, pz = paired()
-	if c.phase ~= "grab" then return px, py, pz end
-	local k = smoothstep((t_now - c.phase_t) / EASE_MS)
-	local f = c.from
-	return f.x + (px - f.x) * k, f.y + (py - f.y) * k, f.z + (pz - f.z) * k
+local function wrap(a) return math.atan2(msin(a), mcos(a)) end
+
+-- Turns him to heading h. For less than about 50 degrees the engine only twists his upper body.
+-- A turn that has begun goes all the way though: so he looks well past h until his body moves.
+local function turn(c, npc, h, t_now)
+	local yaw = E.yaw(npc) or h
+	local d = wrap(h - yaw)
+	if c.push then
+		if math.abs(wrap(yaw - c.push)) > TURN_STEP or t_now > c.push_t + 600 then
+			c.push, c.rest_t = nil, t_now + 250
+			E.face(npc, h)
+		end
+	elseif math.abs(d) > 2 * TURN_STEP and t_now >= (c.rest_t or 0) then
+		c.push, c.push_t = yaw, t_now
+		E.face(npc, yaw + (d > 0 and 1 or -1) * mmax(LOOK_PAST, math.abs(d)))
+	elseif math.abs(wrap(h - (c.aim or h + 1))) > TURN_STEP / 2 then
+		E.face(npc, h)
+	else return end
+	c.aim = h
+end
+
+-- Keeps him in the right motion, turning to your heading.
+local function pose(c, npc, xf, t_now)
+	local motion = MOTIONS[c.phase].npc
+	local off = motion ~= c.put
+	if not off and c.phase == "pull" and t_now >= (c.look_t or 0) then
+		c.look_t = t_now + 200
+		off = E.lost_pose(npc)
+	end
+	if off then
+		c.put, c.look_t = motion, t_now + 600
+		E.lie(npc, motion)
+	end
+	if c.phase ~= "release" then turn(c, npc, xf.h, t_now) end
+end
+
+-- Where his root belongs: his head stays in your hands, the legs swing round behind it.
+local function held_at(npc, xf)
+	local x, y, z = paired()
+	local g, yaw = to_world(xf, x, y, GRIP_Z), E.yaw(npc) or xf.h
+	return { x = g.x + msin(yaw) * (z - GRIP_Z), y = g.y, z = g.z + mcos(yaw) * (z - GRIP_Z) }
 end
 
 -- Speed-match the pull loop to how fast the player actually walks.
@@ -406,16 +450,21 @@ local function step(t_now)
 
 	local xf = E.actor_xf()
 	if not xf then return finish("lost") end
-	local x, y, z = current_offset(c, t_now)
+	local x, y, z = paired()
+	local want
 	if c.animated then
-		local turn = c.phase == "grab" and c.from_yaw * (1 - smoothstep((t_now - c.phase_t) / EASE_MS)) or 0
-		E.face(npc, xf.h + turn)
-		if c.phase == "pull" and t_now - c.phase_t > 400 and t_now >= (c.keep_t or 0) then
-			c.keep_t = t_now + 200
-			E.keep_anim(npc, "pull")
+		pose(c, npc, xf, t_now)
+		if c.phase == "release" then want = c.want
+		else
+			want = held_at(npc, xf)
+			if c.phase == "grab" then
+				local k, f = smoothstep((t_now - c.phase_t) / EASE_MS), to_world(xf, c.from.x, c.from.y, c.from.z)
+				want = { x = f.x + (want.x - f.x) * k, y = f.y + (want.y - f.y) * k, z = f.z + (want.z - f.z) * k }
+			end
 		end
 	end
-	local want = to_world(xf, x, y, z)
+	want = want or to_world(xf, x, y, z)
+	c.want = want
 	E.place(npc, want)
 	local d = zm_core.dist(E.npc_pos(npc), want)
 	if d and d > SNAG_M then return finish("snag") end

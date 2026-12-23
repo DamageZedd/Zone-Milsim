@@ -25,7 +25,10 @@ local function fake_engine(f04, opts)
 	E.anim_ok = function() return fx.anim_ok end
 	E.reserve = function(npc, on, old) fx.reserved = on or nil ; return "helper" end
 	E.let_animate = function() fx.given_back = true end
-	E.keep_anim = function() fx.kept = (fx.kept or 0) + 1 end
+	E.lie = function(npc, m) fx.lies = fx.lies or {} ; table.insert(fx.lies, m) end
+	-- like the AI: does not turn for less than 50 degrees; then swings all the way, 6 per update
+	E.face = function(npc, y) npc._look = y end
+	E.lost_pose = function() return fx.lost == true end
 	E.anim_hands = function(speed) table.insert(fx.anims, { phase = "pull", speed = speed }) end
 	E.collide = function(npc, b) fx.nocollide[npc:id()] = (not b) or nil end
 	E.hold = function(npc, b) fx.hold[npc:id()] = b or nil end
@@ -33,11 +36,18 @@ local function fake_engine(f04, opts)
 	E.npc_pos = function(npc) return npc._pos or npc:position() end
 	E.actor_effects = function(b) fx.actor = b end
 	E.actor_xf = function() return fx.actor_xf end
-	E.anim = function(npc, phase, speed) table.insert(fx.anims, { phase = phase, speed = speed }) end
+	E.anim = function(phase, speed) table.insert(fx.anims, { phase = phase, speed = speed }) end
 	E.crouch = function(b) fx.crouch = b end
 	E.stop_moving = function() fx.stops = (fx.stops or 0) + 1 end
-	E.yaw = function(obj) return obj._yaw end
-	E.face = function(npc, y) fx.faced = y ; fx.yaws = fx.yaws or {} ; table.insert(fx.yaws, y) end
+	E.yaw = function(npc)
+		local y = npc._yaw or 0
+		if npc._look then
+			local d = math.atan2(math.sin(npc._look - y), math.cos(npc._look - y))
+			npc._turning = math.abs(d) > 0.87 or npc._turning and math.abs(d) > 0.001
+			if npc._turning then npc._yaw = y + math.max(-0.105, math.min(0.105, d)) end
+		end
+		return npc._yaw or 0
+	end
 	E.is_enemy = function(npc) return npc._enemy == true end
 	E.msg = function() end
 end
@@ -123,7 +133,7 @@ T("grab plays grab, then pull loop; key plays release, then restores", function(
 	ok(f04.is_dragging(), "dragging")
 	eq(f04.target_id(), 5) ; eq(started, 5)
 	eq(f04.phase(), "grab")
-	ok(fx.reserved and fx.nocollide[5] and fx.hold[5], "reserved, no collision, held")
+	ok(fx.reserved and fx.nocollide[5], "reserved, no collision")
 	eq(fx.actor, true, "actor effects on")
 	eq(last_anim().phase, "grab")
 	run_ms(f04.GRAB_MS + 50)
@@ -144,7 +154,7 @@ end)
 T("grab eases him from where he lay to the paired offset", function()
 	local _, f04 = boot({ ["zm/f04/grip_z"] = 0 })
 	ok(f04.grab(npc(5, { wounded = true, pos = vec(0, 0, 1.8) })))
-	tick()
+	tick(2, 16)
 	local first = fx.placed[5]
 	ok(first and math.abs(first.z - 1.8) < 0.05, "starts at the npc's own spot")
 	run_ms(f04.EASE_MS + 100)
@@ -171,10 +181,10 @@ T("npc kept at the paired root while pulling", function()
 	local a = npc(5, { wounded = true })
 	ok(f04.grab(a))
 	run_ms(f04.GRAB_MS + 50)
-	fx.actor_xf = { x = 2, y = 0, z = 3, h = 0 }
-	tick()
+	fx.actor_xf = { x = 0.5, y = 0, z = 0.7, h = 0 }
+	tick(80, 16)
 	local p = fx.placed[5]
-	ok(math.abs(p.x - (2 + f04.PAIR_X)) < 1e-6 and math.abs(p.z - (3 + f04.PAIR_Z)) < 1e-6, "placed at actor + pair")
+	ok(math.abs(p.x - (0.5 + f04.PAIR_X)) < 0.011 and math.abs(p.z - (0.7 + f04.PAIR_Z)) < 0.011, "placed at actor + pair")
 end)
 
 T("no target under crosshair: nothing happens", function()
@@ -254,8 +264,8 @@ T("snag: npc can't follow (no navmesh) releases", function()
 	local _, f04 = boot()
 	ok(f04.grab(npc(5, { wounded = true })))
 	run_ms(f04.GRAB_MS + 50)
-	fx.snap = vec(20, 0, 20)
-	tick() ; tick()
+	fx.snap = vec(20, 0, 20) ; fx.actor_xf = { x = 0.1, y = 0, z = 0, h = 0 }
+	tick(4, 16) ; tick(4, 16)
 	ok(not f04.is_dragging())
 	assert_restored(5)
 end)
@@ -289,16 +299,21 @@ T("held movement keys are let go at grab and at release", function()
 	eq(fx.stops, 2, "at release")
 end)
 
-T("grab turns the body from its own heading to yours; release faces the npc", function()
-	local _, f04 = boot()
-	local a = npc(5, { wounded = true }) ; a._yaw = 1.0
-	ok(f04.grab(a))
-	tick()
-	ok(math.abs(fx.yaws[1] - 1.0) < 0.05, "starts at npc heading")
-	run_ms(f04.EASE_MS + 100)
-	ok(math.abs(fx.yaws[#fx.yaws]) < 1e-6, "ends aligned")
-	f04.release("save")
-	eq(fx.faced, 0, "npc turned to the drag heading")
+T("from any side he turns to your heading with his head in your hands, and lies on", function()
+	for _, yaw in ipairs({ 1.0, math.pi, -2.5, 0, 0.6, -0.3 }) do
+		local _, f04 = boot({ ["zm/f04/grip_z"] = 0 })
+		fx.actor_xf = { x = 0, y = 0, z = 0, h = 0.7 }
+		local a = npc(5, { wounded = true }) ; a._yaw = 0.7 + yaw
+		local function head() local p, y, l = fx.placed[5], a._yaw, f04.PAIR_Z - f04.GRIP_Z return p.x - math.sin(y) * l, p.z - math.cos(y) * l end
+		ok(f04.grab(a)) ; eq(#(fx.lies or {}), 0) ; tick(1, 16) ; eq(fx.lies[1], "zm_dragged_start") ; tick(100, 16)
+		ok(math.abs(math.sin((a._yaw - 0.7) / 2)) < 0.02, "at your heading") ; eq(fx.lies[#fx.lies], "zm_dragged_loop") ; eq(#fx.lies, 2)
+		fx.actor_xf = { x = 0.4, y = 0, z = 0, h = 2.2 } ; tick(5, 16)
+		local hx, hz = head() ; ok(math.abs(hx - 0.4 - math.sin(2.2) * f04.GRIP_Z) < 0.06 and math.abs(hz - math.cos(2.2) * f04.GRIP_Z) < 0.06, "head in your hands while he turns")
+		tick(60, 16) ; ok(math.abs(math.sin((a._yaw - 2.2) / 2)) < 0.02) ; eq(#fx.lies, 2, "motion never restarted")
+		a._look = -1 ; tick(120, 16) ; ok(math.abs(math.sin((a._yaw - 2.2) / 2)) < 0.05, "turned back when somebody else turns him")
+		fx.lost = true ; tick(20, 16) ; eq(#fx.lies, 3, "another pose is undone") ; fx.lost = nil
+		f04.release("key") ; tick(2, 16) ; eq(fx.lies[#fx.lies], "zm_dragged_end") ; f04.release("save")
+	end
 end)
 
 T("fallback does not force a crouch", function()

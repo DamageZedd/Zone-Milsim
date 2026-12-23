@@ -593,6 +593,9 @@ function STAGES.casualty()
 		wait(1800) ; local a = T3(f:position()) ; local bk = bind_to_dik(key_bindings.kBACK) ; hold("kBACK", true) ; local te, up, all = now() + 4000, 0, 0 ; repeat M(level.hold_action, bk) ; coroutine.yield() ; all = all + 1 ; if f:bone_position("bip01_head").y - f:bone_position("bip01_l_foot").y > 0.8 then up = up + 1 end until now() > te ; hold("kBACK", false) ; wait(200)
 		local b = f:bone_position("bip01_head") ; local q = f:bone_position("bip01_l_foot") ; local me = db.actor:position()
 		check("he stays lying all the way", up == 0, "0 frames upright", fmt("%d of %d frames", up, all))
+		local hd, pv, cam = f:bone_position("bip01_head"), f:bone_position("bip01_pelvis"), device().cam_dir
+		local off = deg(math.atan2(pv.x - hd.x, pv.z - hd.z) - math.atan2(cam.x, cam.z)) ; off = (off + 540) % 360 - 180
+		check("he points the way you face", abs(off) < 15, "within 15 degrees", fmt("%.0f degrees off", off))
 		check("he lies with the head towards you", b:distance_to(me) < q:distance_to(me), "head nearer than feet", fmt("head %.1f m, feet %.1f m", b:distance_to(me), q:distance_to(me)))
 		local moved = len(sub(T3(f:position()), a))
 		check("the casualty comes along", moved > 0.8, "over 0.8 m", fmt("%.1f m", moved))
