@@ -2,19 +2,17 @@
 	Zone Milsim - F04 Drag Wounded
 	Grab any downed or wounded stalker (companion, neutral or enemy) and drag it.
 
-	Proxy mode (drag animations present, Modded Exes >= 20260316):
-	  a script attachment using the NPC's own visual is parented to the actor's
-	  root and plays the paired motions (see docs/features/f04-anims.md):
-	    grab     proxy zm_dragged_start + actor zm_drag_grab    + HUD anm_grab     (1.4 s, player still)
-	    pull     proxy zm_dragged_loop  + actor zm_drag_pull_loop + HUD anm_pull   (loops, speed-matched)
-	    release  proxy zm_dragged_end   + actor zm_drag_release + HUD anm_release  (1.4 s, player still)
-	  During the first 0.8 s of the grab the proxy slides from the NPC's own spot to
-	  the paired offset while it still holds the lying pose. The real NPC is hidden,
-	  collision off, movement held, and kept at the proxy root so AI and saves stay
-	  consistent. Release swaps back at the end of zm_dragged_end, which ends in the
-	  vanilla wounded pose.
-	Fallback mode: no proxy or motions; the visible NPC is placed in front of the
-	  player every update in its own wounded pose.
+	Animated (drag animations present, Modded Exes >= 20260316): the stalker's own body plays
+	the motions paired with the player's (see docs/features/f04-anims.md):
+	    grab     zm_dragged_start + actor zm_drag_grab      + HUD anm_grab     (1.4 s, player still)
+	    pull     zm_dragged_loop  + actor zm_drag_pull_loop + HUD anm_pull     (loops)
+	    release  zm_dragged_end   + actor zm_drag_release   + HUD anm_release  (1.4 s, player still)
+	  During the first 0.8 s of the grab he slides from where he lay to the paired spot and
+	  turns to the player's heading. Collision is off and he is kept in place every update.
+	  zm_dragged_end ends in the vanilla wounded pose, where the game takes over again.
+	  (An attached copy of the body does not work: on the player it is only drawn as a shadow
+	  in first person, and its joints do not match the motions.)
+	Fallback: no motions; he is placed in front of the player in his own wounded pose.
 
 	Owner: F04. This feature owns ONLY its own files:
 	  scripts/zm_f04_*.script, configs/text/eng/ui_st_zm_f04*.xml, configs/mod_system_zm_f04.ltx,
@@ -38,8 +36,6 @@ HUD_SECTION = "zm_f04_hud"
 GRAB_MS, RELEASE_MS, LOOP_MS, EASE_MS = 1400, 1400, 1200, 800
 AUTHORED_SPEED = 0.667      -- m/s backwards the pull loop was authored for
 PAIR_X, PAIR_Y, PAIR_Z = -0.005, 0, 1.0835  -- NPC root relative to actor root (game axes)
-ROOT_BONE = "root_stalker"
-ATT_NAME = "zm_f04_drag_proxy"
 SPEED_RUN, SPEED_SPRINT = "zm_f04_run", "zm_f04_sprint"
 SNAG_M = 3
 
@@ -47,7 +43,7 @@ local type, tonumber, tostring, pcall = type, tonumber, tostring, pcall
 local msin, mcos, msqrt, mmin, mmax = math.sin, math.cos, math.sqrt, math.min, math.max
 
 -- ----------------------------------------------------------------- state
--- { id, proxy, proxy_mode, phase, phase_t, start_hp, from = {x,y,z},
+-- { id, animated, helper, phase, phase_t, start_hp, from = {x,y,z},
 --   loop_t, walk_d, last = {x,z,t}, reason }
 local cur = nil
 
@@ -81,14 +77,6 @@ function E.anim_ok()
 	return try(function() return getFS():exist("$game_meshes$", ANIM_FILE) ~= nil end) == true
 end
 
-local function root_bone(npc)
-	return try(function() return npc:bone_name(0) end) or ROOT_BONE
-end
-
-function E.hide(npc, hidden)
-	try(function() npc:set_bone_visible(root_bone(npc), not hidden, true, false) end)
-end
-
 function E.collide(npc, on)
 	try(function() npc:set_enable_movement_collision(on) end)
 end
@@ -97,42 +85,44 @@ function E.hold(npc, on)
 	try(function() npc:set_movement_hold(on) end)
 end
 
-function E.proxy_create(npc)
-	local a = db.actor
-	local visual = try(function() return npc:get_visual_name() end)
-	if not (a and visual and visual ~= "") then return nil end
-	local att = try(function() return a:add_attachment(ATT_NAME, visual) end)
-	if not att then return nil end
-	local ok = pcall(function()
-		att:set_type(script_attachment_type.World)
-		pcall(function() att:set_parent_bone(ROOT_BONE) end)
-		att:set_rotation(0, 0, 0)
-	end)
-	if not ok then E.proxy_remove(att) ; return nil end
-	return att
+-- Nobody else tends to him meanwhile. Returns what was there before.
+function E.reserve(npc, on, old)
+	local st = db.storage and db.storage[npc:id()]
+	if not st then return nil end
+	local was = st.wounded_already_selected
+	if on then st.wounded_already_selected = 0 else st.wounded_already_selected = old end
+	return was
 end
 
--- Offset in the actor root's frame (game axes: X right, Y up, Z forward).
-function E.proxy_offset(att, x, y, z)
-	try(function() att:set_position(x, y, z) end)
+-- Hands the body back to the game's own wounded animation.
+function E.let_animate(npc)
+	try(function() npc:clear_animations() end)
+	try(function() state_mgr.set_state(npc, "wounded_heavy", nil, nil, nil, { fast_set = true }) end)
 end
 
-function E.proxy_remove(att)
-	if not att then return end
-	try(function() db.actor:remove_attachment(att) end)
-end
-
--- Plays one phase on all three layers at once (proxy, actor body, HUD hands).
-function E.anim(phase, speed)
+-- Plays one phase on all three layers at once (stalker, actor body, HUD hands).
+function E.anim(npc, phase, speed)
 	local m = MOTIONS[phase]
-	if not (m and cur) then return end
-	speed = speed or 1
-	local loop = phase == "pull"
-	if cur.proxy then try(function() cur.proxy:play_motion(m.npc, loop, speed) end) end
+	if not m then return end
+	try(function()
+		npc:clear_animations()
+		npc:add_animation(m.npc, true, false)
+	end)
 	try(function() db.actor:play_cycle(m.actor) end)
 	if type(game) == "table" and type(game.play_hud_motion) == "function" then
-		pcall(game.play_hud_motion, 2, HUD_SECTION, m.hud, false, speed)
+		pcall(game.play_hud_motion, 2, HUD_SECTION, m.hud, false, speed or 1)
 	end
+end
+-- The player's side of the pull again, at the speed they really walk.
+function E.anim_hands(speed)
+	try(function() db.actor:play_cycle(MOTIONS.pull.actor) end)
+	if type(game) == "table" and type(game.play_hud_motion) == "function" then
+		pcall(game.play_hud_motion, 2, HUD_SECTION, MOTIONS.pull.hud, false, speed)
+	end
+end
+-- The wounded script may clear his motions: put the current one back when none is left.
+function E.keep_anim(npc, phase)
+	try(function() if npc:animation_count() == 0 then npc:add_animation(MOTIONS[phase].npc, true, false) end end)
 end
 
 -- Actor root position and heading (radians, 0 = +Z).
@@ -183,11 +173,6 @@ function E.yaw(obj)
 	return d and math.atan2(d.x, d.z) or nil
 end
 
-function E.proxy_yaw(att, yaw)
-	try(function() att:set_rotation(0, yaw, 0) end)
-end
-
--- Best effort: turn the real NPC to face the way the dragged body lay.
 function E.face(npc, yaw)
 	try(function() npc:set_desired_direction(vec3(msin(yaw), 0, mcos(yaw))) end)
 end
@@ -296,11 +281,11 @@ local function set_phase(c, ph, t_now, speed)
 	c.phase, c.phase_t = ph, t_now
 	if ph == "pull" then
 		c.loop_t, c.walk_d, c.last = t_now, 0, nil
-		if c.proxy_mode then E.crouch(cfg("force_crouch") ~= false) end
+		if c.animated then E.crouch(cfg("force_crouch") ~= false) end
 	else
 		E.stop_moving()
 	end
-	if c.proxy_mode then E.anim(ph, speed or 1) end
+	if c.animated then E.anim(level.object_by_id(c.id), ph, speed or 1) end
 end
 
 -- Immediate cleanup; every exit path ends here.
@@ -310,17 +295,11 @@ local function finish(reason)
 	cur = nil
 	local npc = level.object_by_id(c.id)
 	if npc then
-		if c.proxy_mode then
-			pcall(function()
-				local xf = E.actor_xf()
-				if xf then E.face(npc, xf.h) end
-			end)
-		end
-		E.hide(npc, false)
+		if c.animated then E.let_animate(npc) end
+		E.reserve(npc, false, c.helper)
 		E.collide(npc, true)
 		E.hold(npc, false)
 	end
-	E.proxy_remove(c.proxy)
 	E.crouch(false)
 	E.actor_effects(false)
 	if reason == "key" then E.msg("st_zm_f04_release") end
@@ -329,11 +308,11 @@ local function finish(reason)
 	return true
 end
 
--- reason "key" plays the drop motion first (proxy mode); anything else is instant.
+-- reason "key" plays the drop motion first (animated); anything else is instant.
 function release(reason)
 	local c = cur
 	if not c then return false end
-	if reason == "key" and c.proxy_mode and c.phase == "pull" then
+	if reason == "key" and c.animated and c.phase == "pull" then
 		set_phase(c, "release", zm_core.now())
 		return true
 	end
@@ -344,27 +323,25 @@ end
 function grab(npc)
 	if cur or not can_drag(npc) then return false end
 	local id = npc:id()
-	local proxy_mode = E.anim_ok()
-	local proxy = proxy_mode and E.proxy_create(npc) or nil
-	if proxy_mode and not proxy then proxy_mode = false end
+	local animated = E.anim_ok()
 	local xf = E.actor_xf()
 	local from = xf and to_local(xf, pos_of(npc)) or { x = PAIR_X, y = PAIR_Y, z = PAIR_Z }
 	local ny = E.yaw(npc)
 	local from_yaw = (xf and ny) and math.atan2(msin(ny - xf.h), mcos(ny - xf.h)) or 0
-	cur = { id = id, proxy = proxy, proxy_mode = proxy_mode, from = from, from_yaw = from_yaw,
+	cur = { id = id, animated = animated, from = from, from_yaw = from_yaw,
 		start_hp = tonumber(db.actor.health) or 1 }
 	E.collide(npc, false)
 	E.hold(npc, true)
-	if proxy_mode then E.hide(npc, true) end
+	cur.helper = E.reserve(npc, true)
 	E.actor_effects(true)
 	E.msg("st_zm_f04_grab")
-	set_phase(cur, proxy_mode and "grab" or "pull", zm_core.now())
+	set_phase(cur, animated and "grab" or "pull", zm_core.now())
 	zm_core.emit("f04_drag_start", id)
-	zm_core.dbg(FID, "grab %s (%s)", tostring(id), proxy_mode and "proxy" or "slide")
+	zm_core.dbg(FID, "grab %s (%s)", tostring(id), animated and "animated" or "slide")
 	return true
 end
 
--- Proxy offset for this update (eases in during the grab's lying hold).
+-- His offset for this update (eases in during the grab's lying hold).
 local function current_offset(c, t_now)
 	local px, py, pz = paired()
 	if c.phase ~= "grab" then return px, py, pz end
@@ -383,7 +360,7 @@ local function track_speed(c, xf, t_now)
 	local v = secs > 0 and c.walk_d / secs or 0
 	c.speed = mmax(0.25, mmin(1.6, v / AUTHORED_SPEED))
 	c.loop_t, c.walk_d = t_now, 0
-	if c.proxy_mode then E.anim("pull", c.speed) end
+	if c.animated then E.anim_hands(c.speed) end
 end
 
 local function step(t_now)
@@ -402,11 +379,10 @@ local function step(t_now)
 	local xf = E.actor_xf()
 	if not xf then return finish("lost") end
 	local x, y, z = current_offset(c, t_now)
-	if c.proxy then
-		E.proxy_offset(c.proxy, x, y, z)
-		if c.phase == "grab" then
-			E.proxy_yaw(c.proxy, c.from_yaw * (1 - smoothstep((t_now - c.phase_t) / EASE_MS)))
-		end
+	if c.animated then
+		local turn = c.phase == "grab" and c.from_yaw * (1 - smoothstep((t_now - c.phase_t) / EASE_MS)) or 0
+		E.face(npc, xf.h + turn)
+		if c.phase == "pull" then E.keep_anim(npc, "pull") end
 	end
 	local want = to_world(xf, x, y, z)
 	E.place(npc, want)
@@ -416,7 +392,7 @@ local function step(t_now)
 	if c.phase == "pull" then track_speed(c, xf, t_now) end
 end
 
--- A throwing tick is dropped by zm_core; never leave the NPC hidden if that happens.
+-- A throwing tick is dropped by zm_core; never leave him without collision if that happens.
 local function update(t_now)
 	if not cur then return end
 	local ok, err = pcall(step, t_now)

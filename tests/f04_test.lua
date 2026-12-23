@@ -23,22 +23,21 @@ local function fake_engine(f04, opts)
 		actor_xf = { x = 0, y = 0, z = 0, h = 0 }, snap = nil }
 	local E = f04.E
 	E.anim_ok = function() return fx.anim_ok end
-	E.hide = function(npc, b) fx.hidden[npc:id()] = b or nil end
+	E.reserve = function(npc, on, old) fx.reserved = on or nil ; return "helper" end
+	E.let_animate = function() fx.given_back = true end
+	E.keep_anim = function() fx.kept = (fx.kept or 0) + 1 end
+	E.anim_hands = function(speed) table.insert(fx.anims, { phase = "pull", speed = speed }) end
 	E.collide = function(npc, b) fx.nocollide[npc:id()] = (not b) or nil end
 	E.hold = function(npc, b) fx.hold[npc:id()] = b or nil end
-	E.proxy_create = function(npc) fx.proxies = fx.proxies + 1 ; return { npc = npc:id() } end
-	E.proxy_remove = function(att) if att then fx.proxies = fx.proxies - 1 end end
-	E.proxy_offset = function(att, x, y, z) table.insert(fx.offsets, { x = x, y = y, z = z }) end
 	E.place = function(npc, pos) fx.placed[npc:id()] = pos ; npc._pos = fx.snap or pos end
 	E.npc_pos = function(npc) return npc._pos or npc:position() end
 	E.actor_effects = function(b) fx.actor = b end
 	E.actor_xf = function() return fx.actor_xf end
-	E.anim = function(phase, speed) table.insert(fx.anims, { phase = phase, speed = speed }) end
+	E.anim = function(npc, phase, speed) table.insert(fx.anims, { phase = phase, speed = speed }) end
 	E.crouch = function(b) fx.crouch = b end
 	E.stop_moving = function() fx.stops = (fx.stops or 0) + 1 end
 	E.yaw = function(obj) return obj._yaw end
-	E.proxy_yaw = function(att, y) fx.yaws = fx.yaws or {} ; table.insert(fx.yaws, y) end
-	E.face = function(npc, y) fx.faced = y end
+	E.face = function(npc, y) fx.faced = y ; fx.yaws = fx.yaws or {} ; table.insert(fx.yaws, y) end
 	E.is_enemy = function(npc) return npc._enemy == true end
 	E.msg = function() end
 end
@@ -90,10 +89,9 @@ local function T(name, fn)
 end
 
 local function assert_restored(id)
-	ok(not fx.hidden[id], "npc visible again")
+	ok(not fx.reserved, "others may help again")
 	ok(not fx.nocollide[id], "collision back on")
 	ok(not fx.hold[id], "movement hold cleared")
-	eq(fx.proxies, 0, "proxy removed")
 	eq(fx.actor, false, "actor effects off")
 	eq(fx.crouch, false, "crouch released")
 end
@@ -125,8 +123,7 @@ T("grab plays grab, then pull loop; key plays release, then restores", function(
 	ok(f04.is_dragging(), "dragging")
 	eq(f04.target_id(), 5) ; eq(started, 5)
 	eq(f04.phase(), "grab")
-	ok(fx.hidden[5] and fx.nocollide[5] and fx.hold[5], "npc hidden, no collision, held")
-	eq(fx.proxies, 1, "proxy created")
+	ok(fx.reserved and fx.nocollide[5] and fx.hold[5], "reserved, no collision, held")
 	eq(fx.actor, true, "actor effects on")
 	eq(last_anim().phase, "grab")
 	run_ms(f04.GRAB_MS + 50)
@@ -144,14 +141,14 @@ T("grab plays grab, then pull loop; key plays release, then restores", function(
 	eq(phases(), "grab,pull,release")
 end)
 
-T("grab eases the proxy from the npc spot to the paired offset", function()
+T("grab eases him from where he lay to the paired offset", function()
 	local _, f04 = boot({ ["zm/f04/grip_z"] = 0 })
 	ok(f04.grab(npc(5, { wounded = true, pos = vec(0, 0, 1.8) })))
 	tick()
-	local first = fx.offsets[1]
+	local first = fx.placed[5]
 	ok(first and math.abs(first.z - 1.8) < 0.05, "starts at the npc's own spot")
 	run_ms(f04.EASE_MS + 100)
-	local p = fx.offsets[#fx.offsets]
+	local p = fx.placed[5]
 	ok(math.abs(p.x - f04.PAIR_X) < 1e-6 and math.abs(p.z - f04.PAIR_Z) < 1e-6, "ends at paired offset")
 end)
 
@@ -266,8 +263,6 @@ end)
 T("fallback without animations: no proxy, never hidden, no motions, follows", function()
 	local _, f04 = boot(nil, { anim_ok = false })
 	ok(f04.grab(npc(5, { wounded = true })))
-	eq(fx.proxies, 0, "no proxy")
-	ok(not fx.hidden[5], "visible")
 	eq(f04.phase(), "pull", "straight to pulling")
 	tick()
 	ok(fx.placed[5] ~= nil, "placed in front")
@@ -318,7 +313,7 @@ T("an error inside the update still restores the npc", function()
 	f04.E.actor_xf = function() error("boom") end
 	tick()
 	ok(not f04.is_dragging())
-	ok(not fx.hidden[5] and not fx.hold[5] and fx.proxies == 0, "restored")
+	ok(not fx.reserved and not fx.hold[5], "restored")
 end)
 
 T("level change (net destroy) releases", function()

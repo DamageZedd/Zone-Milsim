@@ -44,6 +44,13 @@ end
 local function say(s, secs) pcall(actor_menu.set_msg, 1, "DRY RUN: " .. s, secs or 3) end
 
 -- ----------------------------------------------------------------- inside the run
+-- Engine calls that run other scripts must not start from the run's own Lua thread (the engine
+-- keeps that thread and it dies): they are handed to the main one and answered in the same frame.
+function M(fn, ...)
+	if not coroutine.running() then return fn(...) end
+	local a, n = { ... }, select("#", ...)
+	return coroutine.yield(function() return fn(unpack(a, 1, n)) end)
+end
 local function wait(ms) local t = now() + ms ; repeat coroutine.yield() until now() >= t end
 local function till(fn, ms)
 	local t = now() + ms
@@ -54,8 +61,8 @@ local function till(fn, ms)
 	until now() >= t
 	return nil
 end
-local function press(dik, ms) level.press_action(dik) ; wait(ms or 90) ; level.release_action(dik) ; wait(60) end
-local function hold(bind, on) local d = bind_to_dik(key_bindings[bind]) ; if on then level.press_action(d) else level.release_action(d) end end
+local function press(dik, ms) M(level.press_action, dik) ; wait(ms or 90) ; M(level.release_action, dik) ; wait(60) end
+local function hold(bind, on) local d = bind_to_dik(key_bindings[bind]) ; if on then M(level.press_action, d) else M(level.release_action, d) end end
 local function tap(bind, ms) hold(bind, true) ; wait(ms or 90) ; hold(bind, false) ; wait(60) end
 local function key(feature, id) return tonumber(zm_core.cfg(feature, id)) end
 
@@ -108,7 +115,7 @@ function lanes(dist, tol)
 end
 
 local function spawn_target(l)
-	local se = alife_create(TARGET, V(l.pos.x, l.pos.y, l.pos.z), l.lv, db.actor:game_vertex_id())
+	local se = M(alife_create, TARGET, V(l.pos.x, l.pos.y, l.pos.z), l.lv, db.actor:game_vertex_id())
 	run.target, run.tpos = se.id, l.pos
 	return till(function() return level.object_by_id(se.id) end, 6000)
 end
@@ -118,7 +125,7 @@ local function chest(o) return T3(o:bone_position("bip01_spine1")) end
 
 -- Keeps the target where it was put. Runs every frame.
 local function freeze()
-	if zm_core.is_actor_downed() and zm_f01_downed.remaining_ms() < 6000 then write("      (time almost up: helped up by the test)") ; zm_core.set_actor_downed(false) ; db.actor:change_health(1) end
+	if zm_core.is_actor_downed() and zm_f01_downed.remaining_ms() < 6000 then write("      (time almost up: helped up by the test)") ; M(zm_core.set_actor_downed, false) ; db.actor:change_health(1) end
 	local o = target()
 	if not (o and o:alive()) then return end
 	pcall(function() o:set_movement_hold(true) end)
@@ -182,7 +189,7 @@ function STAGES.setup()
 	for i = 1, 13 do local f = fmt("f%02d", i) ; check(f .. " switched on", zm_core.enabled(f), true, zm_core.enabled(f)) end
 	local have = {}
 	db.actor:iterate_inventory(function(_, o) have[o:section()] = true end, db.actor)
-	for _, s in ipairs(GIVE) do if not have[s] then alife_create_item(s, db.actor) end end
+	for _, s in ipairs(GIVE) do if not have[s] then M(alife_create_item, s, db.actor) end end
 	wait(800)
 	for _, n in ipairs({ "alcohol.ppe", "blur.ppe", "thermal.ppe", "deimos1.ppe", "camera_effects\\earthquake_1.anm", "camera_effects\\switch\\med1.anm",
 		"camera_effects\\hit_front.anm", "camera_effects\\hit_back.anm", "camera_effects\\hit_left.anm", "camera_effects\\hit_right.anm" }) do
@@ -340,13 +347,13 @@ end
 -- A bullet from the target's side: path from a to b.
 local function incoming(a, b, power, speed)
 	local d = sub(b, a) ; local l = len(d)
-	level.add_bullet({ pos = V(a.x, a.y, a.z), dir = V(d.x / l, d.y / l, d.z / l), speed = speed or 700, power = power, impulse = 1,
+	M(level.add_bullet, { pos = V(a.x, a.y, a.z), dir = V(d.x / l, d.y / l, d.z / l), speed = speed or 700, power = power, impulse = 1,
 		sender = run.target, senderweapon = gun_id(), hit_type = hit.fire_wound, max_dist = 400, ammo_sect = "ammo_7.62x54_7h1", air_resistance = 0.1 })
 end
 local function my_bone(n) return T3(db.actor:bone_position(n)) end
 -- Up, healthy and without wounds.
 function well()
-	if zm_core.is_actor_downed() then zm_core.set_actor_downed(false) ; wait(500) end
+	if zm_core.is_actor_downed() then M(zm_core.set_actor_downed, false) ; wait(500) end
 	for _, x in ipairs({ "leftleg", "rightleg", "torso", "leftarm", "rightarm", "head" }) do
 		for _, k in ipairs({ "arterial", "internal", "fracture", "tourniquet" }) do zm_core.set_limb(0, x, k, false) end
 		zm_core.set_limb(0, x, "bleed", 0)
@@ -382,7 +389,7 @@ function recruit()
 		local lv = level.vertex_id(V(p.x + math.sin(rad(a)) * r, p.y, p.z + math.cos(rad(a)) * r)) ; local vp = lv < 4294967295 and level.vertex_position(lv)
 		if vp and abs(vp.y - p.y) < 1 and len(sub(T3(vp), p)) > 2 then spot = vp end
 	end end end
-	best:force_set_goodwill(1000, db.actor) ; axr_companions.add_to_actor_squad(best) ; best:set_npc_position(spot)
+	best:force_set_goodwill(1000, db.actor) ; M(axr_companions.add_to_actor_squad, best) ; best:set_npc_position(spot)
 	return till(function() return friend(false) end, 6000)
 end
 local function god(on) get_console():execute("g_god " .. (on and "on" or "off")) end
@@ -511,15 +518,15 @@ function STAGES.wound()
 	local kind = rec.arterial and zm_f02_triage.can_treat("tourniquet", limb) and "tourniquet" or "bandage"
 	if kind == "tourniquet" and not zm_f02_triage.find_item(kind) then kind = "bandage" end
 	local n0 = zm_f02_triage.count_items(kind) ; t0 = now()
-	local ok, why = zm_f02_triage.start(0, limb, kind)
+	local ok, why = M(zm_f02_triage.start, 0, limb, kind)
 	local tr = till(function() return got("limb_treated", t0) end, 12000)
 	check(kind .. " treats the limb", ok and tr ~= nil, "treated", tr and "treated" or tostring(why or zm_f02_triage.status()), "logic")
 	wait(400) ; r = zm_core.get_limbs(0)
 	check("bleeding is reduced", (r[limb].bleed or 0) < (rec.bleed0 or 99) and ((r[limb].bleed or 0) == 0 or rec.arterial), "0", fmt("%.2f", r[limb].bleed or 0))
 	check("the item is used up", zm_f02_triage.count_items(kind) == n0 - 1 or nil, n0 - 1, zm_f02_triage.count_items(kind))
-	zm_f02_ui.close() ; if zm_f02_triage.count_items("saline") == 0 then alife_create_item("zm_f02_saline", db.actor) ; wait(700) end
+	zm_f02_ui.close() ; if zm_f02_triage.count_items("saline") == 0 then M(alife_create_item, "zm_f02_saline", db.actor) ; wait(700) end
 	zm_f02_triage.set_blood_volume(60) ; t0 = now()
-	ok, why = zm_f02_triage.start(0, "torso", "saline") ; tr = till(function() return got("limb_treated", t0) end, 30000)
+	ok, why = M(zm_f02_triage.start, 0, "torso", "saline") ; tr = till(function() return got("limb_treated", t0) end, 30000)
 	check("saline restores blood", tr ~= nil and zm_f02_triage.get_blood_volume() > 85, "above 85 %", fmt("%.0f %%", zm_f02_triage.get_blood_volume()), "logic")
 	well() ; god(true)
 end
@@ -528,7 +535,7 @@ function STAGES.downed()
 	stage("downed", "you go down and a companion revives you")
 	local f = friend()
 	if not check("a medic is near", f ~= nil, "a companion", f and f:character_name() or "nobody") then return end
-	alife_create_item("medkit", f) ; alife_create_item("medkit", f) ; wait(700)
+	M(alife_create_item, "medkit", f) ; M(alife_create_item, "medkit", f) ; wait(700)
 	well()
 	god(false) ; local t0 = now() ; db.actor:change_health(1) ; wait(200)
 	local e
@@ -543,12 +550,12 @@ function STAGES.downed()
 	check("a medic comes", m ~= nil, "a medic", m or "nobody")
 	local r = till(function() return got("f03_revived", t0) end, 50000)
 	check("the medic revives you", r ~= nil, "revived", r and fmt("after %.0f s, health %.2f", (r.t - e.t) / 1000, db.actor.health) or "not in time")
-	if not r then zm_core.set_actor_downed(false) end
+	if not r then M(zm_core.set_actor_downed, false) end
 	god(true) ; wait(800)
 	check("a lasting injury stays", zm_f10_injuries.is_injured(0), true, zm_f10_injuries.is_injured(0))
 	check("the medic also stopped the bleeding", (function() for _, r in pairs(zm_core.get_limbs(0) or {}) do if (r.bleed or 0) > 0 then return false end end return true end)(), "no bleeding", fmt("blood %.0f %%", zm_f02_triage.get_blood_volume()))
 	wait(2500)                               -- a medkit right after the revive does not count
-	t0 = now() ; local mk = db.actor:object("medkit") ; if mk then db.actor:eat(mk) end
+	t0 = now() ; local mk = db.actor:object("medkit") ; if mk then M(db.actor.eat, db.actor, mk) end
 	local he = till(function() return got("f10_healed", t0) end, 12000)
 	check("a medkit heals the injury", he ~= nil, "healed", he and "healed" or "not healed")
 	db.actor:change_health(1)
@@ -567,7 +574,7 @@ function STAGES.casualty()
 	end
 	check("a deadly hit downs the companion", e ~= nil and f:alive(), "downed, alive", f:alive() and (e and "downed" or "still up") or "dead")
 	if not (e and f:alive()) then return end
-	for _, k in ipairs({ "zm_f02_splint", "bandage", "medkit" }) do alife_create_item(k, db.actor) end
+	for _, k in ipairs({ "zm_f02_splint", "bandage", "medkit" }) do M(alife_create_item, k, db.actor) end
 	wait(4000)
 	-- walk up: the player is put next to the casualty
 	local p = T3(f:position()) ; local spot
@@ -595,7 +602,7 @@ function STAGES.casualty()
 		if got("npc_revived", t0) or not x then break end
 	end
 	check("a tap treats the wound looked at", got("limb_treated", t0) ~= nil, "treated", got("limb_treated", t0) and tostring(got("limb_treated", t0)[2]) .. " with " .. tostring(got("limb_treated", t0)[3]) or "no", "key")
-	if not got("npc_revived", t0) then local ok, why = zm_f02_triage.start(id, "torso", "medkit") ; if ok then till(function() return not zm_f02_triage.action() end, 9000) else write("      medkit: " .. tostring(why)) end end
+	if not got("npc_revived", t0) then local ok, why = M(zm_f02_triage.start, id, "torso", "medkit") ; if ok then till(function() return not zm_f02_triage.action() end, 9000) else write("      medkit: " .. tostring(why)) end end
 	local rv = till(function() return got("npc_revived", t0) end, 4000)
 	check("your medkit gets them up", rv ~= nil, "revived", rv and "revived" or fmt("health %.2f", f.health), "logic")
 end
@@ -604,7 +611,7 @@ function STAGES.iff()
 	stage("iff", "strobe and friendly fire")
 	local f = friend()
 	if not check("a companion is near", f ~= nil, "a companion", f and f:character_name() or "nobody") then return end
-	alife_create_item("zm_f09_ir_strobe", f) ; wait(600)
+	M(alife_create_item, "zm_f09_ir_strobe", f) ; wait(600)
 	local nv = item_device and item_device.is_nv_active and item_device.is_nv_active
 	if nv then
 		local was = nv ; item_device.is_nv_active = function() return true end
@@ -615,7 +622,7 @@ function STAGES.iff()
 	local t0, s0 = now(), zm_f09_iff.strikes(f:id())
 	local p = T3(f:bone_position("bip01_l_calf")) ; local c = T3(device().cam_pos)
 	local d = sub(p, c) ; local l = len(d)
-	level.add_bullet({ pos = V(p.x - d.x / l * 1.5, p.y - d.y / l * 1.5, p.z - d.z / l * 1.5), dir = V(d.x / l, d.y / l, d.z / l), speed = 600, power = 0.02, impulse = 0.1, sender = 0, senderweapon = run.rifle or 0,
+	M(level.add_bullet, { pos = V(p.x - d.x / l * 1.5, p.y - d.y / l * 1.5, p.z - d.z / l * 1.5), dir = V(d.x / l, d.y / l, d.z / l), speed = 600, power = 0.02, impulse = 0.1, sender = 0, senderweapon = run.rifle or 0,
 		hit_type = hit.fire_wound, max_dist = 50, ammo_sect = "ammo_5.45x39_fmj", air_resistance = 0.1 })
 	local e = till(function() return got("friendly_fire", t0) end, 2000)
 	check("hitting a companion counts as friendly fire", e ~= nil, "noticed", e and fmt("strikes %d -> %d", s0, zm_f09_iff.strikes(f:id())) or "not noticed")
@@ -642,7 +649,7 @@ local function npc_on_before_hit(npc, shit, bone, flags)
 	end
 end
 
-function well_now() if zm_core.is_actor_downed() then zm_core.set_actor_downed(false) end ; zm_f02_triage.set_blood_volume(100) ; db.actor:change_health(1) end
+function well_now() if zm_core.is_actor_downed() then M(zm_core.set_actor_downed, false) end ; zm_f02_triage.set_blood_volume(100) ; db.actor:change_health(1) end
 
 local function finish(why)
 	local r = run
@@ -665,6 +672,13 @@ local function update()
 	if not run then return end
 	freeze()
 	local ok, err = coroutine.resume(run.co)
+	for _ = 1, 50 do
+		if not (run and ok and type(err) == "function") then break end
+		local res = { pcall(err) }
+		if not res[1] then write("      engine call failed: " .. tostring(res[2])) end
+		if not run then return end
+		ok, err = coroutine.resume(run.co, unpack(res, 2, 6))
+	end
 	if not run then return end
 	if not ok then write("ERROR in " .. tostring(run.stage) .. ": " .. tostring(err) .. "\n" .. debug.traceback(run.co)) ; return finish("stopped by an error") end
 	if coroutine.status(run.co) == "dead" then finish("finished") end
