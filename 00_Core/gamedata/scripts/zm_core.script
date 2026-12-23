@@ -636,9 +636,11 @@ end
 
 -- GAMMA's ballistics takes the health off a stalker the player shot by itself and cancels the
 -- engine's hit, so npc_on_hit_callback stays silent. The bullet's impact cannot be hidden:
--- the health at that moment is compared with the one a frame later.
--- Event player_shot_npc(npc, amount, bone_id), only when the engine did not report the hit.
-local shot = {}     -- [npc id] = { h, t, bone, told }
+-- the health at that moment is compared with the one after the hit was worked out, which
+-- happens one or two frames later.
+-- Event player_shot_npc(npc, amount, bone_id): the part the engine did not report.
+local shot = {}     -- [npc id] = { h, t, bone, done, told }, told = what the engine reported
+local SHOT_WAIT_MS = 400
 local function health_of(id)
 	local ok, h, o = pcall(function() local o = level.object_by_id(id) ; return IsStalker(o) and o.health or nil, o end)
 	if ok and type(h) == "number" then return h, o end
@@ -647,29 +649,30 @@ local function on_bullet_impact(b)
 	local id = b and b.parent_id == ACTOR_ID and tonumber(b.target_id)
 	if not id or id == ACTOR_ID or id >= 65535 or shot[id] then return end
 	local h = health_of(id)
-	if h and h > 0 then shot[id] = { h = h, t = time_global() } end
+	if h and h > 0 then shot[id] = { h = h, t = time_global(), told = 0 } end
 end
 local function on_npc_before_hit(npc, shit, bone_id)
 	local s = next(shot) and shot[to_id(npc) or -1]
-	if s then s.bone = bone_id end
+	if s then s.bone, s.done = bone_id, time_global() end
 end
 local function check_shots()
 	if not next(shot) then return end
 	local t = time_global()
 	for id, s in pairs(shot) do
-		if t > s.t then
+		if s.done and t > s.done or t > s.t + SHOT_WAIT_MS then
 			shot[id] = nil
 			local h, npc = health_of(id)
-			if h and not s.told and s.h - h > 0.001 then
-				npc_on_hit_callback(npc, s.h - h, nil, db.actor, s.bone)
-				emit("player_shot_npc", npc, s.h - h, s.bone)
+			local rest = h and s.h - h - s.told or 0
+			if rest > 0.01 then
+				npc_on_hit_callback(npc, rest, nil, db.actor, s.bone)
+				emit("player_shot_npc", npc, rest, s.bone)
 			end
 		end
 	end
 end
 local function on_npc_hit(npc, amount, dir, who, bone_id)
 	local s = next(shot) and shot[to_id(npc) or -1]
-	if s and tonumber(amount) and amount > 0.001 then s.told = true end
+	if s and tonumber(amount) then s.told = s.told + amount end
 	npc_on_hit_callback(npc, amount, dir, who, bone_id)
 end
 

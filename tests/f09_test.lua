@@ -271,12 +271,13 @@ run("f09: a hit another mod applied itself still counts, once", function()
 	local n = make_npc(21) ; n.health = 1
 	local seen = 0 ; core.on("player_shot_npc", function() seen = seen + 1 end, "core")
 	local function bullet() H.fire("bullet_on_impact", { parent_id = 0, target_id = 21 }) end
-	bullet() ; bullet() ; n.health = 0.7                       -- goes right through: two impacts, one hit
+	bullet() ; bullet()                                        -- goes right through: two impacts, one hit
+	H.clock = H.clock + 16 ; H.fire("actor_on_update") ; n.health = 0.7   -- worked out a frame later
 	H.fire("npc_on_before_hit", n, { power = 0 }, 5, {})
 	H.clock = H.clock + 16 ; H.fire("actor_on_update")
 	eq(seen, 1) ; eq(f.strikes(21), 1) ; ok(core.get_limbs(21), "wound recorded")
-	H.clock = H.clock + 60000 ; bullet() ; H.clock = H.clock + 16 ; H.fire("actor_on_update") ; eq(seen, 1, "no damage, no event")
+	H.clock = H.clock + 60000 ; bullet() ; H.clock = H.clock + 500 ; H.fire("actor_on_update") ; eq(seen, 1, "no damage, no event")
 	bullet() ; n.health = 0.5 ; H.fire("npc_on_hit_callback", n, 0.2, nil, db.actor, 5)
-	H.clock = H.clock + 16 ; H.fire("actor_on_update") ; eq(seen, 1, "the engine reported this one") ; eq(f.strikes(21), 2)
+	H.clock = H.clock + 500 ; H.fire("actor_on_update") ; eq(seen, 1, "the engine reported this one") ; eq(f.strikes(21), 2)
 	rawset(_G, "IsStalker", nil)
 end)
