@@ -55,7 +55,7 @@ All devices are injected via safe DLTX trader profiles (`@[supplies_1..3]`) and 
 **Slot:** **Detector Slot (`Slot 8`)** — held in your **left hand** while keeping your rifle or pistol ready in your right hand (`lh_lead_gun = true`). Drawing powers it on with a thumb press on the Power button; stowing powers it off.
 
 * **Quick-Read / Cycle 3D LCD:** Press **`[J]`** (configurable in MCM → F11) to read live wind & atmospherics or cycle the handheld 3D LCD pages.
-* **Interactive PDA-Style Programming:** Press **`[H]`** while holding the Kestrel (or **Right-Click → Program Kestrel 5700X** in inventory) to release your mouse cursor onto the clickable Kestrel faceplate:
+* **Interactive PDA-Style Programming:** Press **`[H]`** while holding the Kestrel (or **Right-Click → Program Kestrel 5700X** in inventory) with the Kestrel in the detector slot. Your weapon is put away, your right hand comes up, and **the mouse moves your index finger over the real keypad; click to press the key under it**. There is no pointer. The keyboard works too (W/S/A/D, Space, 1-5, Esc to exit). Needs the Modded Exes; turn it off or change the finger speed in MCM → F11:
   * **Main Screen:** Shows Elevation (`E <val>U/D MIL/MOA`), Active Target Slot (`[A]`–`[J]`), Windage Gust Bracket (`W <W1>/<W2>L/R`), Target Azimuth/Range (`Tgt...`), and live Wind clock/speed (`Wind...`).
   * **Gear Button (top-left):** Opens/exits the real Applied Ballistics menu tree:
     1. `Target Card (A–J)` — Manage up to 10 pre-ranged engagement targets.
@@ -155,7 +155,7 @@ All keybinds can be customized anytime in **MCM → Zone Milsim**:
 
 | Action | Default Key | Module |
 | :--- | :--- | :--- |
-| Program Kestrel 5700X / Trimble Nomad (Release Mouse) | **`H`** | F11 |
+| Program Kestrel 5700X / Trimble Nomad | **`H`** | F11 |
 | Quick-Read Kestrel / Cycle 3D LCD | **`J`** | F11 |
 | Quick-Solve Ballistic Solution | **`U`** | F11 |
 | Wrist DOPE Card | MCM configurable | F11 |

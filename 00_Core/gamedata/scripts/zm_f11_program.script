@@ -12,6 +12,8 @@
 	- Unequipping or holstering the device, or Esc / the program key, ends it.
 
 	Controls while programming:
+	  Mouse = move the right index finger, click = push the key under it (Kestrel,
+	  zm_f11_finger); the keyboard always works too:
 	  W/S or Up/Down = select   A/D or Left/Right = adjust
 	  Space / Enter / LMB = enter   Backspace / RMB = back (Kestrel gear)
 	  Tab / E = next tab, Q = previous tab (ATragMX)
@@ -100,6 +102,12 @@ function E.steady(on, sec)
 	end
 end
 
+-- Mouse-driven right index finger (zm_f11_finger), nil when not installed.
+local function finger()
+	local m = rawget(_G, "zm_f11_finger")
+	return type(m) == "table" and m or nil
+end
+
 function E.model(sec)
 	local m = rawget(_G, "zm_f11_interactive_ui")
 	if type(m) == "table" and type(m.model) == "function" then return m.model(DEVICES[sec]) end
@@ -150,9 +158,11 @@ function active_section() return st and st.sec end
 local function activate()
 	st.phase = "active"
 	E.input(true)
-	E.steady(true, st.sec)
+	local f = finger()
+	st.finger = (f and f.start(st.sec)) or false
+	if not st.finger then E.steady(true, st.sec) end
 	E.sound(st.sec)
-	E.msg("st_zm_f11_prog_hint")
+	E.msg(st.finger and "st_zm_f11_prog_hint_finger" or "st_zm_f11_prog_hint")
 	zm_core.dbg(FID, "program mode on (%s)", st.sec)
 end
 
@@ -167,21 +177,25 @@ function open(sec)
 	if st then return true end
 	E.close_menus()
 	st = { sec = sec, t = now(), phase = "drawing" }
-	if E.held_section() == sec then
-		activate()
-	else
+	local f = finger()
+	local free = not f or f.prepare(sec)
+	if E.held_section() ~= sec then
 		E.draw()
+	elseif free then
+		activate()
 	end
 	return true
 end
 
 function close(reason)
 	if not st then return false end
-	local was_active = st.phase == "active"
+	local was_active, on_finger = st.phase == "active", st.finger
 	st = nil
 	if was_active then
 		E.input(false)
-		E.steady(false)
+		if on_finger then finger().stop(reason ~= "key") else E.steady(false) end
+	elseif finger() then
+		finger().cancel_prepare()
 	end
 	zm_core.dbg(FID, "program mode off: %s", tostring(reason))
 	return true
@@ -205,18 +219,34 @@ function action_for(dik)
 	return nil
 end
 
--- Returns true when the key was used.
-function handle_key(dik)
+-- Runs a device action ("up", "enter", "b1"...) on the device being programmed.
+function do_action(act)
 	if not is_active() then return false end
-	local act = action_for(dik)
-	if not act then return false end
-	if act == "exit" then close("key") ; return true end
 	local fn = DISPATCH[DEVICES[st.sec]][act]
 	local m = fn and E.model(st.sec)
 	if m and type(m[fn]) == "function" then
 		local ok, err = pcall(m[fn], m)
 		if not ok then zm_core.dbg(FID, "program %s failed: %s", fn, tostring(err)) end
 	end
+	return true
+end
+
+local function is_lmb(dik) return type(DIK_keys) == "table" and DIK_keys.MOUSE_1 ~= nil and dik == DIK_keys.MOUSE_1 end
+
+-- Key let go: only the finger cares.
+function handle_release(dik)
+	if is_active() and st.finger and is_lmb(dik) then finger().release() end
+end
+
+-- Returns true when the key was used.
+function handle_key(dik)
+	if not is_active() then return false end
+	if st.finger and is_lmb(dik) then finger().press() ; return true end
+	local act = action_for(dik)
+	if not act then return false end
+	if act == "exit" then close("key") ; return true end
+	do_action(act)
+	if st and st.finger then finger().show_key(act == "back" and "b1" or act) end
 	return true
 end
 
@@ -231,7 +261,9 @@ local function update()
 	if equipped_section() ~= st.sec then return close("unequipped") end
 	local held = E.held_section() == st.sec
 	if st.phase == "drawing" then
-		if held then
+		local f = finger()
+		local free = not f or f.prepare(st.sec)
+		if held and free then
 			activate()
 		elseif t - st.t > DRAW_TIMEOUT_MS then
 			close("draw_timeout")

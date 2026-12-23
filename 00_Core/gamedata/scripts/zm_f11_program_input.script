@@ -23,15 +23,24 @@ function ZmF11ProgramInput:OnKeyboard(dik, keyboard_action)
 	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
 	if keyboard_action == ui_events.WINDOW_KEY_PRESSED then
 		zm_f11_program.handle_key(dik)
+	elseif keyboard_action == ui_events.WINDOW_KEY_RELEASED then
+		zm_f11_program.handle_release(dik)
 	end
 	return true
+end
+
+-- The finger (or the keys) do the pointing: no mouse pointer over the device.
+local function cursor(on)
+	if type(SetCursorVisible) == "function" then SetCursorVisible(on) end
 end
 
 function show(on)
 	if on then
 		if not GUI then GUI = ZmF11ProgramInput() end
 		if not GUI:IsShown() then GUI:ShowDialog(true) end
+		cursor(false)
 	elseif GUI and GUI:IsShown() then
+		cursor(true)
 		GUI:HideDialog()
 	end
 end

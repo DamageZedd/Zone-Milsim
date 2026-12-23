@@ -1,0 +1,282 @@
+--[[
+	Zone Milsim - F11 finger control (zm_f11_finger)
+
+	In programming mode the mouse moves the player's right index finger over the
+	device's keypad and a click pushes the key under it. There is no pointer.
+
+	How it works (needs the Modded Exes hand functions):
+	- [<sec>_point_hud] anm_prog is not a normal animation but a sweep: one frame
+	  per fingertip position on the keypad and per press depth, after a short
+	  "hand comes up" part. game.set_part_cycle_time puts the right arm at the
+	  frame nearest to where the finger should be.
+	- Each frame the engine calls _G.COnHudIKTarget after posing the hands. The
+	  small remaining distance (under a few mm) is closed there by shifting the
+	  hand, so the fingertip moves smoothly and lands exactly on the keys.
+	Without those functions, or with the option off, programming mode works with
+	the keyboard as before.
+--]]
+
+local FID = "f11"
+local HAND_BONE, TIP_BONE = 26, 29     -- r_hand, bip01_r_finger12 in every HUD hands model
+local FPS = 30
+local RISE_MS, DROP_MS = 420, 260
+local PRESS_MS, RELEASE_MS = 70, 90
+local FOLLOW = 26                      -- 1/s, how tightly the finger follows the mouse
+local MAX_FIX = 4                      -- mm, never shift the hand further than this
+local HANDS_TIMEOUT_MS = 2500
+local REACH = 1.6                      -- mm of slack around a key
+
+-- Device frame (HUD space), fingertip contact point (bone space), keypad in mm.
+-- Generated together with zm_hud_hands_kestrel_point.omf; do not edit by hand.
+DATA = {
+	zm_kestrel = {
+		i = { 0.930619, -0.035015, 0.364311 }, j = { -0.035492, 0.982087, 0.185053 }, o = { -0.059276, -0.012824, 0.157799 },
+		tip = { -0.009775, -0.019940, 0.002010 },
+		intro = 24, nx = 10, ny = 21, nq = 5, x0 = -20, dx = 5, y0 = -33, dy = 2,
+		home = { 0, -15.5 }, min = { -18, -32.5 }, max = { 18, 4 },
+		keys = {
+			{ act = "b1",    x = -13.4, y = -0.6,  w = 4.6, h = 4.2 }, -- gear
+			{ act = "b2",    x = 0,     y = 0.8,   w = 5.3, h = 2.0 }, -- capture
+			{ act = "b3",    x = 13.4,  y = -0.6,  w = 4.6, h = 4.2 }, -- backlight
+			{ act = "up",    x = 0,     y = -7.6,  w = 6.6, h = 2.8 },
+			{ act = "enter", x = 0,     y = -15.9, w = 6.3, h = 3.8 },
+			{ act = "left",  x = -11.5, y = -16.1, w = 2.6, h = 5.0 },
+			{ act = "right", x = 11.5,  y = -16.1, w = 2.6, h = 5.0 },
+			{ act = "down",  x = 0,     y = -25.0, w = 6.4, h = 2.6 },
+			{ act = "b4",    x = -14.1, y = -29.6, w = 2.7, h = 2.8 }, -- power
+			{ act = "b5",    x = 14.4,  y = -29.7, w = 5.0, h = 3.0 }, -- 5700X badge: gun sync
+		},
+	},
+}
+
+local floor, min, max, exp, sqrt = math.floor, math.min, math.max, math.exp, math.sqrt
+local s = nil          -- running session
+local prep = nil       -- { t, slot, failed } while the right hand is being emptied
+local prev_hook = nil
+
+local function clamp(v, a, b) return max(a, min(b, v)) end
+local function smooth(t) t = clamp(t, 0, 1) ; return t * t * (3 - 2 * t) end
+
+-- ----------------------------------------------------------------- engine adapter
+E = {}
+
+function E.available()
+	return type(game) == "table" and type(game.play_hud_motion) == "function"
+		and type(game.set_part_cycle_time) == "function"
+		and type(hud_adjust) == "table"
+		and type(hud_adjust.hands_bone_anim_pos) == "function"
+		and type(hud_adjust.set_hand_target_transform) == "function"
+		and type(hud_adjust.set_arm_ik_enabled) == "function"
+end
+
+function E.weapon()
+	local a = db and db.actor
+	return a and type(a.active_item) == "function" and a:active_item() or nil
+end
+function E.slot() local a = db.actor ; return type(a.active_slot) == "function" and a:active_slot() or 0 end
+function E.activate_slot(n) db.actor:activate_slot(n) end
+
+function E.play(sec) game.play_hud_motion(2, sec .. "_point_hud", "anm_prog", true, 1) end
+function E.stop() if type(game.stop_hud_motion) == "function" then game.stop_hud_motion() end end
+function E.seek(seconds) game.set_part_cycle_time(2, 0, seconds) end
+
+function E.ik_enabled() return hud_adjust.get_arm_ik_enabled and hud_adjust.get_arm_ik_enabled(0) or false end
+function E.set_ik(on) hud_adjust.set_arm_ik_enabled(0, on) end
+function E.bone(id) return hud_adjust.hands_bone_anim_pos(id) end
+function E.set_hand(m) hud_adjust.set_hand_target_transform(0, m) end
+
+-- Mouse travel since the last call, in UI units; the hidden cursor is kept centred.
+function E.mouse_delta()
+	if type(GetCursorPosition) ~= "function" then return 0, 0 end
+	local p = GetCursorPosition()
+	local dx, dy = p.x - 512, p.y - 384
+	if dx ~= 0 or dy ~= 0 then SetCursorPosition(vector2():set(512, 384)) end
+	return dx, dy
+end
+
+function E.fire(act) zm_f11_program.do_action(act) end
+
+-- ----------------------------------------------------------------- geometry
+function supported(sec)
+	return DATA[sec] ~= nil and zm_core.cfg(FID, "finger") ~= false and E.available()
+end
+
+-- Key under a keypad position, or nil. The nearest key wins where slack overlaps.
+function key_at(sec, x, y)
+	local best, bd
+	for _, k in ipairs(DATA[sec].keys) do
+		local ax, ay = (x - k.x) / (k.w + REACH), (y - k.y) / (k.h + REACH)
+		if ax >= -1 and ax <= 1 and ay >= -1 and ay <= 1 then
+			local d = ax * ax + ay * ay
+			if not bd or d < bd then best, bd = k, d end
+		end
+	end
+	return best
+end
+
+-- Sweep time in seconds for a position (mm) and press depth 0..1.
+function sweep_time(sec, x, y, q)
+	local d = DATA[sec]
+	local row = clamp(floor((y - d.y0) / d.dy + 0.5), 0, d.ny - 1)
+	local lay = clamp(floor(q * (d.nq - 1) + 0.5), 0, d.nq - 1)
+	local col = clamp((x - d.x0) / d.dx, 0, d.nx - 1.6)   -- never runs into the next row
+	return (d.intro + (lay * d.ny + row) * d.nx + col) / FPS
+end
+
+function is_running() return s ~= nil end
+function position() if s then return s.x, s.y, s.q end end
+function hovered() return s and key_at(s.sec, s.x, s.y) or nil end
+
+-- ----------------------------------------------------------------- session
+-- Empties the right hand. True once programming can start (with or without finger).
+function prepare(sec)
+	if not supported(sec) then prep = nil ; return true end
+	if not E.weapon() then
+		prep = prep or { t = zm_core.now() }
+		return true
+	end
+	if not prep then
+		prep = { t = zm_core.now(), slot = E.slot() }
+		E.activate_slot(0)
+		return false
+	end
+	if zm_core.now() - prep.t > HANDS_TIMEOUT_MS then prep.failed = true ; return true end
+	return false
+end
+
+function cancel_prepare()
+	if prep and prep.slot and prep.slot > 0 and not E.weapon() then pcall(E.activate_slot, prep.slot) end
+	prep = nil
+end
+
+local function hook()
+	if type(prev_hook) == "function" then prev_hook() end
+	if not (s and s.phase == "on") then return end
+	local d = DATA[s.sec]
+	local w = E.bone(TIP_BONE)
+	local c, o, i, j = d.tip, d.o, d.i, d.j
+	local px = w.i.x * c[1] + w.j.x * c[2] + w.k.x * c[3] + w.c.x - o[1]
+	local py = w.i.y * c[1] + w.j.y * c[2] + w.k.y * c[3] + w.c.y - o[2]
+	local pz = w.i.z * c[1] + w.j.z * c[2] + w.k.z * c[3] + w.c.z - o[3]
+	local fx = s.x / 1000 - (px * i[1] + py * i[2] + pz * i[3])
+	local fy = s.y / 1000 - (px * j[1] + py * j[2] + pz * j[3])
+	local len = sqrt(fx * fx + fy * fy) * 1000
+	if len > MAX_FIX then fx, fy = fx * MAX_FIX / len, fy * MAX_FIX / len end
+	s.fix = len
+	local h = E.bone(HAND_BONE)
+	h.c = vector():set(h.c.x + i[1] * fx + j[1] * fy, h.c.y + i[2] * fx + j[2] * fy, h.c.z + i[3] * fx + j[3] * fy)
+	E.set_hand(h)
+end
+
+function start(sec)
+	local pr = prep or {}
+	prep = nil
+	if not supported(sec) or pr.failed or E.weapon() then return false end
+	local d = DATA[sec]
+	s = { sec = sec, phase = "rise", t = zm_core.now(), last = zm_core.now(), slot = pr.slot,
+		x = d.home[1], y = d.home[2], tx = d.home[1], ty = d.home[2], q = 0, down = false }
+	s.ik = E.ik_enabled()
+	E.set_ik(true)
+	E.play(sec)
+	E.seek(1 / FPS)
+	E.mouse_delta()
+	if _G.COnHudIKTarget ~= hook then
+		prev_hook = _G.COnHudIKTarget
+		_G.COnHudIKTarget = hook
+	end
+	zm_core.dbg(FID, "finger control on (%s)", sec)
+	return true
+end
+
+local function finish()
+	local o = s
+	s = nil
+	if not o then return end
+	pcall(E.stop)
+	pcall(E.set_ik, o.ik)
+	if o.restore and o.slot and o.slot > 0 then pcall(E.activate_slot, o.slot) end
+	zm_core.dbg(FID, "finger control off")
+end
+
+-- now = true drops everything at once (death, level change, device gone).
+function stop(at_once)
+	if not s then return end
+	s.restore = not at_once
+	if at_once then return finish() end
+	if s.phase ~= "drop" then
+		s.phase, s.t = "drop", zm_core.now()
+		s.from = { s.x, s.y }
+	end
+end
+
+function press()
+	if not (s and s.phase == "on") or s.down then return end
+	s.down, s.fired = true, false
+	s.tap = nil
+	s.key = key_at(s.sec, s.tx, s.ty)
+	if s.key then s.tx, s.ty = clamp(s.tx, s.key.x - s.key.w, s.key.x + s.key.w), clamp(s.ty, s.key.y - s.key.h, s.key.y + s.key.h) end
+end
+
+function release() if s then s.down = false end end
+
+-- A keyboard shortcut was used: the finger goes to that key and taps it. The
+-- action itself has already run, so fast key presses never wait for the hand.
+function show_key(act)
+	if not (s and s.phase == "on") or s.down then return end
+	for _, k in ipairs(DATA[s.sec].keys) do
+		if k.act == act then
+			s.tx, s.ty, s.tap = k.x, k.y, k
+			return
+		end
+	end
+end
+
+function update()
+	if not s then return end
+	local t = zm_core.now()
+	local dt = clamp((t - s.last) / 1000, 0, 0.1)
+	s.last = t
+	local d = DATA[s.sec]
+	if s.phase == "rise" then
+		local k = (t - s.t) / RISE_MS
+		E.mouse_delta()
+		if k >= 1 then s.phase = "on" else return E.seek(max(1, k * (d.intro - 1)) / FPS) end
+	elseif s.phase == "drop" then
+		local k = (t - s.t) / DROP_MS
+		if k >= 1 then return finish() end
+		return E.seek(max(1, (1 - k) * (d.intro - 1)) / FPS)
+	end
+
+	local mx, my = E.mouse_delta()
+	if not s.down and s.q < 0.2 and (mx ~= 0 or my ~= 0) then
+		local g = tonumber(zm_core.cfg(FID, "finger_speed")) or 1
+		s.tx = clamp(s.tx + mx * 0.11 * g, d.min[1], d.max[1])
+		s.ty = clamp(s.ty - my * 0.11 * g, d.min[2], d.max[2])
+		s.tap = nil
+	end
+	local a = 1 - exp(-FOLLOW * dt)
+	s.x, s.y = s.x + (s.tx - s.x) * a, s.y + (s.ty - s.y) * a
+
+	-- keyboard tap: go down once over the key, then up
+	local want = s.down and 1 or 0
+	if s.tap then
+		local ex, ey = s.tx - s.x, s.ty - s.y
+		if ex * ex + ey * ey < 1 then want = 1 end
+		if s.q >= 1 then s.tap, want = nil, 0 end
+	elseif s.down == false and s.key and not s.fired then
+		want = 1      -- a very quick click still pushes the key all the way
+	end
+	if want > s.q then s.q = min(1, s.q + dt * 1000 / PRESS_MS)
+	elseif want < s.q then s.q = max(0, s.q - dt * 1000 / RELEASE_MS) end
+	if s.key and s.q >= 1 and not s.fired then
+		s.fired = true
+		E.fire(s.key.act)
+		if not s then return end
+	end
+	if s.key and s.fired and not s.down then s.key = nil end
+	E.seek(sweep_time(s.sec, s.x, s.y, smooth(s.q)))
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", update)
+end

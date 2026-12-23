@@ -105,6 +105,18 @@
 	<string id="st_zm_ballistic_calc_descr">
 		<text>Military ruggedized handheld ballistic computer running real Horus ATragMX v4 external ballistics (air density, powder temp, W1/W2 wind lag, aerodynamic jump, Coriolis at 51.4 N, Eotvos, spin drift, Mach/transonic DSF, kinetic energy &amp; moving-target lead).\n\n%c[ui_gray_2]LEFT-HAND OPERATION:%c[default]\nEquip in Slot 8 to hold in your left hand while keeping your rifle ready in your right hand.\n\n%c[ui_gray_2]PROGRAMMING (ON THE DEVICE, LIKE THE 3D PDA):%c[default]\nEquip it in the detector slot, then press [H] or choose Program in the inventory. The inventory closes, the Nomad comes up in your left hand and you program ATragMX on its own screen.\n  * Tabs: Gun | Atmos | Tgt (split input/solution) | RCard | True. Tab/E next tab, Q previous.\n  * W/S select, A/D adjust, Space/LMB accept or dial F05 turrets, RMB/Backspace previous tab.\n  * 1 Sync Kestrel, 2 Sync Vector 21 LRF, 3 Auto-detect rifle and ammo, 4 Fn x5 coarse step, 5 Zero wind/lead.\n  * Esc or [H] to stop programming.</text>
 	</string>
+	<string id="ui_mcm_zm_f11_finger">
+		<text>Kestrel: move the finger with the mouse</text>
+	</string>
+	<string id="ui_mcm_zm_f11_finger_desc">
+		<text>In programming mode the mouse moves your right index finger over the keypad and a click presses the key under it. Holsters your weapon meanwhile. Off: keyboard only.</text>
+	</string>
+	<string id="ui_mcm_zm_f11_finger_speed">
+		<text>Finger speed</text>
+	</string>
+	<string id="st_zm_f11_prog_hint_finger">
+		<text>Programming: move the mouse to move your finger, click to press a key. Keyboard works too. Esc exit.</text>
+	</string>
 	<string id="st_zm_f11_prog_hint">
 		<text>Programming: W/S select, A/D adjust, Space/LMB enter, RMB back, 1-5 device keys, Esc exit.</text>
 	</string>

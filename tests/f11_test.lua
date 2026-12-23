@@ -368,3 +368,142 @@ test("f11 program: close-up pose plays on the left hand only and stops on exit",
 	end
 	done()
 end)
+
+-- ---------------------------------------------------------------------------
+-- F11 finger control (zm_f11_finger)
+-- ---------------------------------------------------------------------------
+local function v3(x, y, z) return { x = x, y = y, z = z } end
+
+local function finger_setup(o)
+	o = o or {}
+	local P, fx = prog_setup({ held = "zm_kestrel", sec = o.sec })
+	fx.held = o.sec or "zm_kestrel"
+	DIK_keys.MOUSE_1 = 337
+	local F = H.load_script("zm_f11_finger")
+	F.on_game_start()
+	fx.weapon, fx.mouse, fx.seeks, fx.slots, fx.fired = o.weapon, { 0, 0 }, {}, {}, {}
+	F.E.available = function() return o.available ~= false end
+	F.E.weapon = function() return fx.weapon end
+	F.E.slot = function() return 2 end
+	F.E.activate_slot = function(n) fx.slots[#fx.slots + 1] = n end
+	F.E.play = function(sec) fx.play = sec end
+	F.E.stop = function() fx.play = nil end
+	F.E.seek = function(t) fx.seek = t ; fx.seeks[#fx.seeks + 1] = t end
+	F.E.ik_enabled = function() return false end
+	F.E.set_ik = function(on) fx.ik = on end
+	F.E.mouse_delta = function() local m = fx.mouse ; fx.mouse = { 0, 0 } ; return m[1], m[2] end
+	local m = zm_f11_interactive_ui.model(o.model or "kestrel")
+	for _, n in ipairs({ "OnGear", "OnDown", "OnEnter", "OnUp" }) do m[n] = function() fx.fired[#fx.fired + 1] = n end end
+	return P, fx, F
+end
+local function run(ms) for _ = 1, math.ceil(ms / 16) do tickp(16) end end
+
+test("f11 finger: hand rises, mouse moves it to a key, a click pushes and fires once", function()
+	local P, fx, F = finger_setup()
+	ok(P.open()) ; ok(P.is_active())
+	eq(fx.play, "zm_kestrel") ; eq(fx.steady, false, "no left-hand-only pose") ; eq(fx.ik, true)
+	eq(fx.msgs[1], "st_zm_f11_prog_hint_finger")
+	run(500)
+	fx.mouse = { -122, -135 } ; run(400)
+	local k = F.hovered() ; ok(k and k.act == "b1", "over the gear key")
+	ok(P.handle_key(337)) ; eq(#fx.fired, 0, "nothing before the key is down")
+	run(200) ; eq(#fx.fired, 1) ; eq(fx.fired[1], "OnGear")
+	run(500) ; eq(#fx.fired, 1, "holding does not repeat")
+	P.handle_release(337) ; run(200)
+	local _, _, q = F.position() ; eq(q, 0, "finger lifted")
+	done()
+end)
+
+test("f11 finger: a click shorter than the press still fires; bare plastic does nothing", function()
+	local P, fx, F = finger_setup()
+	P.open() ; run(500)
+	P.handle_key(337) ; P.handle_release(337) ; run(300)
+	eq(#fx.fired, 1) ; eq(fx.fired[1], "OnEnter")
+	fx.mouse = { 60, -60 } ; run(400)
+	eq(F.key_at("zm_kestrel", 8.6, -9.4 + 1.6), nil)
+	F.DATA.zm_kestrel.keys = {} ; P.handle_key(337) ; run(200) ; P.handle_release(337) ; run(200)
+	eq(#fx.fired, 1)
+	done()
+end)
+
+test("f11 finger: keyboard acts at once and the finger follows without firing again", function()
+	local P, fx, F = finger_setup()
+	P.open() ; run(500)
+	P.handle_key(31) ; eq(fx.fired[1], "OnDown", "immediate")
+	local deep = 0
+	for _ = 1, 40 do tickp(16) ; local _, _, q = F.position() ; deep = math.max(deep, q) end
+	eq(deep, 1, "finger taps the key") ; eq(#fx.fired, 1)
+	local x, y = F.position() ; ok(math.abs(y + 25) < 0.5 and math.abs(x) < 0.5, "at the down key")
+	done()
+end)
+
+test("f11 finger: every key is reachable and maps to a device action; sweep stays inside the motion", function()
+	local P, fx, F = finger_setup()
+	local d = F.DATA.zm_kestrel ; local n = 0
+	for _, k in ipairs(d.keys) do
+		n = n + 1
+		ok(P.DISPATCH.kestrel[k.act], k.act)
+		ok(k.x > d.min[1] and k.x < d.max[1] and k.y > d.min[2] and k.y < d.max[2], k.act .. " in reach")
+		eq(F.key_at("zm_kestrel", k.x, k.y).act, k.act)
+	end
+	eq(n, 10)
+	local last = d.intro + d.nx * d.ny * d.nq - 1
+	for _, x in ipairs({ -99, 0, 99 }) do for _, y in ipairs({ -99, 0, 99 }) do for _, q in ipairs({ 0, 0.5, 1 }) do
+		local f = F.sweep_time("zm_kestrel", x, y, q) * 30
+		ok(f >= d.intro and f <= last, "frame " .. f)
+	end end end
+	done()
+end)
+
+test("f11 finger: weapon is put away first and comes back on exit", function()
+	local P, fx, F = finger_setup({ weapon = "rifle" })
+	P.open() ; ok(not P.is_active(), "waits for the hand") ; eq(fx.slots[1], 0)
+	fx.weapon = nil ; tickp() ; ok(P.is_active()) ; run(500)
+	P.close("key") ; ok(fx.play, "hand lowers first") ; run(400)
+	eq(fx.play, nil) ; eq(fx.ik, false) ; eq(fx.slots[2], 2, "rifle back")
+	done()
+end)
+
+test("f11 finger: falls back to the keyboard pose when it cannot run", function()
+	local P, fx = finger_setup({ available = false })
+	P.open() ; eq(fx.steady, true) ; eq(fx.play, nil) ; eq(fx.msgs[1], "st_zm_f11_prog_hint")
+	P.close("key") ; eq(fx.steady, false)
+	local P2, fx2 = finger_setup({ weapon = "stuck" })
+	P2.open() ; for _ = 1, 20 do tickp() end
+	ok(P2.is_active(), "programming still starts") ; eq(fx2.steady, true) ; eq(fx2.play, nil)
+	local P3, fx3 = finger_setup({ sec = "zm_ballistic_calc", model = "nomad" })
+	P3.open() ; eq(fx3.steady, true, "Nomad: keyboard for now")
+	done()
+end)
+
+test("f11 finger: losing the device or dying drops the hand at once", function()
+	local P, fx, F = finger_setup()
+	P.open() ; run(500) ; fx.held = nil ; tickp()
+	ok(not P.is_open()) ; eq(fx.play, nil) ; ok(not F.is_running()) ; eq(#fx.slots, 0)
+	done()
+end)
+
+test("f11 finger: IK hook puts the fingertip exactly on target and keeps an older hook", function()
+	local P, fx, F = finger_setup()
+	local old_calls = 0
+	_G.COnHudIKTarget = function() old_calls = old_calls + 1 end
+	P.open() ; run(500)
+	local d = F.DATA.zm_kestrel
+	local X, Y = F.position()
+	-- identity bones, fingertip 1 mm / -2 mm off target along the device axes
+	local function at(ex, ey)
+		local o = {}
+		for a = 1, 3 do o[a] = d.o[a] + d.i[a] * (X + ex) / 1000 + d.j[a] * (Y + ey) / 1000 - d.tip[a] end
+		return { i = v3(1, 0, 0), j = v3(0, 1, 0), k = v3(0, 0, 1), c = v3(o[1], o[2], o[3]) }
+	end
+	local got
+	F.E.bone = function(id) return id == 29 and at(1, -2) or { c = v3(0, 0, 0) } end
+	F.E.set_hand = function(m) got = m end
+	_G.COnHudIKTarget()
+	eq(old_calls, 1)
+	for n, a in ipairs({ "x", "y", "z" }) do
+		ok(math.abs(got.c[a] - (-d.i[n] + 2 * d.j[n]) / 1000) < 1e-6, a .. " shift")
+	end
+	_G.COnHudIKTarget = nil
+	done()
+end)

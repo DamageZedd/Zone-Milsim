@@ -1257,6 +1257,8 @@ zm_feature = {
 		coriolis = true,
 		spotter_splash = true,
 		weapon_resting = true,
+		finger = true,
+		finger_speed = 1.0,
 	},
 
 	mcm_options = function()
@@ -1272,6 +1274,8 @@ zm_feature = {
 			{ id = "coriolis", type = "check", val = 1, def = true },
 			{ id = "spotter_splash", type = "check", val = 1, def = true },
 			{ id = "weapon_resting", type = "check", val = 1, def = true },
+			{ id = "finger", type = "check", val = 1, def = true },
+			{ id = "finger_speed", type = "track", val = 2, min = 0.3, max = 3, step = 0.1, def = 1.0 },
 		}
 	end,
 
