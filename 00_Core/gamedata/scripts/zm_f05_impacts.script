@@ -4,47 +4,62 @@
 	The engine marks an impact with the hole, sound and effect of the material, but it leaves out
 	every hole farther than 100 m away, and its effects are too small to see from there. So each
 	impact of the player's bullet gets a hole and a puff of ours at the point it hit, just as
-	large as needed to be seen: nothing extra up close, a little larger the farther away.
+	large as needed to be seen: a small cloud up close, larger the farther away.
 	Only textures and effects of the vanilla game; a missing one would end the game.
 --]]
 
 local FID = "f05"
-local ENGINE_HOLES_M, PUFF_FROM_M = 95, 25
+local ENGINE_HOLES_M, PUFF_FROM_M = 95, 12
 local HOLE_M, HOLE_PER_M, HOLE_MAX = 0.07, 0.0025, 0.9      -- of the whole mark; the hole is its dark middle
-local HOLE_TTL_S, PUFF_MS, PER_S = 300, 220, 24
+local HOLE_TTL_S, PUFF_MS, PER_S, FULL_PER_S = 300, 220, 14, 2
 
-local DUST, SMOKE, SPARKS = "explosions\\effects\\expl_wall_dust_00", "explosions\\effects\\expl_concrete_box_smoke", "explosions\\effects\\expl_sparks_grenade"
+-- Chosen by measuring and looking at 40 and 150 m: the bullet effects of the game (hit_fx) cannot be
+-- seen from there at all, and one puff is too thin behind a scope's glass and gone before the recoil
+-- lets you look. So a few are laid over each other, again and again for a second and a half, each a
+-- little farther downwind: the dust hangs, drifts and thins out. All are in the vanilla library.
+local DUST, COLUMN, SOIL = "explosions\\explosion_concrete_box", "explosions\\effects\\expl_smoke_02", "_samples_particles_\\explode_radial_dust"
+local WISP, SPARKS = "explosions\\effects\\expl_concrete_box_smoke", "explosions\\effects\\expl_sparks_grenade"
 local LEAVES, CHIPS, WATER, GLASS = "hit_fx\\hit_leaves_01", "hit_fx\\hit_wood_01", "hit_fx\\hit_water_01", "hit_fx\\hit_glass_01"
+local FAR_M, AGAIN_MS, DRIFT = 60, 250, 0.15          -- from here on the large puffs, two to three metres wide
 
--- First match in the material's name wins: { part of the name, hole, effects }
+-- near and far: lists of { effect, how many at once, how many times }
+local EARTH = { { { WISP, 1, 1 } }, { { COLUMN, 2, 1 }, { SOIL, 2, 1 }, { DUST, 3, 7 } } }
+local HARD = { { { WISP, 1, 1 } }, { { DUST, 3, 7 } } }
+local METAL = { { { SPARKS, 1, 1 } }, { { SPARKS, 2, 2 }, { DUST, 1, 5 } } }
+local WOODEN = { { { CHIPS, 2, 1 }, { WISP, 1, 1 } }, { { CHIPS, 1, 1 }, { DUST, 1, 7 } } }
+-- First match in the material's name wins: { part of the name, hole, { near, far } }
 local MATERIALS = {
-	{ "water", nil, { WATER, DUST } },
-	{ "glass", "glass", { GLASS } },
-	{ "bush", nil, { LEAVES } },
-	{ "tree", "wood", { CHIPS, DUST } },
-	{ "wood", "wood", { CHIPS, DUST } },
-	{ "furniture", "wood", { CHIPS, DUST } },
-	{ "brick", "brick", { DUST, SMOKE } },
-	{ "asphalt", "asphalt", { DUST, SMOKE } },
-	{ "concrete", "concrete", { DUST, SMOKE } },
-	{ "stucco", "concrete", { DUST, SMOKE } },
-	{ "shifer", "concrete", { DUST, SMOKE } },
-	{ "tile", "concrete", { DUST, SMOKE } },
-	{ "metal", "metal", { SPARKS } },
-	{ "tin", "metal", { SPARKS } },
-	{ "car", "metal", { SPARKS } },
-	{ "barrel", "metal", { SPARKS } },
-	{ "rabica", nil, { SPARKS } },
-	{ "earth", "ground", { DUST } },
-	{ "dirt", "ground", { DUST } },
-	{ "sand", "ground", { DUST } },
-	{ "grass", "ground", { DUST } },
-	{ "gravel", "ground", { DUST } },
+	{ "water", nil, { { { WATER, 1, 1 } }, { { WATER, 2, 1 }, { DUST, 2, 4 } } } },
+	{ "glass", "glass", { { { GLASS, 1, 1 } }, { { GLASS, 1, 1 }, { WISP, 3, 1 } } } },
+	{ "bush", nil, { { { LEAVES, 1, 1 } }, { { LEAVES, 2, 1 } } } },
+	{ "tree", "wood", WOODEN },
+	{ "wood", "wood", WOODEN },
+	{ "furniture", "wood", WOODEN },
+	{ "brick", "brick", { { { WISP, 1, 1 } }, { { SOIL, 2, 1 }, { DUST, 3, 7 } } } },
+	{ "asphalt", "asphalt", HARD },
+	{ "concrete", "concrete", HARD },
+	{ "beton", "concrete", HARD },
+	{ "stucco", "concrete", HARD },
+	{ "shifer", "concrete", HARD },
+	{ "tile", "concrete", HARD },
+	{ "metal", "metal", METAL },
+	{ "tin", "metal", METAL },
+	{ "car", "metal", METAL },
+	{ "barrel", "metal", METAL },
+	{ "rabica", nil, { { { SPARKS, 1, 1 } }, { { SPARKS, 2, 1 } } } },
+	{ "earth", "ground", EARTH },
+	{ "dirt", "ground", EARTH },
+	{ "sand", "ground", EARTH },
+	{ "grass", "ground", EARTH },
+	{ "gravel", "ground", EARTH },
+	{ "default", nil, EARTH },
 }
 local by_name = {}
 local window_t, window_n = 0, 0
 local last_bush = nil      -- bullet that already went through leaves
+local struck = {}          -- [bullet id] = where it struck last
 local playing = {}         -- { effect, t_end }
+local later = {}           -- { t, effect, x, y, z }: the second breath of a puff
 
 function look_of(material)
 	if type(material) ~= "string" then return nil end
@@ -52,7 +67,7 @@ function look_of(material)
 	if e == nil then
 		e = false
 		for _, x in ipairs(MATERIALS) do
-			if material:find(x[1], 1, true) then e = { hole = x[2], effects = x[3] } break end
+			if material:find(x[1], 1, true) then e = { hole = x[2], near = x[3][1], far = x[3][2] } break end
 		end
 		by_name[material] = e
 	end
@@ -61,8 +76,19 @@ end
 
 function hole_size(dist_m) return math.min(HOLE_MAX, math.max(HOLE_M, dist_m * HOLE_PER_M)) end
 
--- One up to 120 m, then a column that grows: as wide as a finger at arm's length through 10x.
-function puffs(dist_m) return math.min(5, 1 + math.floor(dist_m / 120)) end
+-- One up to 250 m, then a column that grows: some 5 mil wide at 400 m.
+function puffs(dist_m) return math.min(3, 1 + math.floor(dist_m / 250)) end
+
+local function stray(n) return n > 1 and (math.random() - 0.5) * 0.5 or 0 end
+
+-- How far the dust moves in a second, east and north. Less than the wind itself: it hangs near the ground.
+local function drift()
+	local B = rawget(_G, "zm_f11_ballistics")
+	if not (B and B.get_environment and zm_core.enabled("f11")) then return 0, 0 end
+	local e = B.get_environment()
+	local a, v = math.rad(e.wind_dir_deg or 0), (e.wind_speed or 0) * DRIFT      -- the bearing it comes from
+	return -math.sin(a) * v, -math.cos(a) * v
+end
 
 function play(name, x, y, z)
 	local o = particles_object(name)
@@ -91,14 +117,29 @@ local function on_bullet_impact(b)
 		last_bush = b.bullet_id
 	end
 	local t = zm_core.now()
-	if t - window_t >= 1000 then window_t, window_n = t, 0 end
+	if t - window_t >= 1000 then window_t, window_n, struck = t, 0, {} end
+	-- the engine reports one impact twice; a second wall is another impact
+	local was = b.bullet_id and struck[b.bullet_id]
+	if was and zm_core.dist(was, p) < 0.5 then return end
+	if b.bullet_id then struck[b.bullet_id] = { x = p.x, y = p.y, z = p.z } end
 	if window_n >= PER_S then return end
 	window_n = window_n + 1
 	local ok, err = pcall(function()
 		if solid and look.hole and dist > ENGINE_HOLES_M then hole("zm_hole_" .. look.hole, p, d, hole_size(dist)) end
+		-- in front of the surface: effects fade out where they touch it
+		local back = dist >= FAR_M and 0.5 or 0.15
+		local x, y, z = p.x - d.x * back, p.y - d.y * back + (dist >= FAR_M and 0.2 or 0), p.z - d.z * back
+		local full = window_n <= FULL_PER_S          -- automatic fire and pellets: thinner, but each one there
+		local wx, wz = drift()
 		for i = 1, puffs(dist) do
-			local up = (i - 1) * 0.6
-			for _, name in ipairs(look.effects) do play(name, p.x - d.x * 0.15, p.y - d.y * 0.15 + up, p.z - d.z * 0.15) end
+			local up = (i - 1) * 0.8
+			for _, e in ipairs(dist >= FAR_M and look.far or look.near) do
+				for n = 1, full and e[2] or 1 do play(e[1], x + stray(n), y + up, z + stray(n)) end
+				for n = 1, full and e[3] - 1 or 0 do
+					local s = n * AGAIN_MS / 1000
+					for _ = 1, e[2] do later[#later + 1] = { t + n * AGAIN_MS, e[1], x + wx * s + stray(2), y + up, z + wz * s + stray(2) } end
+				end
+			end
 		end
 	end)
 	if not ok then zm_core.dbg(FID, "impact effect failed: %s", tostring(err)) end
@@ -107,6 +148,13 @@ end
 
 -- The effects are made for explosions and go on and on: one short breath is a bullet's worth.
 function tick(now)
+	for i = #later, 1, -1 do
+		local e = later[i]
+		if now >= e[1] then
+			table.remove(later, i)
+			pcall(play, e[2], e[3], e[4], e[5])
+		end
+	end
 	for i = #playing, 1, -1 do
 		local e = playing[i]
 		if now >= e[2] then
@@ -120,6 +168,6 @@ end
 
 function on_game_start()
 	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
-	RegisterScriptCallback("actor_on_net_destroy", function() playing = {} end)
+	RegisterScriptCallback("actor_on_net_destroy", function() playing, later, struck = {}, {}, {} end)
 	zm_core.tick(FID, 50, tick)
 end
