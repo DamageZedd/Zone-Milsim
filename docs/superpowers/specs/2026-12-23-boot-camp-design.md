@@ -1,0 +1,101 @@
+# Milsim Boot Camp (design, waiting for the user's approval; nothing built)
+
+
+The user, 2026-12-23: "One thing I think we should add for later is a feature that Squad has that I really like, is their training
+grounds. It's almost like a boot camp. Ours should just be called Zone, or actually Milsim Boot Camp. And I think that we should take
+a deep look at the layout of Squad's training area. We need a firing range and tutorials for each system, something that plays through
+like an actual tutorial, stuff that's hands-on, and drills so you can learn everything. You should also be able to access it from the
+menu, the main menu and the pause menu, in case you need to test systems or learn new things. I think we do need a testing map. The
+firing range should go out to 1 kilometer away."
+
+## Goals
+
+- A new player learns every system by doing it, in about 40 minutes, one short lesson at a time.
+- Anybody can come back to one station to practise or to test a setting, from the main menu and from the pause menu.
+- A firing range with targets out to 1000 m.
+- Not goals: a story, multiplayer, new keys, changes to other mods. It must never harm the running save.
+
+## What Squad does
+
+Jensen's Range (1320 x 1320 m) is free practice: ranges for small arms, vehicles and explosives, boards that explain each item, a kill house that
+can be reset, a city block for urban combat, a motor pool. Any side can be picked before loading. The guided infantry tutorial is separate: it
+starts in a barracks tent, goes over an obstacle course to the radio and communications tent, then to vehicles and weapons.
+Sources: squad.fandom.com/wiki/Jensen's_Range; previews of the tutorial, read as search summaries only. Not seen: Squad's own map picture
+(the wiki refused it), and whether its tutorial teaches zeroing or medicine.
+
+What we take: two ways to use one place (guided course and free practice), a board at each station, drills that reset. Nothing is copied.
+
+## Layout
+
+```
+                                  N
+   100     200      300        400        600            800           1000 m
+ [LANE 1 pistol/zero]  [LANE 2 rifle] [------------ LANE 3 long range ------------]
+    |                                         wind flags at 200, 500, 800
+ +--+----------+-----------+------------+------------+
+ | 3 RANGE     | 4 DEVICES | 5 SPOTTER  | 6 MOVERS   |     firing line, roofed
+ +-------------+-----------+------------+------------+
+        |                                     |
+   [2 SCOPES bench]                      [7 SQUAD LANE] ---> [8 KILL HOUSE] (resets)
+        |                                     |
+   [1 BARRACKS: start, board, gear] ---- [9 AID POST: casualties, medic]
+        |
+   [EXIT board: next lesson, free practice, leave]
+```
+
+## Lessons
+
+Each: one line of what it is for, the player does it, a check by the script, then a timed drill with a best time. Prompts use the dots on the
+use key that the mod already has. The checks reuse the stages of `zm_dryrun`, which plays every system today.
+
+| Station | Systems | The player does | Drill, passed when | Stage we have |
+|---|---|---|---|---|
+| 1 Barracks | F12, F13 | takes the gear, feels a magazine, puts on the ComTac | tells the heavier of two magazines | feel, hearing |
+| 2 Scopes | F05 | turns a dial by hand, reads the reticle: 1 mark = 10 clicks | dials 1.4 up, 0.6 left without help | keys |
+| 3 Range | F05 | shoots at 100 m, reads the hole, corrects | group on the zero in 6 shots | shots |
+| 4 Devices | F06, F11 | lases, takes the wind, reads the Nomad, dials | hits at 400, 600, 800 m; then 1000 m | target, lase, kestrel, nomad, chain |
+| 5 Spotter | F06, F11 | trues the Nomad on an impact, brings the wind to a call | hit after one correction | chain, kill |
+| 6 Movers | F06, F11, F12 | measures a walker's speed, leads him; sees a barrel heat up | 2 of 5 walking targets at 300 m | chain, feel |
+| 7 Squad lane | F07, F08, F09 | gets a contact report, orders suppression, moves under fire, tells friends by strobe | reaches the wall while the enemy stays down; no friend hit | contact, squad, suppression |
+| 8 Kill house | F08, F12, F13 | clears rooms with targets, friends among them | time and hits, resets | new |
+| 9 Aid post | F01, F02, F03, F04, F10 | is hit and treats the leg; drags a casualty, treats, revives; splints a limp | casualty in cover and up in 90 s | wound, downed, casualty |
+
+## Approaches
+
+**A. A stretch of an existing level, in a training game of its own (recommended).** Zaton (1134 x 1234 m), Darkscape (1176 x 1227), Escape (667 x
+1182) and Marsh (1001 x 928) are long enough by their game graph. "Boot Camp" starts a new game with a mark on it; our script then puts the player,
+gear, targets, boards and helpers at the site and keeps the Zone's own people away. For it: walking, medics and squads work, because the level has
+its walk map; no tools or big download; safe with GAMMA. Against it: the place must be found; it looks like the Zone, not like a built camp.
+
+**B. A map of our own with its own spawn file.** `start server(NAME/single/alife/new)` takes the spawn file's name, and the addon "Build 1844 tir 3
+test map" ships a level this way. For it: exactly the layout above, a true camp. Against it: needs the level compilers, a game graph and a walk map
+made for it; GAMMA's scripts expect the people and places of the real Zone, and that addon's author reports crashes with GAMMA from the first way
+he tried. The Blender add-on here can export level geometry, which covers only a part. The largest and riskiest piece of work so far.
+
+**C. Our geometry in the game's empty level `fake_start`.** The addon "Alternative fake_start level" does it. For it: small. Against it: that level has
+a walk map for two spots only, so no walking companions, medics or enemies; every new game passes through it; it clashes with other mods.
+
+Recommended: A now, with every position in one data file, so the same lessons can move to an own map (B) later if a prototype of B holds up in GAMMA.
+
+## Getting in and out
+
+- Main menu: a "Boot Camp" entry starts the training game.
+- Pause menu: the same entry first saves the running game under a name of its own ("zone milsim - before boot camp"), then starts the training
+  game. "Leave" loads that save. No save of the player is overwritten; saving is off in the camp.
+- The menu is shared with GAMMA's UI and MCM, which replace whole menu files, so the entry has to be added at run time, not as a file.
+
+## Order of building
+
+1. Proof (first, small): start and leave a training game from both menus with the running save unharmed; find 1000 m of clear sight on one of
+   the four levels.
+2. Stations 1 to 3 as a course. 3. Stations 4 to 6. 4. Stations 7 to 9. 5. Drill times, free practice, boards.
+
+## Not checked yet
+
+A clear 1000 m line of sight on any level (only the size of the levels was measured); a second new game started from a running one in GAMMA;
+switching saving off; how far away targets and people are still drawn.
+
+## For the user to decide
+
+1. A first, or straight to an own map (B)?
+2. Can lessons be skipped freely, or does each open the next? (Suggested: guided once, everything open in free practice.)
