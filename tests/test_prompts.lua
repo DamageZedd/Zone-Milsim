@@ -211,9 +211,9 @@ T("the use key is the game's own without a prompt; other keys always", function(
 end)
 
 T("a door or body under the crosshair beats a patient beside it", function()
-	boot()
+	boot() ; H.add_companion_squad(100, { 7 })
 	local n = patient() ; wound(7, "torso", { bleed = 2 }) ; fx.items = { bandage = 1 } ; look(n._bone.bip01_spine1)
-	fx.target = H.make_npc(9) ; fx.target._door = true ; fx.dist = 1.2 ; tick(600)
+	fx.target = H.make_npc(9) ; fx.target._door = true ; fx.dist = 1.2 ; tick(1700)
 	ok(not down()) ; up() ; eq(tri.action(), nil)
 	fx.target = nil ; tick(100) ; ok(P.get_body(), "back without the door") ; ok(down()) ; up() ; ok(tri.action())
 end)
