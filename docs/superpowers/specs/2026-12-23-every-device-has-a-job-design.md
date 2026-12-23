@@ -1,0 +1,53 @@
+# Every device has a job (full pass)
+
+Date: 2026-12-23. The user gave full control over the design ("You don't have to stick to our design doc").
+This replaces the parts of the core design that say the devices read live values.
+
+## Why
+
+The Nomad was never needed: every screen read the live weather, the range card filled itself in without any
+device, and Enter turned the turrets. Several other systems only printed text (suppressive fire order, contact
+reports, barrel heat, ringing ears, bracing).
+
+Rule for the whole mod: a system must create a decision, the player must notice it, and ignoring it must cost
+something. Under 200 m with normal ammo no device is needed. No new keybinds.
+
+## Miss without each device (7.62x54, cm; a chest is about 45 wide)
+
+| | 200 m | 300 m | 400 m | 9x39 at 200 m |
+|---|---|---|---|---|
+| wind 6 m/s | 6 | 13 | 25 | 51 |
+| range 10 % off | 3 | 8 | 16 | 37 |
+| rifle 8 % slower than the book | 3 | 10 | 21 | 35 |
+| target walks 1.5 m/s | about 38 | 58 | 80 | 115 |
+
+## Shooting (F05, F06, F11)
+
+- **Vector 21** only source of exact range, angle, bearing. A second ping on a moving target gives its speed.
+- **Kestrel** only source of wind and air. A reading is a snapshot with an age; screens show the snapshot, never
+  the live weather. Its own solution uses book data.
+- **Nomad** only device that knows the rifle: true muzzle velocity, lead, targets A-D, range card. Without a
+  Kestrel reading it uses standard air and no wind and says so.
+- **Range card** shows what the Nomad last worked out for this rifle and ammo; empty before that.
+- **Rifle**: true speed = book speed x (own offset within 3 %, less up to 6 % with wear). The 100 m zero stays
+  exact. The metre marks beyond 100 m are cut for the book speed.
+- **Truing**: the spotter's last called splash fills the Nomad's truing page; one press accepts it.
+- **Hands turn the dials.** Devices no longer dial. The text at a dial shows "now -> needed".
+  MCM option `auto_dial` (off) brings the old behaviour back.
+- **Bracing** lowers recoil. **Barrel heat** opens the group.
+
+## Squad (F07, F08), hearing (F13)
+
+- **Suppressive fire** order: companions are told about the enemies near the mark and engage them; enemies there
+  keep their heads down.
+- **Contact report by radio** puts a dot on the reported place for some seconds; by voice only words.
+- **Ringing ears**: shouted reports are not heard; radio reports are only heard with the ComTac on.
+
+## Kept as they are
+
+F01 downed, F02 triage, F03 medics, F04 drag, F09 friendly fire and F10 injuries already cost something.
+
+## Acceptance
+
+Dry run at the longest range where stalkers are online, with real keys and mouse: lase, Kestrel, Nomad, dial by
+hand, fire, correct. Then without each device, showing the miss.
