@@ -1,0 +1,362 @@
+--[[
+	Zone Milsim - Boot Camp: stations, lessons and drills (zm_bootcamp_course)
+
+	Tap the use key at a station's board to begin, tap it there again to stop. A lesson is a list of steps; the last
+	one is the drill, which is timed. A step:
+	  text   string id; %s is filled by args()
+	  start  sets the step up
+	  test   true when it is done, or how much of `need` is done
+	  on     { event of zm_core = function(ctx, ...) }, "shot" = a bullet of the player that passed or struck
+	`E` holds everything that asks the game, so the tests can run a lesson without it.
+--]]
+
+local TALK_M = 3.5
+local PRAISE_MS = 1500
+local RIFLES = { "wpn_m24", "wpn_l96a1", "wpn_sv98" }      -- a bolt gun with a scope of its own
+local ROUNDS = 40
+
+local abs, floor, sqrt, max = math.abs, math.floor, math.sqrt, math.max
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_camp_" .. id) end
+function E.me() local p = db.actor:position() return p.x, p.z end
+function E.use_key() return zm_prompts.key_name(bind_to_dik(key_bindings.kUSE)) or "?" end
+function E.key(feature, id) return zm_prompts.key_name(zm_core.cfg(feature, id)) or "?" end
+function E.bind(name) return zm_prompts.key_name(bind_to_dik(key_bindings[name])) or "?" end
+function E.weapon() return db.actor:active_item() end
+function E.aiming() local w = E.weapon() return w ~= nil and zm_f05_zeroing.is_aiming(w) == true end
+function E.dials(id) return zm_f05_zeroing.get_turret(id) end
+function E.clear_dials(w)
+	local e, x = zm_f05_zeroing.get_turret(w:id())
+	zm_f05_zeroing.dial_turret(w, -e, -x, true)
+	zm_f05_zeroing.set_zero(w:id(), 100)
+end
+function E.exists(s) return ini_sys:section_exist(s) end
+function E.has(s) return db.actor:object(s) end
+function E.give(s, n)
+	if n then alife_create_item(s, db.actor, { ammo = n }) else alife_create_item(s, db.actor) end
+end
+function E.first_ammo(rifle) return (ini_sys:r_string_ex(rifle, "ammo_class") or ""):match("^[^,%s]+") end
+-- How far a bullet of this rifle flies before the engine lets it die: launch speed / (2 x drag).
+function E.reach(rifle)
+	local a = E.first_ammo(rifle)
+	local v = (ini_sys:r_float_ex(rifle, "bullet_speed") or 0) * (a and ini_sys:r_float_ex(a, "k_bullet_speed") or 1)
+	return v / (2 * max(0.01, zm_f05_zeroing.get_air_k(a)))
+end
+function E.rounds(s)
+	local n = 0
+	db.actor:iterate_inventory(function(_, o)
+		if o:section() == s and o.ammo_get_count then n = n + o:ammo_get_count() end      -- an error in here would end the game
+	end, db.actor)
+	return n
+end
+function E.needed(id) return zm_f11_ballistics.get_needed(id) end
+function E.wind_is_fresh() return zm_f11_ballistics.get_reading() ~= nil and zm_f11_ballistics.reading_age() == "now" end
+function E.only(want) zm_bootcamp_range.only(want) end
+function E.busy() return not (db.actor and db.actor:alive()) or zm_prompts.E.menu_open() end
+function E.best(id) return axr_main.config:r_value("zm_bootcamp", id, 2) end
+function E.save_best(id, s) axr_main.config:w_value("zm_bootcamp", id, s) ; axr_main.config:save() end
+function E.random(a, b) return math.random(a, b) end
+
+-- ----------------------------------------------------------------- helpers for the lessons
+local function gear(ctx, more)
+	for _, s in ipairs(RIFLES) do if not ctx.rifle and E.exists(s) then ctx.rifle = s end end
+	if not ctx.rifle then return end
+	if not E.has(ctx.rifle) then E.give(ctx.rifle) end
+	local a = E.first_ammo(ctx.rifle)
+	if a and E.exists(a) then
+		local n = E.rounds(a)
+		while n < ROUNDS do E.give(a, 20) ; n = n + 20 end
+	end
+	for _, s in ipairs(more or {}) do if E.exists(s) and not E.has(s) then E.give(s) end end
+end
+local function rifle(ctx) local w = E.weapon() return w and w:section() == ctx.rifle and w or nil end
+local function near(a, b) return abs(a - b) < 0.051 end
+local function dialed(ctx, e, x)
+	local w = rifle(ctx)
+	if not w then return false end
+	local a, b = E.dials(w:id())
+	return (e == nil or near(a, e)) and (x == nil or near(b, x))
+end
+local function side(ctx, x) return fmt("%.1f %s", abs(x), E.gt(x < 0 and "left" or "right")) end
+
+-- Where a shot went past or into the target, as a spotter says it.
+local function call_miss(ctx, s)
+	if s.short then ctx.say = E.gt("short") return end
+	local mx, my = s.x / s.dist * 1000, s.y / s.dist * 1000
+	local t = {}
+	if abs(my) >= 0.1 then t[#t + 1] = fmt("%.1f %s", abs(my), E.gt(my < 0 and "low" or "high")) end
+	if abs(mx) >= 0.1 then t[#t + 1] = side(ctx, mx) end
+	ctx.say = #t > 0 and fmt(E.gt("impact"), table.concat(t, ", ")) or E.gt("centre")
+end
+-- A step that counts fallen targets at these distances. each: every distance counts once.
+local function knock(dist, each)
+	local ok
+	return {
+		start = function(ctx)
+			ok = {}
+			for _, d in ipairs(type(dist) == "function" and dist(ctx) or dist) do ok[d] = true end
+			ctx.n, ctx.want, ctx.fell = 0, ok, {} ; E.only(function(t) return ok[t.dist] == true end)
+		end,
+		test = function(ctx) return ctx.n end,
+		on = {
+			camp_hit = function(ctx, e)
+				if not ok[e.dist] then return end
+				if not (each and ctx.fell[e.dist]) then ctx.n = ctx.n + 1 end
+				ctx.fell[e.dist], ctx.say = true, fmt(E.gt("hit"), e.dist, E.gt(e.zone))
+			end,
+			shot = function(ctx, s) if not s.hit then call_miss(ctx, s) end end,
+		},
+	}
+end
+local function step(text, need, base, args)
+	base.text, base.need, base.args = text, need, args
+	return base
+end
+
+-- The three farthest rows this rifle can reach.
+local ROWS = { 1000, 900, 800, 700, 600, 500, 400 }
+local function far(ctx)
+	local t, reach = {}, E.reach(ctx.rifle)
+	for _, d in ipairs(ROWS) do
+		if #t < 3 and (d <= reach * 0.95 or d <= 600) then table.insert(t, 1, d) end
+	end
+	ctx.far = t
+	return t
+end
+
+local TAKE = { text = "take_rifle", start = function(ctx) ctx.say = nil end, test = function(ctx) return rifle(ctx) ~= nil end }
+
+-- ----------------------------------------------------------------- the stations
+STATIONS = {
+	{ id = "scopes", x = -17.5, z = 18, gear = gear, steps = {
+		TAKE,
+		{ text = "aim", args = function() return E.bind("kWPN_ZOOM") end, start = function(ctx) E.clear_dials(rifle(ctx) or E.weapon()) end, test = function() return E.aiming() end },
+		{ text = "dial_up", args = function() return E.key("f05", "key_turrets") end, test = function(ctx) return dialed(ctx, 1.4) end },
+		{ text = "dial_left", test = function(ctx) return dialed(ctx, nil, -0.6) end },
+		{ text = "dial_back", test = function(ctx) return dialed(ctx, 0, 0) end },
+		{ text = "drill_dials", need = 3, drill = true,
+			args = function(ctx) return fmt("%.1f %s, %s", ctx.e, E.gt("up"), side(ctx, ctx.w)) end,
+			start = function(ctx) ctx.n = 0 ; ctx.e, ctx.w = E.random(8, 25) / 10, -E.random(3, 12) / 10 end,
+			test = function(ctx)
+				if dialed(ctx, ctx.e, ctx.w) then
+					ctx.n = ctx.n + 1
+					ctx.e, ctx.w = E.random(8, 25) / 10, (ctx.w < 0 and 1 or -1) * E.random(3, 12) / 10
+				end
+				return ctx.n
+			end },
+	} },
+	{ id = "range", x = -17.5, z = -18, gear = gear, steps = {
+		TAKE,
+		{ text = "paper", need = 3, start = function(ctx) E.clear_dials(rifle(ctx) or E.weapon()) ; ctx.n, ctx.want = 0, { [100] = true } ; ctx.paper = true ; E.only(function() return false end) end,
+			test = function(ctx) return ctx.n end,
+			on = { shot = function(ctx, s)
+				call_miss(ctx, s)
+				if not s.short and sqrt(s.x * s.x + s.y * s.y) <= 0.15 then ctx.n = ctx.n + 1 end
+			end } },
+		step("three_hundred", 2, knock({ 300 })),
+		step("drill_popups", 6, knock({ 100, 200, 300 })),
+	} },
+	{ id = "devices", x = -17.5, z = 52, gear = function(ctx) gear(ctx, { "zm_f06_lrf_pro", "zm_kestrel", "zm_ballistic_calc" }) end, steps = {
+		{ text = "lase", args = function() return E.bind("kWPN_ZOOM"), E.bind("kWPN_FIRE") end,
+			start = function(ctx) ctx.done = false ; E.only(function(t) return t.dist == 600 end) end,
+			test = function(ctx) return ctx.done end,
+			on = { vector21_lased = function(ctx, e)
+				if abs((e.slant_m or 0) - 600) <= 15 then ctx.done = true else ctx.say = fmt(E.gt("wrong_range"), e.slant_m or 0) end
+			end } },
+		TAKE,
+		{ text = "wind", args = function() return E.bind("kDETECTOR") end, start = function(ctx) E.clear_dials(rifle(ctx) or E.weapon()) end, test = function() return E.wind_is_fresh() end },
+		{ text = "solve", args = function() return E.key("f05", "key_turrets") end, test = function(ctx)
+			local w = rifle(ctx)
+			local e, x = nil, nil
+			if w then e, x = E.needed(w:id()) end
+			if not e then return false end
+			local a, b = E.dials(w:id())
+			ctx.say = fmt(E.gt("wanted"), e, side(ctx, x))
+			return abs(a - e) <= 0.15 and abs(b - x) <= 0.15
+		end },
+		step("six_hundred", 1, knock({ 600 })),
+		step("drill_long", 3, knock(far, true), function(ctx) return ctx.far[1], ctx.far[2], ctx.far[3] end),
+	} },
+}
+for _, s in ipairs(STATIONS) do s.steps[#s.steps].drill = true end
+
+-- ----------------------------------------------------------------- the runner
+local run = nil          -- { st, i, ctx, t, passed }
+local close_to = nil
+local used = -700
+local note = nil         -- { title, line, t_end }
+
+function current() return run end
+function station(id) for _, s in ipairs(STATIONS) do if s.id == id then return s end end end
+
+local function enter(i)
+	local s = run.st.steps[i]
+	run.i, run.t, run.passed = i, E.now(), nil
+	run.ctx.n, run.ctx.want, run.ctx.paper, run.ctx.say = 0, nil, nil, nil
+	if s.start then s.start(run.ctx) end
+end
+
+function start(id)
+	local st = station(id)
+	if not st then return false end
+	run = { st = st, ctx = {} }
+	st.gear(run.ctx)
+	if not run.ctx.rifle then run = nil return false end
+	note = nil
+	enter(1)
+	return true
+end
+
+function stop()
+	if not run then return end
+	run = nil
+	E.only(nil)
+end
+
+local function finish(now)
+	local st, s = run.st, (run.passed - run.t) / 1000
+	local best = tonumber(E.best(st.id))
+	local record = best == nil or s < best
+	if record then E.save_best(st.id, s) end
+	note = { title = E.gt("st_" .. st.id), line = fmt(E.gt(record and "record" or "result"), s, record and s or best), t_end = now + 8000 }
+	stop()
+end
+
+local function advance(now)
+	local s = run.st.steps[run.i]
+	if run.passed then
+		if now - run.passed >= PRAISE_MS then
+			if run.i == #run.st.steps then finish(now) else enter(run.i + 1) end
+		end
+		return
+	end
+	local r = s.test(run.ctx)
+	if r == true or type(r) == "number" and r >= (s.need or 1) then run.passed = now end
+end
+
+function tick(now)
+	if E.busy() then return end
+	if note and now >= note.t_end then note = nil end
+	local x, z = E.me()
+	close_to = nil
+	for _, s in ipairs(STATIONS) do
+		if (s.x - x) ^ 2 + (s.z - z) ^ 2 < TALK_M ^ 2 then close_to = s end
+	end
+	if run then advance(now) end
+end
+
+-- true: the key was ours
+function use()
+	if not close_to or E.busy() then return false end
+	if E.now() - used < 700 then return true end      -- the game may report one press twice
+	used = E.now()
+	if run and run.st == close_to then stop() else stop() ; start(close_to.id) end
+	return true
+end
+
+function event(name, ...)
+	local s = run and not run.passed and run.st.steps[run.i]
+	local fn = s and s.on and s.on[name]
+	if fn then fn(run.ctx, ...) end
+end
+
+local function split(s)
+	local t = {}
+	for l in (s:gsub("\\n", "\n") .. "\n"):gmatch("([^\n]*)\n") do t[#t + 1] = l end
+	return t
+end
+
+function frame()
+	if run then
+		local s = run.st.steps[run.i]
+		local f = { title = fmt("%s  %d / %d", E.gt("st_" .. run.st.id), run.i, #run.st.steps) }
+		if run.passed then
+			f.lines = { E.gt("good") }
+		elseif s.args then
+			f.lines = split(fmt(E.gt(s.text), s.args(run.ctx)))
+		else
+			f.lines = split(E.gt(s.text))
+		end
+		if s.need and s.need > 1 then f.part = run.passed and 1 or run.ctx.n / s.need end
+		if s.drill and not run.passed then f.title = f.title .. fmt("   %.0f s", (E.now() - run.t) / 1000) end
+		if run.ctx.say then f.lines[#f.lines + 1] = run.ctx.say end
+		return f
+	end
+	if note then return { title = note.title, lines = { note.line } } end
+	if close_to then
+		local best = tonumber(E.best(close_to.id))
+		return { title = E.gt("st_" .. close_to.id), lines = { E.gt("about_" .. close_to.id), "[" .. E.use_key() .. "] " .. E.gt("begin") .. (best and "   " .. fmt(E.gt("best"), best) or "") } }
+	end
+end
+
+-- ----------------------------------------------------------------- the player's bullets
+-- Followed until they cross the row of the wanted distance; there the shot is measured against the nearest target.
+local flying = {}        -- [bullet id] = { x, y, z }
+
+-- Middle of the nearest target of the row at x = d, near z.
+function middle(d, z, paper)
+	local best, by, bz
+	if paper then
+		for _, p in ipairs(zm_bootcamp.PAPERS) do
+			if p[1] == d and (not best or abs(p[2] - z) < best) then best, by, bz = abs(p[2] - z), p[3], p[2] end
+		end
+	else
+		for _, p in ipairs(zm_bootcamp.POPUPS) do
+			if p[1] == d and (not best or abs(p[2] - z) < best) then best, by, bz = abs(p[2] - z), p[3] + 0.16 + 0.5, p[2] end
+		end
+	end
+	if best and best <= 4 then return by, bz end
+end
+
+local function row(ctx, z)
+	local pick, gap
+	for d in pairs(ctx.want or {}) do
+		local by, bz = middle(d, z, ctx.paper)
+		if by and (not gap or abs(bz - z) < gap) then pick, gap = d, abs(bz - z) end
+	end
+	return pick
+end
+
+local function crossed(b, final)
+	if not run or b.parent_id ~= 0 or not b.position then return end
+	local id, p = b.bullet_id, b.position
+	local a = flying[id]
+	local q = { x = p.x, y = p.y, z = p.z }
+	if a == false then return end
+	flying[id] = q
+	local d = row(run.ctx, p.z)
+	if not d then return end
+	if q.x >= d - 0.1 and a and a.x < d then
+		local k = (d - a.x) / max(0.001, q.x - a.x)
+		local y, z = a.y + (q.y - a.y) * k, a.z + (q.z - a.z) * k
+		local my, mz = middle(d, z, run.ctx.paper)
+		flying[id] = false
+		if my then event("shot", { dist = d, x = mz - z, y = y - my, hit = final and zm_bootcamp_range.get(tonumber(b.target_id) or -1) ~= nil }) end
+	elseif final and q.x < d - 0.1 and q.x > 5 then
+		flying[id] = false
+		event("shot", { dist = d, short = true })
+	end
+end
+
+function begin()
+	RegisterScriptCallback("bullet_on_update", function(b) crossed(b, false) end)
+	RegisterScriptCallback("bullet_on_impact", function(b)
+		crossed(b, true)
+		flying[b.bullet_id] = nil
+	end)
+	RegisterScriptCallback("bullet_on_init", function(b) if b.parent_id == 0 then flying[b.bullet_id] = nil end end)
+	RegisterScriptCallback("on_before_key_press", function(dik, bind, dis, flags)
+		if dis or bind ~= key_bindings.kUSE or type(flags) ~= "table" or flags.ret_value == false then return end
+		if use() then flags.ret_value = false end
+	end)
+	RegisterScriptCallback("actor_on_net_destroy", function() run, note, close_to, flying = nil, nil, nil, {} ; zm_bootcamp_ui.reset() end)
+	for _, n in ipairs({ "camp_hit", "vector21_lased" }) do zm_core.on(n, function(...) event(n, ...) end, "core") end
+	zm_core.tick("core", 100, function(now)
+		local ok, err = pcall(tick, now)
+		if not ok then zm_core.log("camp", "lesson stopped: %s", tostring(err)) ; run = nil end
+		zm_bootcamp_ui.show(run ~= nil or note ~= nil or close_to ~= nil)
+	end)
+end

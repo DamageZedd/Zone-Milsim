@@ -34,7 +34,7 @@ MATS = {
     "vent": ("prop\\prop_electricalunit2", "metal", 1.2, SOLID), "redsteel": ("mtl\\mtl_red_painted", "metal", 2, SOLID), "tread": ("mtl\\mtl_steps1", "metal", 1, SOLID),
     # wood, cloth, rubber
     "ply": ("wood\\wood_chipboard1", "wood", 2.4, SOLID), "board": ("wood\\wood_board_01", "wood", 1.2, SOLID), "log": ("wood\\wood_stolb_iov", "wood", 1, SOLID), "crate": ("wood\\wood_jasik", "wood", 1.2, SOLID),
-    "sand": ("mtl\\mtl_truba_ch", "earth", .7, SOLID), "hesco": ("prop\\prop_brezent", "earth", 1.4, SOLID), "mesh": ("mtl\\mtl_krolik_resh", "metal", .75, CUT), "canvas": ("prop\\prop_brezent", "cloth", 1.6, SOLID), "camo": ("prop\\prop_tarp", "cloth", 2.4, SOLID),
+    "sand": ("prop\\prop_brezent", "earth", .7, SOLID), "hesco": ("prop\\prop_brezent", "earth", 1.4, SOLID), "mesh": ("mtl\\mtl_krolik_resh", "metal", .75, CUT), "canvas": ("prop\\prop_brezent", "cloth", 1.6, SOLID), "camo": ("prop\\prop_tarp", "cloth", 2.4, SOLID),
     "net": ("prop\\prop_mask_setka", "cloth", 2.2, CUT), "mattress": ("prop\\prop_mattress1", "cloth", 1, SOLID), "blanket": ("prop\\prop_blanket", "cloth", 1.2, SOLID), "rubber": ("veh\\veh_kamazwheel1", "wood", .6, SOLID), "flag": ("mtl\\mtl_red_painted", "cloth", 2, SOLID),
     # fence, glass, light, boards
     "fence": ("mtl\\mtl_fence_01", "setka_rabica", .32, CUT), "wire": ("prop\\prop_barbwire2", "setka_rabica", 2, CUT), "glass": ("glas\\glas_dirt", "glass", 2, GLASS), "lamp": ("prop\\prop_lampa_g", "metal", 1, LAMP),
@@ -211,7 +211,7 @@ def berm(x, y0, y1, h=2.2, w=7):
     for i in range(n):
         a, b = y0 + i * (y1 - y0) / n, y0 + (i + 1) * (y1 - y0) / n
         j = lambda y, k: V((x + pr(y)[k][0] + noise.noise(V((x, y / 6, k))) * .5, y, pr(y)[k][1] * (1 + noise.noise(V((x, y / 9, 7))) * .15)))
-        for k in range(3): quad(j(b, k), j(a, k), j(a, k + 1), j(b, k + 1), "dirt")
+        for k in range(3): quad(j(b, k), j(a, k), j(a, k + 1), j(b, k + 1), "grass")
     BLOCKED.append((x - w / 2, y0, x + w / 2, y1))
 
 
@@ -306,6 +306,8 @@ def tower(x, y):
 
 # sector: y from, y to, distances, frames in a row. Only the last row has a high berm; the others a lip of 0.45 m in
 # front of the frames, so that every target is in sight from the line (checked by ray in the game).
+PAPERS = []                                          # x, y, height of the middle: paper targets, part of the level
+POPUPS = []                                          # x, y, height: pop-up targets, placed by zm_bootcamp.script
 SECTORS = ((-72, -27, (25, 50, 100), 7), (-22, 22, (100, 200, 300), 6), (27, 74, (400, 500, 600, 700, 800, 900, 1000), 4))
 
 
@@ -318,9 +320,11 @@ def targets():
             step = (y1 - y0 - 6) / (n - 1 + (len(D) - 1) / len(D))
             for i in range(n):                       # rows are set off sideways: none stands behind another
                 y = y0 + 3 + (i + k / len(D)) * step; h = .75 + d / 2500
+                if (y0, d) != (SECTORS[0][0], d): top = round(h - .3, 2); box(d + .06, y, 0, .4, .8, top, "concrete", block=False); POPUPS.append((d, y, top)); continue
                 for q in (-.35, .35): box(d, y + q, 0, .06, .06, h + 1.15, "board", block=False)
                 box(d, y, h, .03, .62, 1.05, "ply", block=False)
-                if d <= 50: a = V((d - .02, y, h + .52)); quad(a + V((0, .3, -.3)), a + V((0, -.3, -.3)), a + V((0, -.3, .3)), a + V((0, .3, .3)), "target", [(0, 0), (1, 0), (1, 1), (0, 1)])
+                PAPERS.append((d, y, h + .52))
+                if d <= 100: a = V((d - .02, y, h + .52)); quad(a + V((0, .3, -.3)), a + V((0, -.3, -.3)), a + V((0, -.3, .3)), a + V((0, .3, .3)), "target", [(0, 0), (1, 0), (1, 1), (0, 1)])
             y, k = y1 + 1.5 if d < 400 else y1 + 2.5, 1 + d / 500
             for q in (-.6, .6): box(d, y + q * k, 0, .12 * k, .12 * k, 2.2 * k, "board", block=False)
             box(d - .05, y, 1.0 * k, .06, 1.8 * k, 1.2 * k, "white", block=False); sign((d - .1, y, 1.6 * k), (0, -1.74 * k, 0), (0, 0, 1.14 * k), str(d))
@@ -746,6 +750,8 @@ def main():
     sun = ob("light_000", bpy.data.lights.new("sun", "SUN"), R["lights"], "LIGHT_DYNAMIC"); x = sun.xray.level; x.controller_id, x.light_type = 1, 3; x.diffuse = x.specular = (1, 1, 1, 1); sun.rotation_euler = (.7, .3, 0)
     open(os.path.join(WORK, "keepout.txt"), "w").write("\n".join("%.1f %.1f %.1f %.1f" % b for b in BLOCKED + FLOORS + [(-15, -74, 5, 74), (-136, -105, -104, -79)] + [(-161, 13 + 15 * i, -131, 23 + 15 * i) for i in range(3)] + [(-147, -35, -133, -25), (-128, -39, -116, -25), (-111, -34, -97, -24), (-146, -64, -134, -52), (-127, -65, -113, -55), (-106, -65, -94, -51)]))
     open(os.path.join(WORK, "blocked.txt"), "w").write("\n".join("%.2f %.2f %.2f %.2f" % b for b in BLOCKED))
+    open(os.path.join(WORK, "papers.txt"), "w").write("\n".join("\t{ %d, %.2f, %.2f }," % (x, y, h) for x, y, h in PAPERS))
+    open(os.path.join(WORK, "popups.txt"), "w").write("\n".join("\t{ %d, %.2f, %.2f }," % (x, y, h) for x, y, h in POPUPS))
     open(os.path.join(WORK, "lamps.txt"), "w").write("\n".join("\t{ %.1f, %.1f, %.1f, %.2f, %.2f, %.2f, %.1f }," % (a, c, b, *col, reach) for a, b, c, col, reach in LAMPS))
     bpy.context.view_layer.update(); bpy.ops.object.select_all(action="DESELECT"); root.select_set(True); bpy.context.view_layer.objects.active = root
     print("faces", len(FACES), "meshes", len(G), bpy.ops.xray_export.level(directory=OUT))

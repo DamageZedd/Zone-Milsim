@@ -1,0 +1,28 @@
+--[[
+	Zone Milsim - Boot Camp: its button in the main menu and the pause menu.
+	Added while the menu file is read, so no menu file of the game or of another mod is replaced.
+	What it does: zm_bootcamp_menu.script.
+--]]
+
+local MENUS = { "menu_main", "menu_main_last_save", "menu_main_single", "menu_main_single_dead" }
+local BUTTON = [[<btn name="btn_zm_camp" caption="ui_st_zm_camp_menu"/>]]
+
+local function add(name, xml)
+	if name ~= [[ui\ui_mm_main.xml]] and name ~= [[ui\ui_mm_main_16.xml]] then return end
+	if not zm_bootcamp_menu.installed() then return end
+	for _, menu in ipairs(MENUS) do
+		local m = xml:query(menu)[1]
+		if m and not xml:query(menu .. " > btn[name=btn_zm_camp]")[1] then
+			local after = 0
+			for i, b in ipairs(m.kids or {}) do
+				local n = xml:isElement(b) and xml:getElementAttr(b).name
+				if n == "btn_options" or n == "btn_mcm" then after = i end
+			end
+			xml:insertFromXMLString(BUTTON, m, after > 0 and after + 1 or nil)
+		end
+	end
+end
+
+function on_xml_read()
+	RegisterScriptCallback("on_xml_read", add)
+end

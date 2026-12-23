@@ -1,0 +1,152 @@
+--[[
+	Zone Milsim - Boot Camp: the way in and the way back (zm_bootcamp_menu)
+
+	The camp is a game of its own, with a spawn file of its own. Two things follow from that:
+	- Going in from a running game saves that game first, under a name of ours. No save of the player is touched.
+	- The engine keeps the spawn file of the running game, so a plain "load" from inside the camp ends the program
+	  ("Saved game doesn't correspond to the spawn"). In the camp every load therefore disconnects first, and
+	  every save is refused: there is nothing to keep, and "player - autosave" belongs to the player's own game.
+--]]
+
+local LEVEL = "zm_bootcamp"
+local SPAWN = "zm_camp\\zm_bootcamp"      -- in a folder of its own: see mod_game_zm_bootcamp.ltx
+local SAVE = "zone milsim - before boot camp"
+local EXT = ".scop"
+
+E = {}
+function E.exec(cmd) get_console():execute_deferred(cmd) end      -- after this frame: the menu cannot be switched off from inside itself
+function E.in_game() return level.present() and db.actor ~= nil end
+function E.loaded() return level.present() end
+function E.in_camp() return level.present() and level.name() == LEVEL end
+function E.alive() return db.actor:alive() end
+function E.exists(dir, name) return getFS():exist(dir, name) ~= nil end
+function E.back(yes)               -- is there a game to go back to? Not its name: the option file loses the spaces
+	local c = axr_main.config
+	if yes == nil then return tonumber(c:r_value("zm_bootcamp", "back", 2)) == 1 end
+	c:w_value("zm_bootcamp", "back", yes and 1 or 0)
+	c:save()
+end
+function E.last_save()
+	local l = getFS():file_list_open_ex("$game_saves$", bit_or(FS.FS_ListFiles, FS.FS_RootOnly), "*" .. EXT)
+	l:Sort(FS.FS_sort_by_modif_down)
+	return l:Size() > 0 and l:GetAt(0):NameFull():sub(1, -#EXT - 1) or nil
+end
+function E.unpause() device():pause(false) end
+function E.text(id) return game.translate_string("ui_st_zm_camp_" .. id) end
+
+function installed()
+	return E.exists("$game_levels$", LEVEL .. "\\level") and E.exists("$game_spawn$", SPAWN .. ".spawn")
+end
+
+-- A new game can only be started from the main menu: disconnect and start in one go end the program. So the
+-- start waits until the level is gone; the scripts and the menu live on through a disconnect.
+local pending, frames = nil, 0
+local SETTLE = 20                  -- frames of the bare main menu before the start
+
+local function start(options)
+	pending, frames = options, 0
+	if E.in_game() then
+		E.unpause()
+		E.exec("disconnect")
+	end
+end
+
+-- Every frame of the main menu.
+function menu_frame()
+	if not pending or E.loaded() then return end
+	frames = frames + 1
+	if frames < SETTLE then return end
+	local o = pending
+	pending = nil
+	E.exec("main_menu off")
+	E.exec("start server(" .. o .. ") client(localhost)")
+end
+
+function enter()
+	if not installed() or E.in_camp() then return false end
+	if E.in_game() and E.alive() then
+		E.exec("save " .. SAVE)
+		E.back(true)
+	else
+		E.back(false)
+	end
+	start(SPAWN .. "/single/alife/new")
+	return true
+end
+
+-- Leaves the camp for a save, or for the main menu when there is none to go back to.
+function leave(name)
+	name = name or E.back() and SAVE
+	if name and E.exists("$game_saves$", name .. EXT) then
+		start(name .. "/single/alife/load")
+	else
+		E.unpause()
+		E.exec("disconnect")
+	end
+end
+
+-- What a console command becomes in the camp: nil = refused, true = as it is, false = done otherwise.
+function guard(cmd)
+	local c = tostring(cmd):match("^%s*(.-)%s*$")
+	local word, rest = c:lower():match("^(%S+)"), c:match("^%S+%s+(.+)$")
+	if word == "save" then return nil end
+	if word == "load" and rest then
+		leave(rest)
+		return false
+	end
+	if word == "load_last_save" then
+		leave(E.last_save())
+		return false
+	end
+	return true
+end
+
+-- The game's scripts give their commands through exec_console_cmd.
+local real = nil
+local function watch_commands()
+	if real then return end
+	real = _G.exec_console_cmd
+	_G.exec_console_cmd = function(cmd)
+		if E.in_camp() and guard(cmd) ~= true then return end
+		return real(cmd)
+	end
+end
+
+-- ----------------------------------------------------------------- the button
+local function on_menu(menu)
+	menu.zm_box = CUIMessageBoxEx()
+	menu:Register(menu.zm_box, "zm_camp_box")
+	menu:AddCallback("btn_zm_camp", ui_events.BUTTON_CLICKED, function()
+		menu.zm_box:InitMessageBox("message_box_yes_no")
+		menu.zm_box:SetText(E.text(E.in_camp() and "ask_leave" or E.in_game() and "ask_save" or "ask_enter"))
+		menu.zm_box:ShowDialog(true)
+	end, menu)
+	menu:AddCallback("zm_camp_box", ui_events.MESSAGE_BOX_YES_CLICKED, function()
+		if E.in_camp() then leave() else enter() end
+	end, menu)
+end
+
+local function watch_menu()
+	local class = ui_main_menu.main_menu
+	local base = class.Update
+	class.Update = function(self)
+		base(self)
+		menu_frame()
+	end
+end
+
+function on_game_start()
+	watch_menu()
+	watch_commands()
+	RegisterScriptCallback("main_menu_on_init", on_menu)
+	RegisterScriptCallback("on_before_save_input", function(flags)
+		if not E.in_camp() then return end
+		flags.ret = true
+		actor_menu.set_msg(1, E.text("no_saving"), 4)
+	end)
+	RegisterScriptCallback("on_before_load_input", function(dik, bind, flags)
+		if not E.in_camp() then return end
+		flags.ret = true
+		leave(E.last_save())
+	end)
+end

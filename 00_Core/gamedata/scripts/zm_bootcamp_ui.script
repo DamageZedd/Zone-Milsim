@@ -1,0 +1,83 @@
+--[[
+	Zone Milsim - Boot Camp: the instructor's words on screen (zm_bootcamp_ui)
+	A title, up to four lines and a bar at the upper centre. A HUD window without input;
+	what to show comes from zm_bootcamp_course.frame(): { title, lines = {}, part = 0..1 or nil }.
+--]]
+
+local HUD, SHOWN, failed = nil, false, false
+local X, Y, LINE_H, LINES = 512, 96, 19, 4
+
+class "ZmCampHud" (CUIScriptWnd)
+
+function ZmCampHud:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	local ok, r = pcall(utils_xml.screen_ratio)
+	self.r = ok and type(r) == "number" and r > 0 and r or 1
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_prompts.xml")
+	self.back, self.bar = xml:InitStatic("strip", self), xml:InitStatic("strip", self)
+	self.back:SetTextureColor(GetARGB(150, 0, 0, 0))
+	self.bar:SetTextureColor(GetARGB(220, 238, 196, 112))
+	self.text = {}
+	for i = 1, LINES + 1 do self.text[i] = { wnd = xml:InitTextWnd(i == 1 and "title" or "line", self), w = 0 } end
+	self:Draw(nil)
+end
+
+function ZmCampHud:__finalize() HUD, SHOWN = nil, false end
+
+local function put(wnd, x, y, w, h)
+	wnd:SetWndPos(vector2():set(x, y))
+	wnd:SetWndSize(vector2():set(w, h))
+end
+
+function ZmCampHud:Draw(f)
+	local n, w = 0, 0
+	for i, l in ipairs(self.text) do
+		local s = f and (i == 1 and f.title or i > 1 and f.lines[i - 1]) or nil
+		l.wnd:Show(s ~= nil)
+		if s then
+			if l.s ~= s then
+				l.s = s
+				l.wnd:SetText(s)
+				l.wnd:AdjustWidthToText()
+				l.w = l.wnd:GetWidth()
+			end
+			n, w = i, math.max(w, l.w)
+		end
+	end
+	self.back:Show(n > 0)
+	self.bar:Show(n > 0 and f.part ~= nil)
+	if n == 0 then return end
+	local left = X - w / 2 - 12 * self.r
+	put(self.back, left, Y - 6, w + 24 * self.r, n * LINE_H + 12)
+	for i = 1, n do self.text[i].wnd:SetWndPos(vector2():set(X - self.text[i].w / 2, Y + (i - 1) * LINE_H)) end
+	if f.part then put(self.bar, left, Y + n * LINE_H + 6, (w + 24 * self.r) * math.max(0, math.min(1, f.part)), 3) end
+end
+
+function ZmCampHud:Update()
+	CUIScriptWnd.Update(self)
+	if failed then return end
+	local ok, err = pcall(function() self:Draw(zm_bootcamp_course.frame()) end)
+	if not ok then
+		failed = true
+		zm_core.log("camp", "drawing stopped: %s", tostring(err))
+		pcall(function() self:Draw(nil) end)
+	end
+end
+
+function show(on)
+	if on == SHOWN or on and failed then return end
+	if on then
+		HUD = HUD or ZmCampHud()
+		get_hud():AddDialogToRender(HUD)
+	elseif HUD then
+		HUD:Draw(nil)
+		get_hud():RemoveDialogToRender(HUD)
+	end
+	SHOWN = on
+end
+
+function reset()
+	if HUD and SHOWN then pcall(function() get_hud():RemoveDialogToRender(HUD) end) end
+	HUD, SHOWN, failed = nil, false, false
+end

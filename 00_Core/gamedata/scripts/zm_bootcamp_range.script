@@ -1,0 +1,101 @@
+--[[
+	Zone Milsim - Boot Camp: the pop-up targets of the range (zm_bootcamp_range)
+
+	A target is a physic object whose plate hangs on a hinge. The motor of the hinge holds it upright; a bullet
+	of the player drops it, and after a while it comes up again, unless a lesson keeps it down.
+	Event for lessons: zm_core.on("camp_hit", function(e) end), e = { target, dist, zone = "head"/"torso", x, y }
+	with x, y = where on the plate, metres right of and above its middle as the shooter sees it.
+--]]
+
+local UP_AGAIN_MS = 4000
+local MOVE_MS = 1200               -- longest time a plate needs to rise or fall
+local RAISE = { 900, 4 }           -- force, speed (radians a second)
+local DROP = { 300, 7 }
+
+local targets = {}                 -- [object id] = { id, dist, state, t, stay }
+local order = {}
+
+local function plate(t)
+	local o = level.object_by_id(t.id)
+	local shell = o and o:get_physics_shell()
+	if not shell then return nil end
+	return shell:get_joint_by_bone_name("plate"), shell:get_element_by_bone_name("plate"), o
+end
+
+local function motor(t, force, speed)
+	local joint, element = plate(t)
+	if not joint then return false end
+	if element:is_fixed() then element:release_fixed() end
+	joint:set_max_force_and_velocity(force, speed, 0)
+	return true
+end
+
+function add(id, dist, stay)
+	local t = { id = id, dist = dist, state = "new", t = 0, stay = stay }
+	targets[id] = t
+	order[#order + 1] = t
+	return t
+end
+
+function all() return order end
+function get(id) return targets[id] end
+
+function raise(t)
+	if motor(t, RAISE[1], -RAISE[2]) then t.state, t.t = "rising", time_global() end
+end
+function drop(t)
+	if motor(t, DROP[1], DROP[2]) then t.state, t.t = "falling", time_global() end
+end
+
+-- Keeps every target down but those that `want` picks. Without `want`: free practice, all of them work by themselves.
+function only(want)
+	for _, t in ipairs(order) do
+		local on = want == nil or want(t) == true
+		t.stay = want ~= nil and not on
+		if on and (t.state == "down" or t.state == "falling") then raise(t) elseif not on and t.state ~= "down" then drop(t) end
+	end
+end
+
+local function where(t, p)
+	local _, _, o = plate(t)
+	if not (o and p) then return 0, 0 end
+	local c, d = o:bone_position("plate"), o:direction()
+	local dx, dz = p.x - c.x, p.z - c.z
+	return dz * d.x - dx * d.z, p.y - c.y - 0.508
+end
+
+function on_bullet_impact(b)
+	local t = b and b.parent_id == 0 and targets[tonumber(b.target_id) or -1]
+	if not t or t.state ~= "up" then return end
+	local x, y = where(t, b.position)
+	drop(t)
+	zm_core.emit("camp_hit", { target = t, dist = t.dist, zone = y > 0.252 and "head" or "torso", x = x, y = y })
+end
+
+local function step(now)
+	for _, t in ipairs(order) do
+		if t.state == "new" then
+			local joint, element = plate(t)
+			if joint then
+				element:fix()
+				t.state = "up"
+			end
+		elseif t.state == "rising" and now - t.t > MOVE_MS then
+			local joint, element = plate(t)
+			if joint then
+				joint:set_max_force_and_velocity(0, 0, 0)
+				element:fix()
+				t.state = "up"
+			end
+		elseif t.state == "falling" and now - t.t > MOVE_MS then
+			t.state, t.t = "down", now
+		elseif t.state == "down" and not t.stay and now - t.t > UP_AGAIN_MS then
+			raise(t)
+		end
+	end
+end
+
+function begin()
+	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
+	zm_core.tick("core", 100, step)
+end

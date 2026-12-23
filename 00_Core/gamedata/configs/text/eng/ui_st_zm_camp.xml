@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_camp_st_scopes">
+		<text>1  Scopes</text>
+	</string>
+	<string id="ui_st_zm_camp_st_range">
+		<text>2  Firing range</text>
+	</string>
+	<string id="ui_st_zm_camp_st_devices">
+		<text>3  Devices</text>
+	</string>
+	<string id="ui_st_zm_camp_about_scopes">
+		<text>Learn to dial a scope by hand and by its clicks.</text>
+	</string>
+	<string id="ui_st_zm_camp_about_range">
+		<text>Zero the rifle, read the miss, correct, hit out to 300 m.</text>
+	</string>
+	<string id="ui_st_zm_camp_about_devices">
+		<text>Laser, wind meter and ballistic computer: hits at long range.</text>
+	</string>
+	<string id="ui_st_zm_camp_begin">
+		<text>Begin the lesson</text>
+	</string>
+	<string id="ui_st_zm_camp_best">
+		<text>Best time: %.1f s</text>
+	</string>
+	<string id="ui_st_zm_camp_good">
+		<text>Good.</text>
+	</string>
+	<string id="ui_st_zm_camp_record">
+		<text>Drill passed in %.1f s. Your best time.</text>
+	</string>
+	<string id="ui_st_zm_camp_result">
+		<text>Drill passed in %.1f s. Your best: %.1f s.</text>
+	</string>
+	<string id="ui_st_zm_camp_up">
+		<text>up</text>
+	</string>
+	<string id="ui_st_zm_camp_left">
+		<text>left</text>
+	</string>
+	<string id="ui_st_zm_camp_right">
+		<text>right</text>
+	</string>
+	<string id="ui_st_zm_camp_low">
+		<text>low</text>
+	</string>
+	<string id="ui_st_zm_camp_high">
+		<text>high</text>
+	</string>
+	<string id="ui_st_zm_camp_head">
+		<text>head</text>
+	</string>
+	<string id="ui_st_zm_camp_torso">
+		<text>chest</text>
+	</string>
+	<string id="ui_st_zm_camp_impact">
+		<text>Impact: %s (mil).</text>
+	</string>
+	<string id="ui_st_zm_camp_centre">
+		<text>Impact: dead centre.</text>
+	</string>
+	<string id="ui_st_zm_camp_short">
+		<text>Short: the bullet struck the ground before the target.</text>
+	</string>
+	<string id="ui_st_zm_camp_hit">
+		<text>Hit at %d m, %s.</text>
+	</string>
+	<string id="ui_st_zm_camp_take_rifle">
+		<text>Take the scoped rifle into your hands.</text>
+	</string>
+	<string id="ui_st_zm_camp_aim">
+		<text>Look through the scope: [%s]. Turn the mouse wheel until you can read the marks.\nOne mark on the reticle is 1 mil: 10 cm at 100 m, 1 m at 1000 m.</text>
+	</string>
+	<string id="ui_st_zm_camp_dial_up">
+		<text>Tilt the scope to you: [%s]. Hold the left mouse button on the top dial and move the mouse.\nOne click is 0.1 mil, 10 clicks are one mark. Dial 1.4 up: 14 clicks.</text>
+	</string>
+	<string id="ui_st_zm_camp_dial_left">
+		<text>The dial on the side moves the impact left and right. Dial 0.6 left.</text>
+	</string>
+	<string id="ui_st_zm_camp_dial_back">
+		<text>Bring both dials back to 0.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_dials">
+		<text>Drill: dial %s.</text>
+	</string>
+	<string id="ui_st_zm_camp_paper">
+		<text>Go to the firing line. On the right stand paper targets; take one at 100 m.\nKneel and brace the rifle on the sandbags. Put three shots within 15 cm of its middle. The dials stay at 0: the rifle is zeroed at 100 m.</text>
+	</string>
+	<string id="ui_st_zm_camp_three_hundred">
+		<text>Now a steel target at 300 m, in the middle sector. The bullet falls on its way and will strike low.\nRead the miss, dial the same number on the scope, shoot again. Two hits.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_popups">
+		<text>Drill: knock down six targets, at 100, 200 and 300 m.</text>
+	</string>
+	<string id="ui_st_zm_camp_lase">
+		<text>Take the Vector 21 (binocular slot). Look through it: [%s]. Lase a target at 600 m, on the left: [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_wrong_range">
+		<text>%d m. The 600 m board is on the left side of the range.</text>
+	</string>
+	<string id="ui_st_zm_camp_wind">
+		<text>Put the Kestrel into the detector slot and hold it up beside the rifle: [%s]. It measures wind and air.</text>
+	</string>
+	<string id="ui_st_zm_camp_solve">
+		<text>The devices now know range, wind and rifle. Dial what they show: [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_wanted">
+		<text>Elevation %.1f, wind %s.</text>
+	</string>
+	<string id="ui_st_zm_camp_six_hundred">
+		<text>Lie down or brace the rifle. One hit at 600 m.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_long">
+		<text>Drill: one hit each at %d, %d and %d m.\nLase, read, dial, shoot.</text>
+	</string>
+	<string id="ui_st_zm_camp_menu">
+		<text>Milsim Boot Camp</text>
+	</string>
+	<string id="ui_st_zm_camp_ask_enter">
+		<text>Go to the Milsim Boot Camp?</text>
+	</string>
+	<string id="ui_st_zm_camp_ask_save">
+		<text>Go to the Milsim Boot Camp? Your game is saved first as\n&quot;zone milsim - before boot camp&quot;. Leaving the camp brings you back to it.</text>
+	</string>
+	<string id="ui_st_zm_camp_ask_leave">
+		<text>Leave the Milsim Boot Camp?</text>
+	</string>
+	<string id="ui_st_zm_camp_no_saving">
+		<text>The Boot Camp is not saved. Your best times are kept.</text>
+	</string>
+</string_table>

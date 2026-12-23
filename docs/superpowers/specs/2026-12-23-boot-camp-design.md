@@ -117,6 +117,26 @@ textures were found in the vanilla archives. Own: the signs (our text) and the g
 - Seen in game, day and night, 60 to 80 frames per second: gate, square, firing line, barracks, motor pool, helipad, street, kill house, tents.
 - Not done: grass for release. The local build takes the plants from the installed grass mod's file, which must not be shipped.
 
+## Lessons, targets and menus (built and played 2026-12-23)
+
+- **Targets:** 46 pop-ups from 100 to 1000 m (`tools/camp/make_target.py`: E-type silhouette, 49.5 x 101.6 cm, hinge driven like the game's doors), paper at
+  25, 50 and 100 m. A hit drops one in about 0.3 s, it rises after 4 s; head and chest are told apart. Far plates move on screen only while they are
+  drawn (through a scope); that is the engine saving work, the hinge itself always moves.
+- **Lessons** (`zm_bootcamp_course.script`): 1 Scopes, 2 Firing range, 3 Devices; use key at the board, last step is a timed drill, best times in the
+  option file. Played in game: 1 whole; 2 with real shots at the paper and bullets set on the pop-ups; 3 up to the wind, dialling and the hits only in the tests.
+- **Menus** (`modxml_zm_bootcamp.script`, `zm_bootcamp_menu.script`): the button is added while the menu is read. Tried with real clicks: running game,
+  camp, back in the same game with the same health, money and items; "player - autosave" and the settings unchanged. From the bare main menu: only the tests.
+- Learned the hard way:
+  - A spawn file in `spawns\\` is merged into every normal game by these Modded Exes, and then **no existing save loads**. It lies in `spawns\\zm_camp\\`.
+  - The other way round the whole Zone is merged into the camp (34 levels). It costs loading time; nothing was seen to go wrong by it.
+  - "load" from inside the camp ends the program; disconnect and start in one go too; so does switching the menu off from its own Update.
+  - The option file drops spaces from values.
+- `pack.py` writes everything itself now, the player's entry included; nothing is taken from the game's files.
+
+**Open:** grass for release (see above), so the level is not in the repository yet and the button stays hidden without it; lessons 4 to 9; the loading
+picture; bullets: with the game's drag (`air_resistance_k = 1`) a rifle bullet dies at 540 to 710 m, so the long drill uses 400, 500, 600 m. With 0.3, close to a
+real .300 Winchester Magnum, it would be 800, 900, 1000 m by itself. That changes every bullet in the game: for the user to decide.
+
 ## Getting in and out
 
 - Main menu: a "Boot Camp" entry starts the training game.
