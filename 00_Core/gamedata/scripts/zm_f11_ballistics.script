@@ -1127,6 +1127,19 @@ function calibrate_dsf(obs_range_m, obs_elev_mil, wpn_override)
 	return mfloor(dsf * 1000 + 0.5) / 1000, pred, prof
 end
 
+-- What is dialed on the scope of the rifle the devices work with, in mil. nil: no turrets.
+function get_dialed(prof)
+	local id = prof and prof.wpn_id or 0
+	local z = rawget(_G, "zm_f05_zeroing")
+	if id <= 0 or type(z) ~= "table" or type(z.can_dial) ~= "function" then return nil end
+	local ok, e, w = pcall(function()
+		local o = level.object_by_id(id)
+		if not (o and z.can_dial(o)) then return nil end
+		return z.get_turret(id)
+	end)
+	if ok and e then return e, w end
+end
+
 function apply_solution_to_turrets(pt)
 	pt = pt or last_solution
 	if not pt then return false end

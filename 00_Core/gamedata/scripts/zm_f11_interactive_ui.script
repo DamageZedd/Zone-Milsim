@@ -144,6 +144,18 @@ local K_GEAR_ITEMS = {
 	"Dial Scope Turrets",
 }
 
+-- Scope setting as "U2.3"
+function dialed_text(mil, plus, minus, ds)
+	local v = fmt_ang(mil, ds)
+	return sformat("%s%.1f", v < 0 and minus or plus, mabs(v))
+end
+
+-- Kestrel main screen: what the scope is set to now
+function dialed_line(prof, ds)
+	local e, w = zm_f11_ballistics.get_dialed(prof)
+	return e and sformat(" Scope %s %s", dialed_text(e, "U", "D", ds), dialed_text(w, "R", "L", ds)) or nil
+end
+
 function ZmKestrelProgramUI:__init()
 	self.sel_row = 1
 	self.status_msg = ""
@@ -472,7 +484,7 @@ function ZmKestrelProgramUI:Refresh()
 		end
 		local lines = {
 			sformat(" W %4.2f/%4.2f%s %s", mabs(w1), mabs(w2), wd, pt.transonic and "*M" or ""),
-			"--------------------",
+			dialed_line(prof, ds) or "--------------------",
 			sformat("%sTgt.%s %03dd %4d%s", sel(2), mk(ds.dir_auto), ds.prog_azim_deg, dist_v, du),
 			sformat("%sWind%s %2d:00 %.1f%s", sel(3), mk(ds.wind_auto), ds.prog_wind_clock, wspd_v, wu),
 			sformat(" %s %dm/s%s", prof.caliber:sub(1, 12), prof.mv, prof.trued and "*" or ""),
@@ -924,6 +936,11 @@ function ZmNomadProgramUI:Refresh()
 			sformat("Vel:%dm/s", mfloor(pt.rem_vel or 0)),
 			sformat("M:%.2f%s", pt.mach or 1.0, pt.transonic and "!" or ""),
 		}
+		local on_e, on_w = B.get_dialed(prof)
+		if on_e then                                 -- what the scope is set to now
+			left_lines[#left_lines + 1] = " On scope:"
+			right_lines[#right_lines + 1] = sformat("%s %s", dialed_text(on_e, "U", "D", ds), dialed_text(on_w, "R", "L", ds))
+		end
 		self.vga_left:SetText(table.concat(left_lines, "\\n"))
 		self.vga_right:SetText(table.concat(right_lines, "\\n"))
 	else

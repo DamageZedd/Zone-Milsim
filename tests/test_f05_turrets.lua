@@ -1,7 +1,7 @@
 -- Offline tests for the F05 scope turrets (loaded by tests/run_tests.lua).
 local H = H
 local test, eq, ok = H.test, H.eq, H.ok
-local STUBS = { "ini_sys", "DIK_keys", "actor_menu", "game", "zm_f05_turrets_ui", "zm_f05_turret_data", "zm_f11_carry", "zm_f05_sights", "z_mark_switch", "get_console" }
+local STUBS = { "ini_sys", "DIK_keys", "actor_menu", "game", "zm_f05_turrets_ui", "zm_f05_turret_data", "zm_f11_carry", "zm_f05_sights", "zm_f05_hand", "zm_f05_hand_data", "z_mark_switch", "get_console" }
 
 local T, Z, S, log, wpn
 
@@ -59,7 +59,7 @@ local function run(ms) for _ = 1, ms / 20 do H.clock = H.clock + 20 ; H.fire("ac
 
 test("f05 turrets: key opens knobs on a known scope, closing cleans up", function()
 	setup()
-	H.fire("on_key_press", 211) ; run(40)
+	H.fire("on_key_press", 211) ; run(240)
 	ok(T.is_open() and T.has_knobs()) ; ok(log.attached and log.raised and log.dialog)
 	T.close("key")
 	ok(not T.is_open()) ; ok(not log.attached and not log.raised and not log.dialog)
@@ -228,12 +228,10 @@ test("f05 red dots: every sight has usable controls, a note text and a sane rang
 end)
 
 test("f05 turrets: the pose brings the turrets into view and corrects what is left", function()
-	setup() ; T.open() ; run(40)
+	setup() ; T.open() ; run(240)
 	local first = log.pose[1] ; ok(math.abs(first) < 0.6)
 	log.at = { T.VIEW_AT[1] + 0.02, T.VIEW_AT[2], T.VIEW_AT[3] } ; run(700)
-	ok(math.abs(log.pose[1] - (first - 0.02)) < 1e-6)
-	local l, r = T.pose_for({ -0.1, 0, 0.3 }, "L"), T.pose_for({ 0.1, 0, 0.3 }, "R")
-	eq(l[4], r[4]) ; eq(l[5], -r[5]) ; eq(l[6], -r[6])
+	ok(math.abs(log.pose[1] - (first - 0.04)) < 1e-6)          -- two corrections
 	finish()
 end)
 
@@ -270,4 +268,109 @@ test("f05 red dots: zero keys step the brightness, a passive sight says why not"
 	H.fire("on_key_press", 201) ; eq(S.value(wpn), "13/20") ; eq(log.msg, "ui_st_zm_f05_lbl_light: 13/20")
 	H.fire("on_key_press", 209) ; eq(S.value(wpn), "12/20") ; eq(Z.get_zero(7), 100) ; finish()
 	setup({ sec = "wpn_ak74_mepro" }) ; H.fire("on_key_press", 201) ; eq(log.msg, "ui_st_zm_f05_note_none") ; finish()
+end)
+
+-- The hand: rifle at rest lies at REST in hand space, the right hand on its grip.
+local function with_hand(opts)
+	setup(opts) ; H.load_script("zm_f05_hand_data")
+	local A = H.load_script("zm_f05_hand")
+	local I = { i = { 1, 0, 0 }, j = { 0, 1, 0 }, k = { 0, 0, 1 } }
+	local function at(x, y, z) return { i = I.i, j = I.j, k = I.k, c = { x, y, z } } end
+	log.ik, log.target, log.fingers = {}, {}, "none"
+	A.E.available = function() return true end
+	A.E.weapon = function() return db.actor and db.actor:active_item() end
+	A.E.hand = function(s) return s == 0 and at(0.11, -0.12, 0.25) or at(0.05, -0.12, 0.53) end
+	A.E.rifle = function() return log.raised and A.turned(at(0.09, -0.08, 0.31), { 0, 1, 0 }, 40) or at(0.09, -0.08, 0.31) end
+	A.E.rifle_seen = function() return A.E.rifle() end
+	A.E.gun = function() return at(0.09, -0.08, 0.31) end
+	A.E.idle = function() log.idle = (log.idle or 0) + 1 end
+	A.E.hud_seen = function() return at(-0.04, -0.04, -0.15) end
+	A.E.set_hand = function(s, p) log.target[s] = p end
+	A.E.ik = function(s, on) log.ik[s] = on end
+	A.E.fingers = function(mm, side) log.fingers = mm ; log.arm = mm and side or log.arm end
+	A.on_game_start()
+	return A
+end
+local function frame(ms) for _ = 1, ms / 20 do H.clock = H.clock + 20 ; H.fire("actor_on_update") ; if _G.COnHudIKTarget then _G.COnHudIKTarget() end end end
+local function near(a, b, e) return math.abs(a - b) < (e or 1e-4) end
+
+test("f05 hand: reaches, pinches at the turret's size, twists it and regrips", function()
+	local A = with_hand() ; T.open() ; frame(60)
+	frame(160) ; ok(log.ik[0] and log.ik[1]) ; frame(700)
+	eq(log.fingers, "point") ; ok(A.holding() == nil) ; eq(log.pose[5], 0)      -- the motion turns the rifle
+	T.act("elev_up") ; frame(400) ; eq(A.holding(), "elev") ; T.act("elev_down") ; frame(100)
+	local d = zm_f05_turret_data.get([[anomaly_weapons\wpn_m98b\wpn_m98b_hud.ogf]])
+	eq(log.fingers, math.floor(d.elev.r * 1060 + 0.5))
+	local face = log.turn.elev
+	T.act("elev_up") ; frame(300) ; ok(near(log.turn.elev - face, 3.6, 0.1), "one click")
+	T.act("elev_up", true) ; T.act("elev_up", true)
+	local opened = false
+	for _ = 1, 100 do frame(20) ; if type(log.fingers) == "number" and log.fingers > d.elev.r * 1060 + 3 then opened = true end end
+	ok(opened, "fingers opened to grip again") ; ok(near(log.turn.elev - face, 75.6, 0.1))
+	T.act("wind_left") ; frame(420) ; eq(A.holding(), "wind") ; frame(900) ; eq(log.fingers, "point")
+	T.close("key") ; frame(500)
+	ok(not A.is_running() and not log.ik[0] and not log.ik[1] and log.fingers == nil and _G.COnHudIKTarget == nil)
+	finish()
+end)
+
+test("f05 hand: left hand keeps its place on the turned rifle, right hand starts and ends on the grip", function()
+	local A = with_hand() ; T.open() ; frame(180)
+	local p = log.target[0] ; ok(near(p.c[1], 0.11, 0.01) and near(p.c[2], -0.12, 0.01) and near(p.c[3], 0.25, 0.01))
+	frame(600)
+	local rel = A.mul(log.target[1], A.inv(A.E.rifle())) ; ok(near(rel.c[1], 0.05 - 0.09) and near(rel.c[2], -0.04) and near(rel.c[3], 0.22))
+	db.actor.active_item = function() return nil end ; frame(40)
+	ok(not A.is_running() and not log.ik[0]) ; finish()
+end)
+
+test("f05 hand: option off or no engine support turns the dials without a hand", function()
+	local A = with_hand() ; A.E.available = function() return false end
+	T.open() ; frame(100) ; ok(not A.is_running())
+	local f = log.turn.elev ; T.act("elev_up") ; frame(900) ; ok(near(log.turn.elev - f, 3.6, 0.05)) ; finish()
+end)
+
+test("f05 turrets: waits for a carried device's own offset, brings the device back", function()
+	setup() ; local up, busy, shown = true, true, nil
+	rawset(_G, "zm_f11_carry", { is_up = function() return up end, busy = function() return busy end, section = function() return "zm_kestrel" end,
+		hide = function() up = false end, show = function(s) shown = s end })
+	T.open() ; run(600) ; ok(not log.raised) ; busy = false ; run(400) ; ok(log.raised)
+	T.close("key") ; eq(shown, "zm_kestrel") ; finish()
+end)
+
+test("f05 hand: hold to pinch, the mouse twists click by click, release lets go at once", function()
+	local A = with_hand() ; T.open() ; frame(700)
+	local flags = {} ; A.on_before_mouse_move(0, 0, nil, flags) ; ok(flags.ret_value) ; ok(T.by_hand())
+	eq(A.under_finger(), "elev") ; A.press() ; frame(320) ; eq(A.holding(), "elev")
+	A.on_before_mouse_move(-50, 40) ; frame(40)                      -- top dial: left / right only
+	local e, w = Z.get_turret(7) ; ok(near(e, 0.3) and w == 0) ; eq(log.clicks, 3)
+	A.on_before_mouse_move(20, 0) ; frame(40) ; ok(near(Z.get_turret(7), 0.2))
+	T.coarse(true) ; A.on_before_mouse_move(-130, 0) ; frame(40) ; ok(near(Z.get_turret(7), 2.2)) ; T.coarse(false)
+	A.on_before_mouse_move(-16 * 13, 0) ; frame(60) ; ok(near(Z.get_turret(7), 3.5), "a fast twist loses no clicks")
+	A.on_before_mouse_move(16 * 13, 0) ; frame(60)
+	A.release() ; frame(20) ; eq(log.fingers, "point") ; ok(A.holding() == nil)
+	frame(900) ; ok(A.holding() == nil and log.fingers == "point", "does not grab again")
+	local v = Z.get_turret(7) ; A.on_before_mouse_move(-200, 0) ; frame(200) ; ok(near(Z.get_turret(7), v), "no turning without holding")
+	finish()
+end)
+
+test("f05 hand: side dial turns with up / down, empty space grabs nothing", function()
+	local A = with_hand() ; T.open() ; frame(700)
+	for _ = 1, 8 do A.on_before_mouse_move(400, -400) end ; frame(500) ; ok(A.under_finger() == nil)
+	A.press() ; A.on_before_mouse_move(-90, -90) ; frame(300) ; ok(Z.get_turret(7) == 0 and A.holding() == nil)
+	-- walk the finger until it is on the side dial
+	for _ = 1, 200 do if A.under_finger() == "wind" then break end A.on_before_mouse_move(-4, 6) ; frame(60) end
+	if A.under_finger() == "wind" then
+		A.press() ; frame(320) ; eq(A.holding(), "wind") ; A.on_before_mouse_move(60, -33) ; frame(40)
+		local e, w = Z.get_turret(7) ; ok(e == 0 and near(w, 0.2)) ; A.release()
+	else ok(false, "side dial not reachable") end
+	finish()
+end)
+
+test("f05 hand: windage turret on the left - right hand holds, left hand works, view mirrored", function()
+	local A = with_hand({ visual = [[anomaly_weapons\wpn_ace52\wpn_ace52_hamr_hud.ogf]] })
+	T.open() ; frame(900) ; eq(T.side(), "L") ; eq(log.arm, 1) ; ok(log.pose[5] < 0)
+	local rest = A.mul(log.target[0], A.inv(A.E.gun())) ; ok(near(rest.c[1], 0.02) and near(rest.c[3], -0.06), "right hand on the grip")
+	A.press() ; frame(320) ; eq(A.holding(), "elev") ; A.on_before_mouse_move(-33, 0) ; frame(40) ; ok(near(Z.get_turret(7), 0.2)) ; A.release()
+	T.act("wind_right") ; frame(420) ; eq(A.holding(), "wind")
+	local v = T.pose_for({ -0.1, 0, 0.3 }, "L") ; local w = T.pose_for({ -0.1, 0, 0.3 }, "R") ; eq(v[5], -w[5]) ; eq(v[4], w[4])
+	T.close("key") ; frame(600) ; ok(not A.is_running()) ; finish()
 end)

@@ -191,6 +191,7 @@ end
 -- ----------------------------------------------------------------- queries
 function supported(sec) return DATA[sec] ~= nil and zm_core.enabled(FID) and E.available() end
 function is_up() return s ~= nil and s.phase ~= "hide" end
+function busy() return s ~= nil end       -- also while it is being put away
 function section() return is_up() and s.sec or nil end
 -- The programmable device in the left hand, carried or drawn as a detector.
 function held_section()

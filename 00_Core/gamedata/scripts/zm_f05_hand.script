@@ -1,0 +1,388 @@
+--[[
+	Zone Milsim - F05 hand on the scope turrets (zm_f05_hand)
+
+	While the turrets are open one hand keeps holding the rifle and the mouse moves the other,
+	like on the devices. The right hand works the turrets; on scopes with the windage turret on
+	the left it stays on the grip and the left hand does it. The working hand points with
+	the index finger, a mouse button held on a turret pinches it, and moving the mouse then twists it click by click - left / right for the
+	turret on top, up / down for the one on the side. A wrist turns only so far, so on longer
+	turns the fingers open, go back and grip again.
+
+	How it works (needs the Modded Exes hand functions, without them the knobs turn alone):
+	- [zm_f05_dial_hud] motions on the working arm shape the fingers: pointing, and a pinch for
+	  every mm of turret radius (zm_hud_hands_f05_dial.omf).
+	- _G.COnHudIKTarget runs each frame after the hands are posed. The arm IK then takes the
+	  wrist to its place (zm_f05_hand_data).
+	- The player sees the side the windage turret is on. The right hand's motions turn the rifle
+	  there with the hands' gun bone, so that the arm itself stays out of the camera.
+	- A HUD offset moves the rifle and the right arm, but not the left arm. So a target for the
+	  right hand is worked out for the rifle at rest, one for the left for the rifle as shown.
+	  At rest it hangs on the hands' gun bone, which our motion moves. The holding
+	  hand's grip is taken once at the start, as our motion also overwrites that arm's pose.
+--]]
+
+local FID = "f05"
+local R_HAND, L_HAND, GUN = 26, 5, 21     -- bone ids in every HUD hands model
+local SEC = "zm_f05_dial_hud"
+local OMF = [[anomaly_weapons\hud_hands_animation\zm_hud_hands_f05_dial.omf]]
+local R_MIN, R_MAX = 5, 26                -- mm, pinch poses there are
+local OPEN_MM = 5                         -- the fingers open this much around the turret
+local FIT = 1.06                          -- same as the knob models
+local LIMIT = { elev = 18, windR = 22, windL = 22 }  -- deg, wrist travel to each side
+local REACH_MS, CHANGE_MS, HOME_MS = 430, 260, 330
+local GRIP_MS, BACK_MS = 90, 120
+local SETTLE_MS = 900                     -- the rifle has come up and stands still
+local LET_GO_MS = 450                     -- after a key press the hand lets go this much later
+local MIN_SPEED, GAIN = 110, 9            -- deg/s, and 1/s of what is left to turn
+local FAR = 72                            -- deg, more than this left: the turret also spins freely
+local LIFT = 0.02                         -- m, the hand's way to a turret bends outwards
+local MOVE = 0.00016                      -- m of fingertip per mouse count
+local COUNTS, COUNTS_MIL = 16, 60         -- mouse counts per 0.1 mil click, per whole mil (Shift)
+local FOLLOW = 22                         -- 1/s, how tightly the finger follows the mouse
+local HOVER = 0.012                       -- m in front of the turrets
+local GRAB = 0.022                        -- m around a turret that still counts as on it
+local EDGE = 0.045                        -- m the finger can go past the turrets
+
+local min, max, abs, sqrt, sin, cos, rad = math.min, math.max, math.abs, math.sqrt, math.sin, math.cos, math.rad
+local h = nil       -- running session
+local raw_x, raw_y = 0, 0
+local prev_hook = nil
+
+local function now() return zm_core.now() end
+local function clamp(v, a, b) return max(a, min(b, v)) end
+local function smooth(t) t = clamp(t, 0, 1) ; return t * t * (3 - 2 * t) end
+
+-- ----------------------------------------------------------------- rigid transforms
+-- { i, j, k, c }, each { x, y, z }; a point p goes to c + i*x + j*y + k*z
+local function dir(m, v)
+	return { m.i[1] * v[1] + m.j[1] * v[2] + m.k[1] * v[3], m.i[2] * v[1] + m.j[2] * v[2] + m.k[2] * v[3], m.i[3] * v[1] + m.j[3] * v[2] + m.k[3] * v[3] }
+end
+local function add(a, b) return { a[1] + b[1], a[2] + b[2], a[3] + b[3] } end
+local function dot(a, b) return a[1] * b[1] + a[2] * b[2] + a[3] * b[3] end
+-- a inside b
+function mul(a, b) return { i = dir(b, a.i), j = dir(b, a.j), k = dir(b, a.k), c = add(dir(b, a.c), b.c) } end
+function inv(m)
+	local r = { i = { m.i[1], m.j[1], m.k[1] }, j = { m.i[2], m.j[2], m.k[2] }, k = { m.i[3], m.j[3], m.k[3] } }
+	r.c = { -dot(m.i, m.c), -dot(m.j, m.c), -dot(m.k, m.c) }
+	return r
+end
+local function cross(a, b) return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] } end
+local function unit(a) local l = sqrt(dot(a, a)) ; return { a[1] / l, a[2] / l, a[3] / l } end
+local function mix(a, b, t) return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t } end
+
+-- Turn by deg around a unit axis through the origin.
+function turned(m, axis, deg)
+	local s, c = sin(rad(deg)), cos(rad(deg))
+	local function f(v)
+		local x, d = cross(axis, v), dot(axis, v) * (1 - c)
+		return { v[1] * c + x[1] * s + axis[1] * d, v[2] * c + x[2] * s + axis[2] * d, v[3] * c + x[3] * s + axis[3] * d }
+	end
+	return { i = f(m.i), j = f(m.j), k = f(m.k), c = f(m.c) }
+end
+
+-- Between two poses: turns around one axis, moves straight.
+function between(a, b, t)
+	if t <= 0 then return a elseif t >= 1 then return b end
+	-- rotation from a to b, as axis and angle
+	local ax = add(add(cross(a.i, b.i), cross(a.j, b.j)), cross(a.k, b.k))
+	local l = sqrt(dot(ax, ax))
+	local co = clamp((dot(a.i, b.i) + dot(a.j, b.j) + dot(a.k, b.k) - 1) / 2, -1, 1)
+	if l < 1e-6 then return { i = b.i, j = b.j, k = b.k, c = mix(a.c, b.c, t) } end
+	local r = turned({ i = a.i, j = a.j, k = a.k, c = { 0, 0, 0 } }, unit(ax), math.deg(math.acos(co)) * t)
+	r.c = mix(a.c, b.c, t)
+	return r
+end
+
+-- ----------------------------------------------------------------- engine adapter
+E = {}
+
+local function from(m) return { i = { m.i.x, m.i.y, m.i.z }, j = { m.j.x, m.j.y, m.j.z }, k = { m.k.x, m.k.y, m.k.z }, c = { m.c.x, m.c.y, m.c.z } } end
+
+function E.available()
+	if not (type(game) == "table" and type(game.play_hud_motion) == "function" and type(game.stop_hud_motion) == "function"
+		and level_input ~= nil and level_input.on_mouse_move ~= nil
+		and type(hud_adjust) == "table" and type(hud_adjust.hands_bone_anim_pos) == "function"
+		and type(hud_adjust.set_hand_target_transform) == "function" and type(hud_adjust.set_arm_ik_enabled) == "function"
+		and type(hud_adjust.get_hud_transform) == "function") then return false end
+	local ok, r = pcall(function() return getFS():exist("$game_meshes$", OMF) ~= nil and ini_sys:section_exist(SEC) end)
+	return ok and r
+end
+-- Poses in hand space. side: 0 right, 1 left.
+function E.hand(side) return from(hud_adjust.hands_bone_anim_pos(side == 1 and L_HAND or R_HAND)) end
+function E.gun() return from(hud_adjust.hands_bone_anim_pos(GUN)) end
+function E.rifle(w, bone) return mul(from(w:bone_transform(bone, true)), inv(from(hud_adjust.get_hud_transform()))) end
+function E.set_hand(side, p)
+	local m = hud_adjust.hands_bone_anim_pos(side == 1 and L_HAND or R_HAND)
+	m.i, m.j, m.k, m.c = vector():set(p.i[1], p.i[2], p.i[3]), vector():set(p.j[1], p.j[2], p.j[3]), vector():set(p.k[1], p.k[2], p.k[3]), vector():set(p.c[1], p.c[2], p.c[3])
+	hud_adjust.set_hand_target_transform(side, m)
+end
+function E.ik(side, on)
+	hud_adjust.set_arm_ik_enabled(side, on)
+	if not on and type(hud_adjust.set_hand_target_enabled) == "function" then hud_adjust.set_hand_target_enabled(side, false) end
+end
+-- mm = pinch, "point", nil = the weapon's own motion again
+function E.fingers(mm, side)
+	if mm then game.play_hud_motion(side == 1 and 1 or 2, SEC, "anm_" .. (side == 1 and "l_" or "") .. (type(mm) == "number" and string.format("r%02d", mm) or "point"), true, 1)
+	else game.stop_hud_motion() end
+end
+-- In camera space: right, up, forward.
+local function seen(m)
+	local d = device()
+	local function v(a) return { a.x, a.y, a.z } end
+	return mul(from(m), inv({ i = v(d.cam_right), j = v(d.cam_top), k = v(d.cam_dir), c = v(d.cam_pos) }))
+end
+function E.rifle_seen(w, bone) return seen(w:bone_transform(bone, true)) end
+function E.hud_seen() return seen(hud_adjust.get_hud_transform()) end
+-- Back to the weapon's idle; after our motion the arms stay as they were otherwise.
+function E.idle(w) pcall(function() w:switch_state(0) end) end
+function E.weapon() return db.actor and db.actor:active_item() end
+
+-- ----------------------------------------------------------------- where the hand goes
+local AXIS = { elev = { 0, 1, 0 }, windR = { 1, 0, 0 }, windL = { -1, 0, 0 } }
+local function kind(k) return k == "elev" and "elev" or ("wind" .. h.data.side) end
+local function row(name, mm) local v = zm_f05_hand_data[h.side == 1 and "D_L" or "D"][name][mm] ; return { i = { v[1], v[2], v[3] }, j = { v[4], v[5], v[6] }, k = { v[7], v[8], v[9] }, c = { v[10], v[11], v[12] } } end
+local function size(k) return clamp(math.floor(h.data[k].r * FIT * 1000 + 0.5), R_MIN, R_MAX) end
+
+-- Wrist pose on turret k in the rifle's frame. deg = wrist turn, grip 0 open .. 1 closed.
+function wrist_at(k, deg, grip)
+	local n, d, mm = kind(k), h.data[k], size(k)
+	local ax = AXIS[n]
+	local p = turned(between(row(n, min(R_MAX, mm + OPEN_MM)), row(n, mm), grip), ax, deg)
+	local top = d.h * FIT
+	p.c = { p.c[1] + d.x + ax[1] * top, p.c[2] + d.y + ax[2] * top, p.c[3] + d.z + ax[3] * top }
+	return p
+end
+
+local function point(m, v) return add(dir(m, v), m.c) end
+
+-- Middle of turret k's grip, in camera space, and its radius.
+local function seen_turret(k)
+	local d, ax = h.data[k], AXIS[kind(k)]
+	local l = d.h * FIT * 0.65
+	return point(h.seen, { d.x + ax[1] * l, d.y + ax[2] * l, d.z + ax[3] * l }), d.r * FIT
+end
+
+-- Wrist pose with the fingertip at x, y (camera space) just in front of the turrets.
+local function wrist_pointing(x, y)
+	local e, re = seen_turret("elev")
+	local w, rw = seen_turret("wind")
+	local a = 1 / ((x - e[1]) ^ 2 + (y - e[2]) ^ 2 + 1e-5)
+	local b = 1 / ((x - w[1]) ^ 2 + (y - w[2]) ^ 2 + 1e-5)
+	local z = ((e[3] - re) * a + (w[3] - rw) * b) / (a + b) - HOVER
+	local v = zm_f05_hand_data[h.side == 1 and "POINT_L" or "POINT"]
+	local p = { i = { v[1], v[2], v[3] }, j = { v[4], v[5], v[6] }, k = { v[7], v[8], v[9] } }
+	p.c = add(point(inv(h.seen), { x, y, z }), { v[10], v[11], v[12] })
+	return p
+end
+
+-- The middle between the turrets in camera space once our motion has turned the rifle, nil when
+-- it does not (the left hand's motions leave the gun bone alone).
+function turned_mid()
+	if not h or h.side == 1 then return nil end
+	local g, e, w = zm_f05_hand_data.GUN, h.data.elev, h.data.wind
+	local rifle = mul(h.link, { i = { g[1], g[2], g[3] }, j = { g[4], g[5], g[6] }, k = { g[7], g[8], g[9] }, c = { g[10], g[11], g[12] } })
+	return point(mul(rifle, E.hud_seen()), { (e.x + w.x) / 2, (e.y + w.y) / 2, (e.z + w.z) / 2 })
+end
+
+-- Turret under the fingertip.
+function under_finger()
+	if not (h and h.seen) then return nil end
+	local best, bd
+	for _, k in ipairs({ "elev", "wind" }) do
+		local c, rad_ = seen_turret(k)
+		local d = sqrt((h.x - c[1]) ^ 2 + (h.y - c[2]) ^ 2) - rad_
+		if d < GRAB and (not bd or d < bd) then best, bd = k, d end
+	end
+	return best
+end
+
+local function fingers(mm) if h.mm ~= mm then h.mm = mm ; E.fingers(mm, h.side) end end
+local function open_mm(k) return min(R_MAX, size(k) + OPEN_MM) end
+
+-- ----------------------------------------------------------------- session
+function is_running() return h ~= nil end
+function holding() return h and h.phase == "hold" and h.k or nil end
+function supported() return zm_core.cfg(FID, "hand") ~= false and E.available() end
+
+-- Each frame, after the engine has posed the hands.
+local function hook()
+	if type(prev_hook) == "function" then prev_hook() end
+	if not h then return end
+	local w = E.weapon()
+	if not w or w:id() ~= h.id then return end
+	local right, left = h.cur, h.hold
+	if h.side == 1 then right, left = left, right end
+	E.set_hand(0, mul(right, mul(h.link, E.gun())))
+	E.set_hand(1, mul(left, E.rifle(w, h.data.bone)))
+end
+
+-- A moment before start: ends any fidgeting, so the hands are where they belong.
+function ready(w) if supported() then E.idle(w) end end
+
+-- The rifle must be at rest, without a HUD offset.
+function start(w, data)
+	finish()
+	if not supported() then return false end
+	h = { id = w:id(), data = data, phase = "grip", deg = 0, grip = 0, last = now(), t0 = now() }
+	local rifle = E.rifle(w, data.bone)
+	h.link = mul(rifle, inv(E.gun()))
+	h.side = data.side == "L" and 1 or 0    -- the hand that works
+	h.hold = mul(E.hand(1 - h.side), inv(rifle))
+	h.home = mul(E.hand(h.side), inv(rifle))             -- where the working hand held the rifle
+	h.cur = h.home
+	raw_x, raw_y = 0, 0
+	E.ik(0, true) ; E.ik(1, true)
+	if _G.COnHudIKTarget ~= hook then
+		prev_hook = _G.COnHudIKTarget
+		_G.COnHudIKTarget = hook
+	end
+	return true
+end
+
+function finish()
+	if not h then return end
+	local id = h.id
+	h = nil
+	pcall(E.fingers, nil)
+	local w = E.weapon()
+	if w and w:id() == id then E.idle(w) end
+	pcall(E.ik, 0, false) ; pcall(E.ik, 1, false)
+	if _G.COnHudIKTarget == hook then _G.COnHudIKTarget = prev_hook ; prev_hook = nil end
+end
+
+function stop(at_once)
+	if not h then return end
+	if at_once then return finish() end
+	-- also from the grip: the left hand stays on the rifle until the HUD offset is gone
+	h.want, h.phase, h.t, h.from, h.ms = nil, "home", now(), h.cur, HOME_MS
+end
+
+function want(k) if h and h.phase ~= "home" then h.want = k end end
+
+local function go(k, t, ms)
+	h.phase, h.k, h.t, h.ms, h.from, h.deg, h.grip = "reach", k, t, ms, h.cur, 0, 0
+	fingers(k == "point" and "point" or open_mm(k))
+end
+
+-- ----------------------------------------------------------------- mouse
+function on_before_mouse_move(x, y, dis, flags)
+	if not h or h.phase == "home" then return end
+	raw_x, raw_y = raw_x + x, raw_y + y
+	if flags then flags.ret_value = true end      -- used here, do not turn the view
+end
+
+function press()
+	local k = h and h.phase ~= "home" and under_finger()
+	if not k then return end
+	h.mouse, h.want, h.acc, h.loose = k, k, 0, nil
+end
+function release()
+	if not (h and h.mouse) then return end
+	h.loose, h.loose_t = h.mouse, now()    -- clicks still to be shown: the knob finishes them alone
+	h.mouse, h.want = nil, "point"
+end
+
+-- Clicks the mouse has asked for since the last call: turret, whole number (+ = up / right).
+function steps(coarse)
+	if not (h and h.mouse and h.k == h.mouse and h.phase ~= "reach") then return nil end
+	local c = coarse and COUNTS_MIL or COUNTS
+	local n = h.acc / c
+	n = clamp(n < 0 and math.ceil(n) or math.floor(n), -10, 10)      -- the rest comes next frame
+	h.acc = h.acc - n * c
+	return h.mouse, n
+end
+
+-- What the hand turns turret k by now, of the left degrees. nil: no hand, turn it without.
+function turn(k, left, dt)
+	if not h or h.phase == "home" then return nil end
+	if h.loose == k then
+		if now() - h.loose_t < 120 then h.loose_t = now() ; return nil end
+		h.loose = nil
+	end
+	h.want, h.busy = k, now()
+	if h.phase ~= "hold" or h.k ~= k then return 0 end
+	local lim = LIMIT[kind(k)]
+	local free = abs(left) > FAR and left * min(1, dt / 150) or 0
+	local v = max(MIN_SPEED, abs(left) * GAIN) * dt / 1000
+	local d = clamp(left - free, -v, v)
+	if abs(h.deg + d) > lim and d * h.deg > 0 then      -- the wrist is at its end: grip again
+		h.phase, h.t, h.back_from, h.back_to = "regrip", now(), h.deg, (d > 0 and -1 or 1) * lim * 0.9
+		fingers(open_mm(k))
+		return free
+	end
+	h.deg = h.deg + d
+	return d + free
+end
+
+function update()
+	if not h then return end
+	local t = now()
+	local w = E.weapon()
+	if not w or w:id() ~= h.id then return finish() end
+	local u = h.t and (t - h.t) or 0
+	local dt = clamp((t - h.last) / 1000, 0, 0.1)
+	h.last = t
+	h.seen = E.rifle_seen(w, h.data.bone)
+	local mx, my = raw_x, raw_y
+	raw_x, raw_y = 0, 0
+	local e, wi = seen_turret("elev"), seen_turret("wind")
+	if not h.placed then       -- starts beside the top turret, once the rifle has come up
+		h.tx, h.ty = e[1], e[2] + 0.018 ; h.x, h.y = h.tx, h.ty
+		h.placed = t - h.t0 > SETTLE_MS or h.phase == "free" and (mx ~= 0 or my ~= 0)
+	end
+	if h.mouse then
+		-- the near side of the turret goes with the mouse
+		local go_ = h.mouse == "elev" and -mx or (h.data.side == "L" and my or -my)
+		if h.k == h.mouse and h.phase ~= "reach" then h.acc = h.acc + go_ * (zm_core.cfg(FID, "twist_invert") and -1 or 1) end
+	elseif h.phase == "free" then
+		local g = MOVE * (tonumber(zm_core.cfg("f11", "finger_speed")) or 1)
+		h.tx, h.ty = h.tx + mx * g, h.ty - my * g
+	end
+	h.tx = clamp(h.tx, min(e[1], wi[1]) - EDGE, max(e[1], wi[1]) + EDGE)
+	h.ty = clamp(h.ty, min(e[2], wi[2]) - EDGE, max(e[2], wi[2]) + EDGE)
+	local f = 1 - math.exp(-FOLLOW * dt)
+	h.x, h.y = h.x + (h.tx - h.x) * f, h.y + (h.ty - h.y) * f
+	if not h.mouse and h.want and h.want ~= "point" and t - (h.busy or 0) > LET_GO_MS then h.want = "point" end
+	if h.phase == "grip" then
+		if h.want then go(h.want, t, REACH_MS) end
+	elseif h.phase == "reach" then
+		if h.want and h.want ~= h.k then return go(h.want, t, CHANGE_MS) end
+		local q = smooth(u / h.ms)
+		if h.k == "point" then
+			h.cur = between(h.from, wrist_pointing(h.x, h.y), q)
+			if u >= h.ms then h.phase = "free" end
+			return
+		end
+		if u >= h.ms - GRIP_MS then fingers(size(h.k)) end
+		h.grip = clamp((u - h.ms + GRIP_MS) / GRIP_MS, 0, 1)
+		h.cur = between(h.from, wrist_at(h.k, 0, h.grip), q)
+		local a, l = AXIS[kind(h.k)], LIFT * sin(math.pi * q)
+		h.cur = { i = h.cur.i, j = h.cur.j, k = h.cur.k, c = { h.cur.c[1] + a[1] * l, h.cur.c[2] + a[2] * l, h.cur.c[3] + a[3] * l } }
+		if u >= h.ms then h.phase = "hold" end
+	elseif h.phase == "free" then
+		if h.want and h.want ~= "point" then return go(h.want, t, CHANGE_MS) end
+		h.cur = wrist_pointing(h.x, h.y)
+	elseif h.phase == "hold" then
+		if h.want and h.want ~= h.k then return go(h.want, t, CHANGE_MS) end
+		h.cur = wrist_at(h.k, h.deg, 1)
+	elseif h.phase == "regrip" then
+		if h.want ~= h.k then return go(h.want, t, CHANGE_MS) end
+		if u >= GRIP_MS + BACK_MS then fingers(size(h.k)) end
+		h.deg = h.back_from + (h.back_to - h.back_from) * smooth((u - GRIP_MS * 0.6) / BACK_MS)
+		h.grip = max(1 - u / GRIP_MS, (u - GRIP_MS - BACK_MS) / GRIP_MS)
+		h.cur = wrist_at(h.k, h.deg, clamp(h.grip, 0, 1))
+		if u >= 2 * GRIP_MS + BACK_MS then h.phase = "hold" end
+	elseif h.phase == "home" then
+		h.cur = between(h.from, h.home, smooth(u / h.ms))
+		if u >= h.ms + 40 then finish() end
+	end
+end
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", update)
+	if level_input ~= nil and level_input.on_mouse_move ~= nil then
+		RegisterScriptCallback("on_before_mouse_move", on_before_mouse_move)
+	end
+	RegisterScriptCallback("actor_on_net_destroy", finish)
+	RegisterScriptCallback("actor_on_before_death", finish)
+end
