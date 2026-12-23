@@ -223,7 +223,7 @@ test file, per test, and clean them up. Lua 5.1 lives in `C:\Program Files (x86)
 | MO2 / GAMMA | `C:\GAMMA` (profile `GAMMA HUDLESS`) |
 | Game + Modded Exes | `C:\Anomaly` |
 | Vanilla scripts / configs | `C:\Anomaly\unpacked_scripts\scripts`, `C:\Anomaly\unpacked_configs\configs` |
-| Log | `C:\Anomaly\appdata\logs\xray_hocke.log` |
+| Log | `C:\Anomaly\appdata\logs\xray_<user>.log` |
 | BHS | `C:\GAMMA\mods\184- Body Health System - Grokitach` |
 | MCM | `C:\GAMMA\mods\109- MCM Mod Configuration Menu - RavenAscendant` |
 | Dynamic Suppression (disabled) | `C:\GAMMA\mods\xx-Dynamic Suppression - Victor` |

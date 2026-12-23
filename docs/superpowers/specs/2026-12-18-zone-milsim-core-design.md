@@ -66,7 +66,7 @@ Anti-goals
 | Game root (Modded Exes in `bin\`, DX11/DX12 binaries dated 2026-12-16/17) | `C:\Anomaly` |
 | Unpacked vanilla scripts (API reference) | `C:\Anomaly\unpacked_scripts\scripts` (414 files: `_g.script`, `axr_main.script`, `xr_wounded.script`, ...) |
 | Unpacked vanilla configs | `C:\Anomaly\unpacked_configs\configs` |
-| Game log | `C:\Anomaly\appdata\logs\xray_hocke.log` (newest `xray_*.log`) |
+| Game log | `C:\Anomaly\appdata\logs\xray_<user>.log` (newest `xray_*.log`) |
 | Body Health System | `C:\GAMMA\mods\184- Body Health System - Grokitach\gamedata\scripts\zzz_player_injuries.script` |
 | MCM | `C:\GAMMA\mods\109- MCM Mod Configuration Menu - RavenAscendant` |
 | Dynamic Suppression (Victor) | `C:\GAMMA\mods\xx-Dynamic Suppression - Victor` — **installed but disabled** in active profile |

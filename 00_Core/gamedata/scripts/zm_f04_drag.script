@@ -96,8 +96,14 @@ end
 
 -- The game's pose controller answers every end of a motion with its own kneeling pose. While he
 -- is dragged it does not hear about motions.
+local QUIET = { "set_state", "set_control", "update_anim" }
+local function nothing() end
 function E.hush(npc)
 	try(function() npc:set_callback(callback.script_animation) end)
+	try(function()
+		local an = db.storage[npc:id()].state_mgr.animation
+		for i = 1, #QUIET do an[QUIET[i]] = nothing end      -- on this one object, the class stays as it is
+	end)
 end
 
 -- Hands the body back to the game's own wounded animation.
@@ -105,6 +111,7 @@ function E.let_animate(npc)
 	try(function() npc:clear_animations() end)
 	try(function()
 		local sm = db.storage[npc:id()].state_mgr
+		for i = 1, #QUIET do sm.animation[QUIET[i]] = nil end
 		sm.animation.states.current_state = nil      -- it still believes in the pose from before
 		sm.animation.states.anim_marker = nil
 		sm.animation:set_control()
@@ -133,10 +140,17 @@ function E.anim_hands(speed)
 		pcall(game.play_hud_motion, 2, HUD_SECTION, MOTIONS.pull.hud, false, speed)
 	end
 end
--- The wounded script may clear his motions: put the current one back when none is left.
+-- Puts the motion back when none is left, or when he is upright although he should be lying
+-- (somebody else gave him another pose).
+local LYING_M = 0.75
 function E.keep_anim(npc, phase)
-	E.hush(npc)
-	try(function() if npc:animation_count() == 0 then npc:add_animation(MOTIONS[phase].npc, true, false) end end)
+	try(function()
+		local h, f = npc:bone_position("bip01_head"), npc:bone_position("bip01_l_foot")
+		if npc:animation_count() > 0 and h.y - f.y < LYING_M then return end
+		E.hush(npc)
+		npc:clear_animations()
+		npc:add_animation(MOTIONS[phase].npc, true, false)
+	end)
 end
 
 -- Actor root position and heading (radians, 0 = +Z).
@@ -396,7 +410,10 @@ local function step(t_now)
 	if c.animated then
 		local turn = c.phase == "grab" and c.from_yaw * (1 - smoothstep((t_now - c.phase_t) / EASE_MS)) or 0
 		E.face(npc, xf.h + turn)
-		if c.phase == "pull" then E.keep_anim(npc, "pull") end
+		if c.phase == "pull" and t_now - c.phase_t > 400 and t_now >= (c.keep_t or 0) then
+			c.keep_t = t_now + 200
+			E.keep_anim(npc, "pull")
+		end
 	end
 	local want = to_world(xf, x, y, z)
 	E.place(npc, want)
