@@ -1312,12 +1312,22 @@ function check_weapon_rest()
 			down_vec = { x = 0, y = -1, z = 0 }
 		end
 	end
-	local ok, dist = pcall(function()
-		local pick = ray_pick(dev.cam_pos, down_vec, 0.9, flags, a)
-		return pick:query() and pick:get_distance() or nil
-	end)
+	local function below(pos, reach)
+		local ok, dist = pcall(function()
+			local pick = ray_pick(pos, down_vec, reach + 0.15, flags, a)
+			return pick:query() and pick:get_distance() or nil
+		end)
+		return ok and type(dist) == "number" and dist > 0.05 and dist <= reach
+	end
 	local was = rested
-	rested = ok and type(dist) == "number" and dist > 0.05 and dist <= 0.75
+	rested = below(dev.cam_pos, 0.75)        -- low on the ground
+	if not rested and vector ~= nil then     -- or a wall, sill or rock under the fore-end
+		local f, p = dev.cam_dir, dev.cam_pos
+		for _, d in ipairs({ 0.45, 0.7 }) do
+			local ok_p, pos = pcall(function() return vector():set(p.x + f.x * d, p.y + f.y * d, p.z + f.z * d) end)
+			if ok_p and pos and below(pos, 0.4) then rested = true break end
+		end
+	end
 	if rested ~= was then
 		zm_core.emit("f11_rested_changed", rested)
 		if rested then hud_msg(gt("ui_st_zm_f11_rested"), 2) end

@@ -122,6 +122,11 @@ test("f11 weapon resting activates when zoomed near support surface", function()
 	setup({ zoomed = true, ray_dist = 0.45 })
 	ok(zm_f11_ballistics.check_weapon_rest(), "braced on surface")
 	ok(zm_f11_ballistics.is_rested(), "is_rested true")
+	-- a wall in front, its top 0.3 m under the barrel; nothing under the eye
+	ray_pick = function(pos) return { query = function() return true end, get_distance = function() return pos.z and pos.z > 0.4 and 0.3 or 1.6 end } end
+	ok(zm_f11_ballistics.check_weapon_rest(), "on cover")
+	ray_pick = function(pos) return { query = function() return true end, get_distance = function() return pos.z and pos.z > 0.4 and 0.8 or 1.6 end } end
+	eq(zm_f11_ballistics.check_weapon_rest(), false, "too far below")
 	done()
 end)
 
