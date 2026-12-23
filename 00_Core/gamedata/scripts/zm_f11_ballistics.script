@@ -26,7 +26,7 @@ local LAT_RAD = 51.4 * PI / 180
 local EARTH_OMEGA = 7.2921159e-5
 local STD_DENSITY = 1.225 -- kg/m^3 at 15 C, 1013.25 hPa
 local STD_TEMP_C = 15.0
-local DEFAULT_GRAVITY = 19.62
+local DEFAULT_GRAVITY = 9.81 -- bullet_manager.gravity_const
 local DEFAULT_AIR_K = 0.3
 
 local DEFAULT_KEY_DOPE    = (DIK_keys ~= nil and DIK_keys.DIK_K) or 37
@@ -35,21 +35,37 @@ local DEFAULT_KEY_SOLVER  = (DIK_keys ~= nil and DIK_keys.DIK_U) or 22
 local DEFAULT_KEY_PROGRAM = (DIK_keys ~= nil and DIK_keys.DIK_H) or 35
 
 -- Real-world milsim cartridge ballistic reference table (matched by ammo section substring)
+-- Matched against the ammo's displayed name first (mods rename cartridges), then its section.
 local CALIBER_DB = {
-	{ pat = "338",     label = ".338 Lapua",   gr = 250, bc_g1 = 0.675, twist = "1:9.3 R",  air_k_mult = 0.72, std_mv = 905 },
-	{ pat = "300",     label = ".300 WinMag",  gr = 215, bc_g1 = 0.585, twist = "1:10 R",   air_k_mult = 0.78, std_mv = 885 },
-	{ pat = "50_bmg",  label = ".50 BMG",      gr = 660, bc_g1 = 0.670, twist = "1:15 R",   air_k_mult = 0.70, std_mv = 890 },
-	{ pat = "12.7x55", label = "12.7x55 STs",  gr = 510, bc_g1 = 0.420, twist = "1:10 R",   air_k_mult = 0.96, std_mv = 295 },
-	{ pat = "7.62x54", label = "7.62x54R",     gr = 152, bc_g1 = 0.480, twist = "1:9.4 R",  air_k_mult = 0.86, std_mv = 830 },
-	{ pat = "7.62x51", label = "7.62x51 NATO", gr = 175, bc_g1 = 0.496, twist = "1:10 R",   air_k_mult = 0.84, std_mv = 805 },
-	{ pat = "7.92x",   label = "7.92x57",      gr = 196, bc_g1 = 0.455, twist = "1:9.4 R",  air_k_mult = 0.88, std_mv = 760 },
-	{ pat = "7.62x39", label = "7.62x39",      gr = 123, bc_g1 = 0.295, twist = "1:9.4 R",  air_k_mult = 1.12, std_mv = 715 },
-	{ pat = "5.56x45", label = "5.56x45 NATO", gr = 77,  bc_g1 = 0.362, twist = "1:7 R",    air_k_mult = 0.98, std_mv = 855 },
-	{ pat = "5.45x39", label = "5.45x39",      gr = 53,  bc_g1 = 0.351, twist = "1:7.8 R",  air_k_mult = 1.00, std_mv = 880 },
-	{ pat = "9x39",    label = "9x39 SP-6",    gr = 250, bc_g1 = 0.330, twist = "1:8 R",    air_k_mult = 1.15, std_mv = 295 },
-	{ pat = "9x19",    label = "9x19 Para",    gr = 124, bc_g1 = 0.145, twist = "1:10 R",   air_k_mult = 1.35, std_mv = 360 },
-	{ pat = "11.43",   label = ".45 ACP",      gr = 230, bc_g1 = 0.195, twist = "1:16 R",   air_k_mult = 1.30, std_mv = 260 },
-	{ pat = "12x7",    label = "12ga Slug",    gr = 437, bc_g1 = 0.110, twist = "Smooth",   air_k_mult = 1.55, std_mv = 430 },
+	{ pat = "338 lap", label = ".338 Lapua",   gr = 250, bc_g1 = 0.675, twist = "1:9.3 R",  std_mv = 905 },
+	{ pat = "338 fed", label = ".338 Federal", gr = 200, bc_g1 = 0.450, twist = "1:10 R",   std_mv = 805 },
+	{ pat = "338_fed", label = ".338 Federal", gr = 200, bc_g1 = 0.450, twist = "1:10 R",   std_mv = 805 },
+	{ pat = "338",     label = ".338 Lapua",   gr = 250, bc_g1 = 0.675, twist = "1:9.3 R",  std_mv = 905 },
+	{ pat = "300 win", label = ".300 WinMag",  gr = 215, bc_g1 = 0.585, twist = "1:10 R",   std_mv = 885 },
+	{ pat = "magnum_300", label = ".300 WinMag", gr = 215, bc_g1 = 0.585, twist = "1:10 R", std_mv = 885 },
+	{ pat = "50 bmg",  label = ".50 BMG",      gr = 660, bc_g1 = 0.670, twist = "1:15 R",   std_mv = 890 },
+	{ pat = "50_bmg",  label = ".50 BMG",      gr = 660, bc_g1 = 0.670, twist = "1:15 R",   std_mv = 890 },
+	{ pat = "12.7x55", label = "12.7x55 STs",  gr = 510, bc_g1 = 0.420, twist = "1:10 R",   std_mv = 295 },
+	{ pat = "7.62x54", label = "7.62x54R",     gr = 152, bc_g1 = 0.480, twist = "1:9.4 R",  std_mv = 830 },
+	{ pat = "pkm",     label = "7.62x54R",     gr = 152, bc_g1 = 0.480, twist = "1:9.4 R",  std_mv = 830 },
+	{ pat = "7.62x51", label = "7.62x51 NATO", gr = 175, bc_g1 = 0.496, twist = "1:10 R",   std_mv = 805 },
+	{ pat = "7.92x57", label = "7.92x57",      gr = 196, bc_g1 = 0.455, twist = "1:9.4 R",  std_mv = 760 },
+	{ pat = "7.92x33", label = "7.92x33",      gr = 125, bc_g1 = 0.240, twist = "1:10 R",   std_mv = 685 },
+	{ pat = "7.62x39", label = "7.62x39",      gr = 123, bc_g1 = 0.295, twist = "1:9.4 R",  std_mv = 715 },
+	{ pat = "7.62x25", label = "7.62x25 TT",   gr = 86,  bc_g1 = 0.145, twist = "1:9.4 R",  std_mv = 450 },
+	{ pat = "5.56x45", label = "5.56x45 NATO", gr = 77,  bc_g1 = 0.362, twist = "1:7 R",    std_mv = 855 },
+	{ pat = "5.45x39", label = "5.45x39",      gr = 53,  bc_g1 = 0.351, twist = "1:7.8 R",  std_mv = 880 },
+	{ pat = "5.7x28",  label = "5.7x28",       gr = 31,  bc_g1 = 0.180, twist = "1:9 R",    std_mv = 715 },
+	{ pat = "9x39",    label = "9x39 SP-6",    gr = 250, bc_g1 = 0.330, twist = "1:8 R",    std_mv = 295 },
+	{ pat = "9x21",    label = "9x21 SP-10",   gr = 103, bc_g1 = 0.140, twist = "1:10 R",   std_mv = 410 },
+	{ pat = "9x19",    label = "9x19 Para",    gr = 124, bc_g1 = 0.145, twist = "1:10 R",   std_mv = 360 },
+	{ pat = "9x18",    label = "9x18 PM",      gr = 95,  bc_g1 = 0.105, twist = "1:9.4 R",  std_mv = 315 },
+	{ pat = "357",     label = ".357 Mag",     gr = 158, bc_g1 = 0.206, twist = "1:18.8 R", std_mv = 380 },
+	{ pat = "11.43",   label = ".45 ACP",      gr = 230, bc_g1 = 0.195, twist = "1:16 R",   std_mv = 260 },
+	{ pat = "23x75",   label = "23x75R",       gr = 500, bc_g1 = 0.110, twist = "1:20 R",   std_mv = 420 },
+	{ pat = "12x7",    label = "12ga",         gr = 437, bc_g1 = 0.110, twist = "Smooth",   std_mv = 430 },
+	{ pat = "20x70",   label = "20ga",         gr = 350, bc_g1 = 0.100, twist = "Smooth",   std_mv = 420 },
+	{ pat = "gauss",   label = "Gauss 2mm",    gr = 60,  bc_g1 = 0.900, twist = "Smooth",   std_mv = 2500 },
 }
 
 -- Per-weapon trued ballistic profiles & interactive device state (persisted across saves)
@@ -97,13 +113,24 @@ local device_state = {
 	unit_dist         = "m",    -- "m" or "yd"
 	true_obs_range_m  = 800,    -- Cal MV / Truing observed range
 	true_obs_elev_mil = 7.5,    -- Cal MV / Truing observed elevation drop
+	wind_auto         = true,   -- wind follows the live weather until you enter your own
+	dir_auto          = true,   -- direction of fire follows your view / the last laser ping
+	atmos_auto        = true,   -- temperature, pressure, humidity follow the live weather
+	prog_temp_c       = 15,
+	prog_press_hpa    = 1013,
+	prog_humidity     = 0.55,
 	atmos_synced      = false,
 	lrf_synced        = false,
 }
 
+local DEFAULT_STATE = {}
+for k, v in pairs(device_state) do DEFAULT_STATE[k] = v end
+
 -- Environment state (updated periodically from weather + time of day)
 local env = {
-	wind_speed = 3.0,    -- m/s
+	wind_speed = 3.0,    -- m/s right now, gusts included
+	wind_avg = 3.0,      -- steady wind and gust peak
+	wind_gust = 3.6,
 	wind_dir_deg = 90.0, -- degrees clockwise from +Z North (direction wind blows FROM)
 	temp_c = 15.0,       -- Celsius
 	pressure_hpa = 1013, -- hPa
@@ -113,6 +140,7 @@ local env = {
 }
 
 local last_range_ping = nil -- { dist_m, slant_m, incl_deg, azim_deg, t }
+local held_id = nil         -- firearm last seen in the right hand
 local last_solution = nil   -- cached ballistic solution for handheld 3D calc LCD
 local last_dope = nil       -- cached DOPE snapshot (stays stale without Kestrel)
 local rested = false        -- true when weapon is braced on cover/ground
@@ -193,7 +221,11 @@ local function safe_call(fn, ...)
 end
 
 local function safe_method(obj, method, ...)
-	if not obj or type(obj[method]) ~= "function" then return nil end
+	if not obj then return nil end
+	if type(obj[method]) ~= "function" then      -- the engine keeps weapon functions on cast_Weapon()
+		obj = type(obj.cast_Weapon) == "function" and obj:cast_Weapon() or nil
+		if not obj or type(obj[method]) ~= "function" then return nil end
+	end
 	local ok, res = pcall(obj[method], obj, ...)
 	if ok then return res end
 	return nil
@@ -262,7 +294,7 @@ end
 local function weather_profile(wname, hour)
 	wname = type(wname) == "string" and wname:lower() or "clear"
 	hour = tonumber(hour) or 12
-	-- Diurnal temperature wave: coolest ~05:00, warmest ~15:00
+	-- Diurnal temperature wave: coolest ~05:00, warmest ~17:00
 	local diurnal = -5 * mcos((hour - 5) * PI / 12)
 	local base_temp, base_press, base_hum, base_wind = 14 + diurnal, 1015, 0.50, 2.5
 	if wname:find("storm") or wname:find("thunder") then
@@ -277,9 +309,27 @@ local function weather_profile(wname, hour)
 	return base_temp, base_press, base_hum, base_wind
 end
 
+-- Vegetation is fully bent at wind_velocity 1000 (Screen Space Shaders, engine range 0..1000).
+local WIND_FULL_MS = 14
+local GUST = 0.2
+
+-- The game's own wind: speed in m/s and the direction it comes FROM. The engine's
+-- wind_direction (radians) is where grass and trees are pushed TO.
+local function engine_wind()
+	local w = rawget(_G, "weather")
+	if w == nil or w.get_value_numric == nil then return nil end
+	local vel = safe_call(w.get_value_numric, "wind_velocity")
+	local dir = safe_call(w.get_value_numric, "wind_direction")
+	if type(vel) ~= "number" or type(dir) ~= "number" then return nil end
+	return mmax(0, vel) / 1000 * WIND_FULL_MS, (dir * 180 / PI + 180) % 360
+end
+
 function set_environment(opts)
 	if type(opts) ~= "table" then return end
-	if opts.wind_speed ~= nil then env.wind_speed = mmax(0, tonumber(opts.wind_speed) or 0) end
+	if opts.wind_speed ~= nil then
+		env.wind_speed = mmax(0, tonumber(opts.wind_speed) or 0)
+		env.wind_avg, env.wind_gust = env.wind_speed, env.wind_speed * (1 + GUST)
+	end
 	if opts.wind_dir_deg ~= nil then env.wind_dir_deg = (tonumber(opts.wind_dir_deg) or 0) % 360 end
 	if opts.temp_c ~= nil then env.temp_c = tonumber(opts.temp_c) or STD_TEMP_C end
 	if opts.pressure_hpa ~= nil then env.pressure_hpa = tonumber(opts.pressure_hpa) or 1013 end
@@ -290,6 +340,8 @@ end
 function get_environment()
 	return {
 		wind_speed = env.wind_speed,
+		wind_avg = env.wind_avg,
+		wind_gust = env.wind_gust,
 		wind_dir_deg = env.wind_dir_deg,
 		temp_c = env.temp_c,
 		pressure_hpa = env.pressure_hpa,
@@ -302,11 +354,17 @@ local function update_environment()
 	local wname = (level and safe_call(level.get_weather)) or "clear"
 	local hour = (level and safe_call(level.get_time_hours)) or 12
 	local bt, bp, bh, bw = weather_profile(wname, hour)
-	env.gust_phase = (env.gust_phase + 0.35) % (2 * PI)
 	local mult = tonumber(cfg("wind_mult", 1.0)) or 1.0
-	local gust = 1 + 0.25 * msin(env.gust_phase) + (rng_fn() - 0.5) * 0.15
-	env.wind_speed = mmax(0, bw * gust * mult)
-	env.wind_dir_deg = (env.wind_dir_deg + (rng_fn() - 0.5) * 4) % 360
+	local speed, from = engine_wind()
+	if speed then
+		bw, env.wind_dir_deg = speed, from
+	else       -- no live wind on this engine: typical wind for the weather
+		env.wind_dir_deg = (env.wind_dir_deg + (rng_fn() - 0.5)) % 360
+	end
+	env.gust_phase = (env.gust_phase + 0.3) % (2 * PI)      -- about 20 s from gust to gust
+	env.wind_avg = bw * mult
+	env.wind_gust = env.wind_avg * (1 + GUST)
+	env.wind_speed = env.wind_avg * (1 + GUST * msin(env.gust_phase))
 	env.temp_c = bt
 	env.pressure_hpa = bp
 	env.humidity = bh
@@ -426,6 +484,8 @@ function get_visual_wind_cue(wind_mps, wind_dir_deg, look_dir_deg)
 end
 
 -- Time of flight (s) and drop (m) for range_m using X-Ray drag model.
+-- Exact for the engine's flight (see zm_f05_zeroing): x = v0*t - (v0+headwind)*k*t^2/2,
+-- fall = g*t^2/2. oor = true when the bullet runs out of speed before the range.
 function solve_ballistic_point(range_m, speed, gravity, air_k, opts)
 	opts = opts or {}
 	range_m = tonumber(range_m) or 0
@@ -433,68 +493,61 @@ function solve_ballistic_point(range_m, speed, gravity, air_k, opts)
 	gravity = tonumber(gravity) or DEFAULT_GRAVITY
 	air_k = (tonumber(air_k) or DEFAULT_AIR_K) * (opts.density_ratio or 1)
 	if range_m <= 0 or speed <= 1 then
-		return { range_m = range_m, tof = 0, drop_m = 0, elev_mil = 0, wind_mil = 0, drift_mil = 0 }
+		return { range_m = range_m, tof = 0, drop_m = 0, elev_mil = 0, wind_mil = 0, drift_mil = 0, rem_vel = speed }
 	end
 
 	local incl_rad = (tonumber(opts.incl_deg) or 0) * PI / 180
 	local azim_rad = (tonumber(opts.azim_deg) or 0) * PI / 180
 	local cross_right = tonumber(opts.cross_right) or 0
 	local headwind = tonumber(opts.headwind) or 0
-	local eff_speed = mmax(10, speed - headwind)
 
-	-- Forward integrate horizontal distance with linear drag
-	local dt, x, t, y = 0.004, 0, 0, 0
-	-- Effective gravity includes Rifleman's Rule cosine & Eotvos vertical shift
-	local eotvos_g = opts.coriolis and (-2 * EARTH_OMEGA * eff_speed * mcos(LAT_RAD) * msin(azim_rad)) or 0
-	local eff_g = gravity * mcos(incl_rad) + eotvos_g
-	local max_t = mmax(4, (range_m / eff_speed) * 4)
-	while t < max_t do
-		local drag = mmax(0, 1 - air_k * t)
-		local vx = eff_speed * drag
-		if vx <= 0.1 then break end
-		local nx = x + vx * dt
-		local ny = y - eff_g * t * dt
-		if nx >= range_m then
-			local frac = (range_m - x) / (nx - x)
-			t = t + frac * dt
-			y = y + (ny - y) * frac
-			break
+	local a = mmax(0, (speed + headwind) * air_k / 2)
+	local t, oor
+	if a < 1e-6 then
+		t = range_m / speed
+	else
+		local disc = speed * speed - 4 * a * range_m
+		if disc <= 0 then
+			t, oor = speed / (2 * a), true
+		else
+			t = (speed - msqrt(disc)) / (2 * a)
 		end
-		x, y, t = nx, ny, t + dt
 	end
 
+	-- Rifleman's Rule cosine & Eotvos vertical shift
+	local eotvos_g = opts.coriolis and (-2 * EARTH_OMEGA * speed * mcos(LAT_RAD) * msin(azim_rad)) or 0
+	local drop_m = (gravity * mcos(incl_rad) + eotvos_g) * t * t / 2
 	-- Wind lag formula: drift = crosswind * (t - range / v0)
-	local lag = mmax(0, t - range_m / eff_speed)
-	local wind_drift_m = (opts.wind ~= false) and (cross_right * lag) or 0
-
-	-- Horizontal Coriolis (right in Northern Hemisphere): omega * sin(lat) * v * t^2
-	local coriolis_m = opts.coriolis and (EARTH_OMEGA * msin(LAT_RAD) * eff_speed * t * t) or 0
+	local wind_drift_m = (opts.wind ~= false) and (cross_right * mmax(0, t - range_m / speed)) or 0
+	-- Horizontal Coriolis (right in Northern Hemisphere)
+	local coriolis_m = opts.coriolis and (EARTH_OMEGA * msin(LAT_RAD) * range_m * t) or 0
 	-- Right-hand rifling spin drift approximation: ~0.015 m * (t ^ 1.8)
 	local spin_m = opts.spin and (0.015 * (t ^ 1.8)) or 0
-	local total_drift_m = coriolis_m + spin_m
-
-	local drop_m = -y
-	-- 1 MIL = 1 m at 1000 m => mil = (offset_m / range_m) * 1000
-	local elev_mil = (drop_m / range_m) * 1000
-	local wind_mil = (-wind_drift_m / range_m) * 1000  -- hold INTO wind
-	local drift_mil = (-total_drift_m / range_m) * 1000 -- hold LEFT to counter right drift
+	-- Aerodynamic jump, right-hand twist: wind from the left lowers the impact
+	local jump_mil = opts.jump and opts.wind ~= false and cross_right * 0.014 or 0
 
 	return {
 		range_m = range_m,
 		tof = t,
+		oor = oor,
 		drop_m = drop_m,
 		wind_drift_m = wind_drift_m,
 		coriolis_m = coriolis_m,
 		spin_m = spin_m,
-		elev_mil = elev_mil,
-		wind_mil = wind_mil,
-		drift_mil = drift_mil,
+		jump_mil = jump_mil,
+		rem_vel = mmax(0, speed - 2 * a * t),
+		-- 1 MIL = 1 m at 1000 m => mil = (offset_m / range_m) * 1000
+		elev_mil = (drop_m / range_m) * 1000,
+		wind_mil = (-wind_drift_m / range_m) * 1000,            -- hold INTO wind
+		drift_mil = (-(coriolis_m + spin_m) / range_m) * 1000,  -- hold LEFT to counter right drift
 	}
 end
 
 -- Computes a 100..1000 m DOPE card table for the given rifle/ammo and environment.
-function compute_dope_table(speed, gravity, air_k, azim_deg, incl_deg)
+-- Elevation counts from the zero when zero_m is given.
+function compute_dope_table(speed, gravity, air_k, azim_deg, incl_deg, zero_m)
 	local rows = {}
+	local zero_mil = zero_m and solve_ballistic_point(zero_m, speed, gravity, air_k).elev_mil or 0
 	local cor = cfg("coriolis", true)
 	local atm = cfg("atmospherics", true)
 	local wind_on = cfg("wind", true)
@@ -521,53 +574,78 @@ function compute_dope_table(speed, gravity, air_k, azim_deg, incl_deg)
 			wind = wind_on,
 		})
 		pt.full_wind_mil = mabs(pt_full.wind_mil)
+		pt.elev_mil = pt.elev_mil - zero_mil
 		rows[#rows + 1] = pt
 	end
 	return rows
 end
 
--- Called by F05 bullet swap to apply atmospheric air density, powder temp velocity,
--- wind deflection, Coriolis, and spin drift to the launched replacement bullet.
--- Returns adjusted (dir, speed, air_k).
-function adjust_shot(dir, speed, air_k, zero_m, gravity, windage_mil)
-	if not zm_core.enabled(FID) then return dir, speed, air_k end
-	local atm = cfg("atmospherics", true)
-	local wind_on = cfg("wind", true)
-	local cor = cfg("coriolis", true)
+local function angle_diff(a, b) return mabs((a - b + 180) % 360 - 180) end
 
-	local dr = atm and env.density_ratio or 1.0
-	local tv = atm and temp_velocity_mult(env.temp_c) or 1.0
-	local new_speed = speed * tv
-	local new_air_k = air_k * dr
+-- Distance at which this shot will land: what the barrel points at, or the last
+-- laser ping in that direction when the shot passes the target.
+local function impact_range(pos, dir, zero_m)
+	local hit_d
+	if pos and ray_pick ~= nil then
+		pcall(function()
+			local q = ray_pick()
+			q:set_position(vector():set(pos.x, pos.y, pos.z))
+			q:set_direction(vector():set(dir.x, dir.y, dir.z))
+			q:set_flags(rq_target.rqtBoth)
+			q:set_range(1500)
+			if db.actor then q:set_ignore_object(db.actor) end
+			if q:query() then hit_d = q:get_distance() end
+		end)
+	end
+	local p = last_range_ping
+	if p and angle_diff(dir_azimuth_deg(dir), p.azim_deg) < 3 and mabs(dir_inclination_deg(dir) - p.incl_deg) < 4 then
+		local d = p.slant_m or p.dist_m
+		if not hit_d or hit_d > d then return d end
+	end
+	return hit_d or mmax(300, tonumber(zero_m) or 0)
+end
 
-	-- Compute angular lateral & vertical deflection at the weapon's reference range
-	local ref_r = mmax(100, tonumber(zero_m) or 200)
-	local azim = dir_azimuth_deg(dir)
-	local incl = dir_inclination_deg(dir)
+local function weather_opts(azim)
+	local atm, cor, wind_on = cfg("atmospherics", true), cfg("coriolis", true), cfg("wind", true)
 	local cross_r, head_w = wind_components(azim, env.wind_speed, env.wind_dir_deg)
-	local pt = solve_ballistic_point(ref_r, new_speed, gravity or DEFAULT_GRAVITY, new_air_k, {
+	return {
+		density_ratio = atm and env.density_ratio or 1.0,
+		temp_v_mult = atm and temp_velocity_mult(env.temp_c) or 1.0,
 		azim_deg = azim,
-		incl_deg = incl,
 		cross_right = wind_on and cross_r or 0,
 		headwind = wind_on and head_w or 0,
-		coriolis = cor,
-		spin = cor,
-		wind = wind_on,
-	})
+		coriolis = cor, spin = cor, wind = wind_on, jump = wind_on,
+	}
+end
 
-	-- Lateral yaw deflection (radians): positive = right, plus player's windage turret (mils)
-	local total_lat_m = (pt.wind_drift_m or 0) + (pt.coriolis_m or 0) + (pt.spin_m or 0)
-	local yaw_rad = (total_lat_m / ref_r) + ((tonumber(windage_mil) or 0) / 1000)
+-- Called by F05 bullet swap. The engine cannot push a bullet in flight, so the shot
+-- is turned at launch by exactly what wind, air, Coriolis and spin do to it at the
+-- distance where it lands. Returns adjusted (dir, speed, air_k).
+function adjust_shot(dir, speed, air_k, zero_m, gravity, windage_mil, pos)
+	if not zm_core.enabled(FID) then return dir, speed, air_k end
+	local o = weather_opts(dir_azimuth_deg(dir))
+	local new_speed = speed * o.temp_v_mult
+	local g = gravity or DEFAULT_GRAVITY
+	local ref_r = mmax(25, impact_range(pos, dir, zero_m))
+	-- stay inside the bullet's reach
+	local reach = new_speed * new_speed / (2 * mmax(1e-6, (new_speed + mmax(0, o.headwind)) * air_k * mmax(1, o.density_ratio)))
+	ref_r = mmin(ref_r, reach * 0.95)
+	local real = solve_ballistic_point(ref_r, speed, g, air_k, o)
+	local plain = solve_ballistic_point(ref_r, new_speed, g, air_k)
+
+	local up = (plain.drop_m - real.drop_m) / ref_r - real.jump_mil / 1000
+	local yaw = (real.wind_drift_m + real.coriolis_m + real.spin_m) / ref_r + (tonumber(windage_mil) or 0) / 1000
 
 	local dx, dy, dz = dir.x or 0, dir.y or 0, dir.z or 1
-	local cy, sy = mcos(yaw_rad), msin(yaw_rad)
+	local horiz = msqrt(dx * dx + dz * dz)
+	if horiz > 1e-6 then
+		local e = matan2(dy, horiz) + up
+		local h = mcos(e) / horiz
+		dx, dy, dz = dx * h, msin(e), dz * h
+	end
 	-- Clockwise yaw around +Y (right = +X when facing +Z)
-	local rx = dx * cy + dz * sy
-	local rz = -dx * sy + dz * cy
-	local len = msqrt(rx * rx + dy * dy + rz * rz)
-	if len > 1e-6 then rx, dy, rz = rx / len, dy / len, rz / len end
-
-	return { x = rx, y = dy, z = rz }, new_speed, new_air_k
+	local cy, sy = mcos(yaw), msin(yaw)
+	return { x = dx * cy + dz * sy, y = dy, z = -dx * sy + dz * cy }, new_speed, air_k
 end
 
 -- ----------------------------------------------------------------- devices & readouts
@@ -590,13 +668,25 @@ function read_kestrel()
 	return msg, cue
 end
 
+-- Name the game shows for an ammo section, when the LCD can draw it.
+local function ammo_name(ammo_sec)
+	if not (ammo_sec and ini_sys ~= nil and type(ini_sys.r_string_ex) == "function") then return nil end
+	local ok, id = pcall(ini_sys.r_string_ex, ini_sys, ammo_sec, "inv_name_short")
+	if not ok or type(id) ~= "string" or id == "" then return nil end
+	local s = gt(id):gsub("\"", ""):gsub("^%s+", "")
+	if s == "" or s:find("[^\32-\126]") or s:find("^st_") or s:find("^ammo") then return nil end
+	return s
+end
+
 local function lookup_caliber(ammo_sec, wpn_sec)
-	local s = ((type(ammo_sec) == "string" and ammo_sec) or "") .. " " .. ((type(wpn_sec) == "string" and wpn_sec) or "")
-	s = s:lower()
-	for _, c in ipairs(CALIBER_DB) do
-		if s:find(c.pat, 1, true) then return c end
+	local shown = ammo_name(ammo_sec)
+	for _, src in ipairs({ shown or "", ammo_sec or "", wpn_sec or "" }) do
+		src = src:lower()
+		for _, c in ipairs(CALIBER_DB) do
+			if src:find(c.pat, 1, true) then return c, shown end
+		end
 	end
-	return { label = "7.62x51 NATO", gr = 175, bc_g1 = 0.450, twist = "1:10 R", air_k_mult = 0.90, std_mv = 800 }
+	return { label = "Unknown", gr = 175, bc_g1 = 0.450, twist = "1:10 R", std_mv = 800 }, shown
 end
 
 local function is_firearm_obj(obj)
@@ -606,25 +696,36 @@ local function is_firearm_obj(obj)
 		if ok and not r then return false end
 	end
 	local sec = safe_method(obj, "section")
-	if type(sec) ~= "string" or sec == "zm_f06_lrf_pro" or sec == "wpn_binoc" or sec:find("knife") or sec:find("bolt") then
+	if type(sec) ~= "string" or sec == "zm_f06_lrf_pro" or sec == "wd_emptyhands" or sec == "wpn_binoc" or sec:find("knife") or sec:find("bolt") then
 		return false
 	end
 	return true
 end
 
+-- Remembers the weapon in the right hand: it is put away while a device is programmed.
+local function note_held_weapon()
+	local w = db and db.actor and safe_method(db.actor, "active_item")
+	if is_firearm_obj(w) then held_id = safe_method(w, "id") end
+end
+
 local function find_equipped_firearm()
 	local a = db and db.actor
 	if not a then return nil end
+	note_held_weapon()
 	local w = safe_method(a, "active_item")
 	if is_firearm_obj(w) then return w end
-	-- Fall back to primary rifle slots (3 = second primary, 2 = first primary, 1 = sidearm)
+	-- nothing in the hand: the weapon held last, else the first one carried
+	local first
 	if type(a.item_in_slot) == "function" then
-		for _, slot_id in ipairs({ 3, 2, 1 }) do
+		for _, slot_id in ipairs({ 2, 3, 1 }) do
 			local ok, sw = pcall(function() return a:item_in_slot(slot_id) end)
-			if ok and is_firearm_obj(sw) then return sw end
+			if ok and is_firearm_obj(sw) then
+				if held_id and safe_method(sw, "id") == held_id then return sw end
+				first = first or sw
+			end
 		end
 	end
-	return nil
+	return first
 end
 
 local function read_loaded_ammo_section(wpn, sec)
@@ -633,7 +734,7 @@ local function read_loaded_ammo_section(wpn, sec)
 		local ok, ch = pcall(_G.magazines.get_sec_chambered, wpn)
 		if ok and type(ch) == "string" and ch ~= "" then return ch end
 	end
-	if not (sec and type(ini_sys) == "table") then return nil end
+	if not (sec and ini_sys ~= nil) then return nil end
 	local list_str = nil
 	if type(ini_sys.r_string_ex) == "function" then
 		local ok, v = pcall(ini_sys.r_string_ex, ini_sys, sec, "ammo_class")
@@ -656,25 +757,25 @@ end
 -- Auto-detect right-hand / primary rifle & loaded ammo, returning complete milsim ballistic profile.
 function detect_weapon_profile(wpn_override)
 	local w = wpn_override or find_equipped_firearm()
-	local raw_grav = level and safe_call(level.gravity)
-	local grav = (type(raw_grav) == "number" and raw_grav > 0) and raw_grav or DEFAULT_GRAVITY
-	local base_air_k = DEFAULT_AIR_K
-	if type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
-		local ok_bk, bk = pcall(ini_sys.r_float_ex, ini_sys, "bullet_manager", "air_resistance_k", DEFAULT_AIR_K)
-		if ok_bk and type(bk) == "number" and bk >= 0 then base_air_k = bk end
-	end
-
+	local F = type(zm_f05_zeroing) == "table" and zm_f05_zeroing or {}
 	local raw_id = safe_method(w, "id")
 	local id = (type(raw_id) == "number") and raw_id or 0
 	local raw_sec = safe_method(w, "section")
 	local sec = (type(raw_sec) == "string" and raw_sec ~= "") and raw_sec or "generic_rifle"
 	local ammo_sec = read_loaded_ammo_section(w, sec)
-	local cal = lookup_caliber(ammo_sec, sec)
+	local cal, shown = lookup_caliber(ammo_sec, sec)
+	local grav, base_air_k = DEFAULT_GRAVITY, DEFAULT_AIR_K
+	if type(F.get_gravity) == "function" then grav = F.get_gravity() end
+	if type(F.get_air_k) == "function" then base_air_k = F.get_air_k(ammo_sec)
+	elseif ini_sys ~= nil and type(ini_sys.r_float_ex) == "function" then
+		local ok_bk, bk = pcall(ini_sys.r_float_ex, ini_sys, "bullet_manager", "air_resistance_k", DEFAULT_AIR_K)
+		if ok_bk and type(bk) == "number" and bk >= 0 then base_air_k = bk end
+	end
 
 	local speed = cal.std_mv
 	local name = sec
 	local k_air_res, k_ap, k_hit = nil, nil, nil
-	if sec and type(ini_sys) == "table" then
+	if sec and ini_sys ~= nil then
 		if type(ini_sys.r_float_ex) == "function" then
 			local ok_sp, sp = pcall(ini_sys.r_float_ex, ini_sys, sec, "bullet_speed", cal.std_mv)
 			speed = (ok_sp and type(sp) == "number" and sp > 0) and sp or cal.std_mv
@@ -703,27 +804,18 @@ function detect_weapon_profile(wpn_override)
 		end
 	end
 
-	-- Suppressor velocity boost (~+1.5%) & worn-barrel velocity loss (<85% condition)
+	-- Suppressor factor from the game's own config
 	local suppressed = false
-	if w and type(w.IsSilencerAttached) == "function" then
-		local ok, s = pcall(function() return w:IsSilencerAttached() end)
-		if ok and s == true then
-			suppressed = true
-			speed = speed * 1.015
-		end
+	if safe_method(w, "IsSilencerAttached") == true then
+		suppressed = true
+		local ok_n, sil = pcall(function() return ini_sys:r_string_ex(sec, "silencer_name") end)
+		local ok_f, f = pcall(function() return ok_n and sil and ini_sys:r_float_ex(sil, "bullet_speed_k") end)
+		if ok_f and type(f) == "number" and f > 0.3 and f < 2 then speed = speed * f end
 	end
-	if w and type(w.condition) == "function" then
-		local ok, cond = pcall(function() return w:condition() end)
-		if ok and type(cond) == "number" and cond < 0.85 then
-			speed = speed * (1.0 - (0.85 - mmax(0.1, cond)) * 0.08)
-		end
-	end
+	-- A real shot was measured: that is the true muzzle velocity (upgrades included)
+	if type(F.get_chrono) == "function" then speed = F.get_chrono(id, ammo_sec) or speed end
 
-	local scoped = false
-	if w and type(w.IsScopeAttached) == "function" then
-		local ok, sc = pcall(function() return w:IsScopeAttached() end)
-		if ok and sc == true then scoped = true end
-	end
+	local scoped = safe_method(w, "IsScopeAttached") == true
 
 	local zero_m = 100
 	if id > 0 and type(zm_f05_zeroing) == "table" and type(zm_f05_zeroing.get_zero) == "function" then
@@ -731,13 +823,13 @@ function detect_weapon_profile(wpn_override)
 		if ok and type(z) == "number" and z > 0 then zero_m = z end
 	end
 
-	local air_k = k_air_res and (base_air_k * k_air_res) or (base_air_k * cal.air_k_mult)
+	local air_k = base_air_k
 	local prof = {
 		wpn_id     = id,
 		section    = sec,
 		name       = name,
 		ammo_sec   = ammo_sec or cal.label,
-		caliber    = cal.label,
+		caliber    = shown or cal.label,
 		grain      = cal.gr,
 		bc_g1      = cal.bc_g1,
 		twist      = cal.twist,
@@ -757,16 +849,20 @@ function detect_weapon_profile(wpn_override)
 
 	-- Apply player manual truing overrides for this specific weapon ID if present
 	local ov = (id > 0) and gun_profiles[id] or nil
+	-- speed, BC and drop factor belong to the ammo they were entered for
+	local same_ammo = type(ov) == "table" and (ov.ammo == nil or ov.ammo == prof.ammo_sec)
 	if type(ov) == "table" then
+		if same_ammo then
 		if tonumber(ov.mv) then prof.mv = tonumber(ov.mv) end
 		if tonumber(ov.bc_g1) then
 			prof.bc_g1 = tonumber(ov.bc_g1)
-			prof.air_k = base_air_k * (0.42 / mmax(0.10, prof.bc_g1))
+			prof.air_k = base_air_k * (cal.bc_g1 / mmax(0.10, prof.bc_g1))
+		end
+		if tonumber(ov.dsf) then prof.dsf = tonumber(ov.dsf) end
 		end
 		if tonumber(ov.zero_m) then prof.zero_m = tonumber(ov.zero_m) end
 		if tonumber(ov.bore_cm) then prof.bore_cm = tonumber(ov.bore_cm) end
-		if tonumber(ov.dsf) then prof.dsf = tonumber(ov.dsf) end
-		prof.trued = true
+		prof.trued = (same_ammo and (ov.mv or ov.bc_g1 or ov.dsf) or ov.zero_m or ov.bore_cm) and true or false
 	end
 	return prof
 end
@@ -775,7 +871,15 @@ function set_weapon_truing(wpn_id, patch)
 	local id = tonumber(wpn_id)
 	if not id or id <= 0 or type(patch) ~= "table" then return nil end
 	local cur = gun_profiles[id] or {}
-	if patch.mv ~= nil then cur.mv = mmax(150, mmin(1600, tonumber(patch.mv) or 800)) end
+	if patch.mv ~= nil or patch.bc_g1 ~= nil or patch.dsf ~= nil then
+		local w = find_equipped_firearm()
+		if w and safe_method(w, "id") == id then
+			local ammo = detect_weapon_profile(w).ammo_sec
+			if cur.ammo and cur.ammo ~= ammo then cur.mv, cur.bc_g1, cur.dsf = nil, nil, nil end
+			cur.ammo = ammo
+		end
+	end
+	if patch.mv ~= nil then cur.mv = mmax(150, mmin(2500, tonumber(patch.mv) or 800)) end
 	if patch.bc_g1 ~= nil then cur.bc_g1 = mmax(0.10, mmin(1.10, tonumber(patch.bc_g1) or 0.45)) end
 	if patch.zero_m ~= nil then cur.zero_m = mmax(50, mmin(1000, tonumber(patch.zero_m) or 100)) end
 	if patch.bore_cm ~= nil then cur.bore_cm = mmax(2.0, mmin(12.0, tonumber(patch.bore_cm) or 5.0)) end
@@ -834,6 +938,55 @@ function set_active_target_slot(idx)
 	return slot
 end
 
+-- Air values the device uses: live, or the ones entered by hand. Entering them never
+-- changes the weather itself.
+function get_device_atmos()
+	if device_state.atmos_auto then return get_environment() end
+	local t, p, h = device_state.prog_temp_c, device_state.prog_press_hpa, device_state.prog_humidity
+	return { temp_c = t, pressure_hpa = p, humidity = h, density_ratio = air_density_ratio(t, p, h),
+		wind_speed = env.wind_speed, wind_avg = env.wind_avg, wind_gust = env.wind_gust, wind_dir_deg = env.wind_dir_deg }
+end
+
+-- what = "wind" | "dir" | "atmos": keep the entered values until the next capture.
+function set_manual(what)
+	if what == "atmos" and device_state.atmos_auto then
+		device_state.prog_temp_c, device_state.prog_press_hpa, device_state.prog_humidity = env.temp_c, env.pressure_hpa, env.humidity
+	end
+	device_state[what .. "_auto"] = false
+	last_dope = nil
+end
+
+function set_device_atmos(patch)
+	set_manual("atmos")
+	if patch.temp_c then device_state.prog_temp_c = mmax(-40, mmin(55, patch.temp_c)) end
+	if patch.pressure_hpa then device_state.prog_press_hpa = mmax(800, mmin(1100, patch.pressure_hpa)) end
+	if patch.humidity then device_state.prog_humidity = mmax(0, mmin(1, patch.humidity)) end
+end
+
+local function look_azimuth()
+	local dev = type(device) == "function" and device() or nil
+	return dev and dev.cam_dir and dir_azimuth_deg(dev.cam_dir) or nil
+end
+
+-- Fills in everything still on automatic; runs before every solution.
+function refresh_auto()
+	local ds = device_state
+	if ds.dir_auto then
+		local look, p = look_azimuth(), last_range_ping
+		if p and (not look or not p.look or angle_diff(look, p.look) <= 5) then
+			ds.prog_azim_deg, ds.prog_incl_deg = mfloor(p.azim_deg + 0.5) % 360, mfloor(p.incl_deg + 0.5)
+		elseif look then
+			ds.prog_azim_deg, ds.prog_incl_deg = mfloor(look + 0.5) % 360, 0
+		end
+	end
+	if ds.wind_auto then
+		ds.prog_wind_speed = mfloor(env.wind_avg * 10 + 0.5) / 10
+		ds.prog_wind2_speed = mfloor(env.wind_gust * 10 + 0.5) / 10
+		ds.prog_wind_clock = wind_clock(ds.prog_azim_deg, env.wind_dir_deg)
+	end
+	save_active_target_slot()
+end
+
 function get_device_state()
 	return device_state
 end
@@ -843,21 +996,17 @@ function set_device_state(patch)
 	for k, v in pairs(patch) do
 		if device_state[k] ~= nil then device_state[k] = v end
 	end
+	if patch.prog_wind_speed or patch.prog_wind2_speed or patch.prog_wind_clock then set_manual("wind") end
+	if patch.prog_azim_deg or patch.prog_incl_deg then set_manual("dir") end
 	save_active_target_slot()
 	return device_state
 end
 
+-- Capture: back to live wind, direction and air.
 function sync_atmos_from_kestrel()
-	local dev = type(device) == "function" and device() or nil
-	local azim = dev and dir_azimuth_deg(dev.cam_dir) or device_state.prog_azim_deg
-	local w1 = mfloor(env.wind_speed * 10 + 0.5) / 10
-	local w2 = mfloor((env.wind_speed * 1.35 + 0.4) * 10 + 0.5) / 10
-	device_state.prog_wind_speed  = w1
-	device_state.prog_wind2_speed = w2
-	device_state.prog_wind_clock  = wind_clock(azim, env.wind_dir_deg)
-	device_state.prog_azim_deg    = mfloor(azim + 0.5) % 360
-	device_state.atmos_synced     = true
-	save_active_target_slot()
+	device_state.wind_auto, device_state.dir_auto, device_state.atmos_auto = true, true, true
+	device_state.atmos_synced = true
+	refresh_auto()
 	last_dope = nil
 	return get_environment()
 end
@@ -867,68 +1016,65 @@ function sync_target_from_lrf()
 	device_state.prog_range_m  = mfloor((last_range_ping.dist_m or 300) + 0.5)
 	device_state.prog_azim_deg = mfloor((last_range_ping.azim_deg or 0) + 0.5) % 360
 	device_state.prog_incl_deg = mfloor((last_range_ping.incl_deg or 0) + 0.5)
+	device_state.dir_auto      = true
 	device_state.lrf_synced    = true
 	save_active_target_slot()
 	return true
 end
 
-function solve_programmed_target(wpn_override, slot_override)
-	save_active_target_slot()
+-- Zero as F05 sets it: standard air, no wind.
+local function zero_elev(prof, mv)
+	return solve_ballistic_point(prof.zero_m, mv or prof.mv, prof.gravity, prof.air_k).elev_mil or 0
+end
+
+-- range_override: same target and wind at another distance (range cards).
+function solve_programmed_target(wpn_override, slot_override, range_override)
+	refresh_auto()
 	local prof = detect_weapon_profile(wpn_override)
 	local slot = (slot_override and target_cards[slot_override]) or target_cards[device_state.active_target]
+	local air = get_device_atmos()
 	local atm = cfg("atmospherics", true)
 	local cor = cfg("coriolis", true) and device_state.coriolis_on
 	local spin = cfg("coriolis", true) and device_state.spin_drift
 	local wind_on = cfg("wind", true)
-	local rng_m = mmax(25, tonumber(slot and slot.range_m or device_state.prog_range_m) or 300)
+	local rng_m = mmax(25, tonumber(range_override or slot and slot.range_m or device_state.prog_range_m) or 300)
 	local azim = (tonumber(slot and slot.azim_deg or device_state.prog_azim_deg) or 0) % 360
 	local incl = tonumber(slot and slot.incl_deg or device_state.prog_incl_deg) or 0
+	if slot and not slot.used then azim = (tonumber(device_state.prog_azim_deg) or 0) % 360 end -- empty card: along your view
 	local wspd1 = mmax(0, tonumber(slot and slot.wind1_ms or device_state.prog_wind_speed) or 0)
 	local wspd2 = mmax(wspd1, tonumber(slot and slot.wind2_ms or device_state.prog_wind2_speed) or wspd1)
 	local wclk = tonumber(slot and slot.wind_clk or device_state.prog_wind_clock) or 3
 	local wind_from = (azim + (wclk % 12) * 30) % 360
-	local cross1, head1 = wind_components(azim, wspd1, wind_from)
-	local cross2, head2 = wind_components(azim, wspd2, wind_from)
-
-	local pt = solve_ballistic_point(rng_m, prof.mv, prof.gravity, prof.air_k, {
-		density_ratio = atm and env.density_ratio or 1.0,
-		temp_v_mult   = atm and temp_velocity_mult(env.temp_c) or 1.0,
-		azim_deg      = azim,
-		incl_deg      = incl,
-		cross_right   = wind_on and cross1 or 0,
-		headwind      = wind_on and head1 or 0,
-		coriolis      = cor,
-		spin          = spin,
-		wind          = wind_on,
-	})
-	-- Second wind bracket (W2 gust) for authentic Kestrel W 2.25/3.37L & ATragMX W1/W2 output!
-	local pt2 = solve_ballistic_point(rng_m, prof.mv, prof.gravity, prof.air_k, {
-		density_ratio = atm and env.density_ratio or 1.0,
-		temp_v_mult   = atm and temp_velocity_mult(env.temp_c) or 1.0,
-		azim_deg      = azim,
-		incl_deg      = incl,
-		cross_right   = wind_on and cross2 or 0,
-		headwind      = wind_on and head2 or 0,
-		coriolis      = cor,
-		spin          = spin,
-		wind          = wind_on,
-	})
-	-- Subtract zero elevation so output is exact dial-from-zero MIL hold!
-	local z_pt = solve_ballistic_point(prof.zero_m, prof.mv, prof.gravity, prof.air_k, {
-		density_ratio = atm and env.density_ratio or 1.0,
-		temp_v_mult   = atm and temp_velocity_mult(env.temp_c) or 1.0,
-	})
-	-- Aerodynamic Jump (right-hand twist crosswind vertical shift, Applied Ballistics standard)
-	local aero_jump_mil = (device_state.aero_jump and wind_on) and (-cross1 * 0.014) or 0
+	if device_state.wind_auto then       -- exact direction, not the rounded clock
+		wspd1, wspd2, wind_from = env.wind_avg, env.wind_gust, env.wind_dir_deg
+	end
+	local function solve(wspd)
+		local cross, head = wind_components(azim, wspd, wind_from)
+		return solve_ballistic_point(rng_m, prof.mv, prof.gravity, prof.air_k, {
+			density_ratio = atm and air.density_ratio or 1.0,
+			temp_v_mult   = atm and temp_velocity_mult(air.temp_c) or 1.0,
+			azim_deg      = azim,
+			incl_deg      = incl,
+			cross_right   = wind_on and cross or 0,
+			headwind      = wind_on and head or 0,
+			coriolis      = cor,
+			spin          = spin,
+			wind          = wind_on,
+			jump          = device_state.aero_jump,
+		})
+	end
+	-- Second wind bracket (W2 gust) for the Kestrel W 2.25/3.37L & ATragMX W1/W2 output
+	local pt, pt2 = solve(wspd1), solve(wspd2)
+	local aero_jump_mil = pt.jump_mil or 0
 	-- Remaining velocity, Mach, Transonic flag, Kinetic Energy (Joules), and transonic DSF scaling
-	local rem_vel = mmax(50, prof.mv * mmax(0.12, 1 - prof.air_k * (atm and env.density_ratio or 1.0) * (pt.tof or 0)))
-	local c_snd = speed_of_sound(env.temp_c)
+	local rem_vel = pt.rem_vel or 0
+	local c_snd = speed_of_sound(air.temp_c)
 	local mach = rem_vel / c_snd
 	local dsf_mult = (mach < 1.2) and (prof.dsf or 1.0) or 1.0
 	local mass_kg = (prof.grain or 175) * 0.00006479891
 
 	pt.raw_elev_mil  = pt.elev_mil
-	pt.elev_mil      = ((pt.elev_mil - (z_pt.elev_mil or 0)) * dsf_mult) + aero_jump_mil
+	pt.elev_mil      = ((pt.elev_mil - zero_elev(prof)) * dsf_mult) + aero_jump_mil
 	pt.aero_jump_mil = aero_jump_mil
 	pt.wind1_mil     = (pt.wind_mil or 0) + (pt.drift_mil or 0)
 	pt.wind2_mil     = (pt2.wind_mil or 0) + (pt2.drift_mil or 0)
@@ -941,7 +1087,7 @@ function solve_programmed_target(wpn_override, slot_override)
 	pt.dsf_applied   = dsf_mult
 	pt.profile       = prof
 	pt.target_name   = (slot and slot.name) or "A"
-	if not slot_override then last_solution = pt end
+	if not slot_override and not range_override then last_solution = pt end
 	return pt, prof
 end
 
@@ -950,16 +1096,15 @@ function calibrate_mv(obs_range_m, obs_elev_mil, wpn_override)
 	local prof = detect_weapon_profile(wpn_override)
 	obs_range_m = mmax(100, tonumber(obs_range_m) or 700)
 	obs_elev_mil = mmax(0.1, tonumber(obs_elev_mil) or 5.0)
-	local atm = cfg("atmospherics", true)
-	local dr = atm and env.density_ratio or 1.0
-	local tv = atm and temp_velocity_mult(env.temp_c) or 1.0
-	local lo, hi = 200, 1500
+	local atm, air = cfg("atmospherics", true), get_device_atmos()
+	local dr = atm and air.density_ratio or 1.0
+	local tv = atm and temp_velocity_mult(air.temp_c) or 1.0
+	local lo, hi = 200, 2500
 	for _ = 1, 22 do
 		local mid = (lo + hi) * 0.5
 		local p = solve_ballistic_point(obs_range_m, mid, prof.gravity, prof.air_k, { density_ratio = dr, temp_v_mult = tv })
-		local z = solve_ballistic_point(prof.zero_m, mid, prof.gravity, prof.air_k, { density_ratio = dr, temp_v_mult = tv })
-		local pred = (p.elev_mil or 0) - (z.elev_mil or 0)
-		if pred > obs_elev_mil then
+		local pred = (p.elev_mil or 0) - zero_elev(prof, mid)
+		if p.oor or pred > obs_elev_mil then
 			lo = mid -- too much drop => faster MV needed
 		else
 			hi = mid
@@ -973,12 +1118,11 @@ function calibrate_dsf(obs_range_m, obs_elev_mil, wpn_override)
 	local prof = detect_weapon_profile(wpn_override)
 	obs_range_m = mmax(100, tonumber(obs_range_m) or 900)
 	obs_elev_mil = mmax(0.1, tonumber(obs_elev_mil) or 9.0)
-	local atm = cfg("atmospherics", true)
-	local dr = atm and env.density_ratio or 1.0
-	local tv = atm and temp_velocity_mult(env.temp_c) or 1.0
+	local atm, air = cfg("atmospherics", true), get_device_atmos()
+	local dr = atm and air.density_ratio or 1.0
+	local tv = atm and temp_velocity_mult(air.temp_c) or 1.0
 	local p = solve_ballistic_point(obs_range_m, prof.mv, prof.gravity, prof.air_k, { density_ratio = dr, temp_v_mult = tv })
-	local z = solve_ballistic_point(prof.zero_m, prof.mv, prof.gravity, prof.air_k, { density_ratio = dr, temp_v_mult = tv })
-	local pred = mmax(0.1, (p.elev_mil or 0) - (z.elev_mil or 0))
+	local pred = mmax(0.1, (p.elev_mil or 0) - zero_elev(prof))
 	local dsf = mmax(0.75, mmin(1.35, obs_elev_mil / pred))
 	return mfloor(dsf * 1000 + 0.5) / 1000, pred, prof
 end
@@ -1003,11 +1147,6 @@ function apply_solution_to_turrets(pt)
 	return false
 end
 
-local function active_ballistics()
-	local prof = detect_weapon_profile()
-	return prof.mv, prof.gravity, prof.air_k
-end
-
 function run_solver(dist_override)
 	if not has_solver() then
 		hud_msg(gt("ui_st_zm_f11_need_solver"), 3)
@@ -1018,25 +1157,7 @@ function run_solver(dist_override)
 		hud_msg(gt("ui_st_zm_f11_need_range"), 3)
 		return nil
 	end
-	local dev = type(device) == "function" and device() or nil
-	local azim = (last_range_ping and last_range_ping.azim_deg) or (dev and dir_azimuth_deg(dev.cam_dir)) or 0
-	local incl = (last_range_ping and last_range_ping.incl_deg) or (dev and dir_inclination_deg(dev.cam_dir)) or 0
-	local speed, grav, air_k = active_ballistics()
-	local atm = cfg("atmospherics", true)
-	local cor = cfg("coriolis", true)
-	local wind_on = cfg("wind", true)
-	local cross_r, head_w = wind_components(azim, env.wind_speed, env.wind_dir_deg)
-	local pt = solve_ballistic_point(dist_m, speed, grav, air_k, {
-		density_ratio = atm and env.density_ratio or 1.0,
-		temp_v_mult = atm and temp_velocity_mult(env.temp_c) or 1.0,
-		azim_deg = azim,
-		incl_deg = incl,
-		cross_right = wind_on and cross_r or 0,
-		headwind = wind_on and head_w or 0,
-		coriolis = cor,
-		spin = cor,
-		wind = wind_on,
-	})
+	local pt = solve_programmed_target(nil, nil, dist_m)
 	last_solution = pt
 	local total_wind = pt.wind_mil + pt.drift_mil
 	local dir_lbl = total_wind >= 0 and "R" or "L"
@@ -1053,8 +1174,8 @@ function get_dope_rows()
 	local dev = type(device) == "function" and device() or nil
 	local azim = dev and dir_azimuth_deg(dev.cam_dir) or 0
 	local incl = dev and dir_inclination_deg(dev.cam_dir) or 0
-	local speed, grav, air_k = active_ballistics()
-	last_dope = compute_dope_table(speed, grav, air_k, azim, incl)
+	local prof = detect_weapon_profile()
+	last_dope = compute_dope_table(prof.mv, prof.gravity, prof.air_k, azim, incl, prof.zero_m)
 	return last_dope
 end
 
@@ -1111,12 +1232,12 @@ function check_weapon_rest()
 	if not a or zm_core.is_actor_downed() then rested = false; return false end
 	local zoomed = axr_main and axr_main.weapon_is_zoomed == true
 	if not zoomed then rested = false; return false end
-	if type(device) ~= "function" or type(ray_pick) ~= "function" then rested = false; return false end
+	if type(device) ~= "function" or ray_pick == nil then rested = false; return false end
 	local dev = device()
 	if not (dev and dev.cam_pos and dev.cam_dir) then rested = false; return false end
-	local flags = (type(rq_target) == "table" and rq_target.rqtBoth) or 3
+	local flags = (rq_target ~= nil and rq_target.rqtBoth) or 3
 	if not down_vec then
-		if type(vector) == "function" then
+		if vector ~= nil then
 			local ok_v, v = pcall(function() return vector():set(0, -1, 0) end)
 			down_vec = (ok_v and v) or { x = 0, y = -1, z = 0 }
 		else
@@ -1125,7 +1246,7 @@ function check_weapon_rest()
 	end
 	local ok, dist = pcall(function()
 		local pick = ray_pick(dev.cam_pos, down_vec, 0.9, flags, a)
-		return pick:get_distance()
+		return pick:query() and pick:get_distance() or nil
 	end)
 	local was = rested
 	rested = ok and type(dist) == "number" and dist > 0.05 and dist <= 0.75
@@ -1152,7 +1273,7 @@ local function is_actor_zoomed_optic()
 	local sec = (type(raw_sec) == "string") and raw_sec or ""
 	if sec == "zm_f06_lrf_pro" or sec == "wpn_binoc" then return true end
 	if safe_method(w, "IsScopeAttached") == true then return true end
-	if sec ~= "" and type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
+	if sec ~= "" and ini_sys ~= nil and type(ini_sys.r_float_ex) == "function" then
 		local ok_sc, st = pcall(ini_sys.r_float_ex, ini_sys, sec, "scope_status", 0)
 		if ok_sc and st == 1 then return true end
 	end
@@ -1191,25 +1312,13 @@ local function on_range_called(e)
 		azim_deg = e.azim_deg or (dev and dir_azimuth_deg(dev.cam_dir)) or 0,
 		t = zm_core.now(),
 	}
+	last_range_ping.look = look_azimuth()
 	-- Auto-sync Vector 21 LRF ping into programmed target state & handheld 3D calc LCD!
-	device_state.prog_range_m  = mfloor((last_range_ping.dist_m or 300) + 0.5)
-	device_state.prog_azim_deg = mfloor((last_range_ping.azim_deg or 0) + 0.5) % 360
-	device_state.prog_incl_deg = mfloor((last_range_ping.incl_deg or 0) + 0.5)
-	device_state.lrf_synced    = true
-	if has_solver() or has_kestrel() then
-		local speed, grav, air_k = active_ballistics()
-		local atm, cor, wind_on = cfg("atmospherics", true), cfg("coriolis", true), cfg("wind", true)
-		local cross_r, head_w = wind_components(last_range_ping.azim_deg, env.wind_speed, env.wind_dir_deg)
-		last_solution = solve_ballistic_point(last_range_ping.dist_m, speed, grav, air_k, {
-			density_ratio = atm and env.density_ratio or 1.0,
-			temp_v_mult = atm and temp_velocity_mult(env.temp_c) or 1.0,
-			azim_deg = last_range_ping.azim_deg,
-			incl_deg = last_range_ping.incl_deg,
-			cross_right = wind_on and cross_r or 0,
-			headwind = wind_on and head_w or 0,
-			coriolis = cor, spin = cor, wind = wind_on,
-		})
-	end
+	device_state.prog_range_m = mfloor((last_range_ping.dist_m or 300) + 0.5)
+	device_state.dir_auto     = true
+	device_state.lrf_synced   = true
+	refresh_auto()
+	if has_solver() or has_kestrel() then solve_programmed_target() end
 end
 
 local function ui_call(name, ...)
@@ -1298,23 +1407,28 @@ zm_feature = {
 	end,
 
 	save = function(t)
-		t.v = 2
+		t.v = 3
 		t.wind_dir_deg = env.wind_dir_deg
 		local gp = {}
 		for id, v in pairs(gun_profiles) do gp[tostring(id)] = v end
 		t.gun_profiles = gp
-		t.dev = {
-			kp = device_state.kestrel_power,
-			kb = device_state.kestrel_backlight,
-			r  = device_state.prog_range_m,
-			ws = device_state.prog_wind_speed,
-			wc = device_state.prog_wind_clock,
-		}
+		local dev = {}
+		for k, v in pairs(device_state) do dev[k] = v end
+		t.device = dev
+		local cards = {}
+		for i, c in ipairs(target_cards) do
+			local n = {}
+			for k, v in pairs(c) do n[k] = v end
+			cards[i] = n
+		end
+		t.cards = cards
 	end,
 
 	load = function(t)
 		rested, last_dope, last_solution, last_range_ping, last_scoped_cue_t = false, nil, nil, nil, nil
-		gun_profiles = {}
+		gun_profiles, held_id = {}, nil
+		for k, v in pairs(DEFAULT_STATE) do device_state[k] = v end
+		target_cards = make_default_targets()
 		if type(t) == "table" then
 			if tonumber(t.wind_dir_deg) then
 				env.wind_dir_deg = tonumber(t.wind_dir_deg) % 360
@@ -1325,12 +1439,19 @@ zm_feature = {
 					if id and type(v) == "table" then gun_profiles[id] = v end
 				end
 			end
-			if type(t.dev) == "table" then
+			if type(t.device) == "table" then
+				for k, v in pairs(t.device) do
+					if device_state[k] ~= nil and type(v) == type(device_state[k]) then device_state[k] = v end
+				end
+				for i, c in ipairs(type(t.cards) == "table" and t.cards or {}) do
+					for k, v in pairs(c) do
+						if target_cards[i] and type(v) == type(target_cards[i][k]) then target_cards[i][k] = v end
+					end
+				end
+			elseif type(t.dev) == "table" then      -- older saves: wind goes to automatic
 				if t.dev.kp ~= nil then device_state.kestrel_power = t.dev.kp == true end
 				if tonumber(t.dev.kb) then device_state.kestrel_backlight = tonumber(t.dev.kb) end
 				if tonumber(t.dev.r) then device_state.prog_range_m = tonumber(t.dev.r) end
-				if tonumber(t.dev.ws) then device_state.prog_wind_speed = tonumber(t.dev.ws) end
-				if tonumber(t.dev.wc) then device_state.prog_wind_clock = tonumber(t.dev.wc) end
 			end
 		end
 	end,
@@ -1341,6 +1462,7 @@ function on_game_start()
 	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
 	RegisterScriptCallback("actor_on_weapon_zoom_in", on_weapon_zoom_in)
 	zm_core.on("f06_range_called", on_range_called, FID)
-	zm_core.tick(FID, 5000, update_environment)
+	zm_core.tick(FID, 1000, update_environment)
 	zm_core.tick(FID, 250, check_weapon_rest)
+	zm_core.tick(FID, 200, note_held_weapon)
 end

@@ -30,7 +30,7 @@ local function nvg_active()
 end
 
 local function make_screen_light()
-	if type(script_light) ~= "function" then return nil end
+	if script_light == nil then return nil end
 	local ok, l = pcall(script_light)
 	if not (ok and l) then return nil end
 	l.type = 1

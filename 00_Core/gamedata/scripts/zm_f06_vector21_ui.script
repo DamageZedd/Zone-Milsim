@@ -14,7 +14,7 @@ local last_mode = nil
 local last_night = nil
 
 local function play_zm_sound(name)
-	if type(sound_object) ~= "function" or not (db and db.actor) then return end
+	if sound_object == nil or not (db and db.actor) then return end
 	local ok, snd = pcall(sound_object, "zm\\" .. name)
 	if ok and snd then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
 end

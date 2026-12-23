@@ -46,7 +46,7 @@ local function setup(opts)
 			cam_dir = opts.cam_dir or { x = 0, y = 0, z = 1 },
 		}
 	end)
-	rawset(_G, "ray_pick", function() return { get_distance = function() return 50 end } end)
+	rawset(_G, "ray_pick", function() local hit ; return { query = function() hit = true ; return true end, get_distance = function() return hit and (50) or 0 end } end)
 	level.gravity = function() return 19.62 end
 	level.get_weather = function() return "clear" end
 	level.get_time_hours = function() return 12 end

@@ -57,6 +57,24 @@ All devices are injected via safe DLTX trader profiles (`@[supplies_1..3]`) and 
 * You can walk, sprint and change weapons with the device in hand. Aiming or reloading puts it away.
 * The near blur of Screen Space Shaders is off while a device is in your hand, so the screen stays sharp.
 
+### 3.0 Automatic Setup (both devices)
+Both devices are ready as soon as you draw them. You only program them to change something.
+
+| Value | Automatic source |
+|---|---|
+| Weapon, ammo, muzzle velocity, zero | The firearm in your right hand, or the last one you held while it is put away. The first shot replaces the listed muzzle velocity with the measured one, upgrades included. |
+| Wind speed and clock | The game's own weather wind, the same one that bends the grass. `W1` is the steady wind, `W2` the gust peak. |
+| Direction and angle | Where you look, or your last laser ping in that direction |
+| Range | Your last laser ping (300 m before the first) |
+| Temperature, pressure, humidity | Weather and time of day |
+
+* **Changing a value** while programming keeps it until you capture again. Your own values are marked with `*` (for example `Wind*`), automatic ones are not. They are saved with your game.
+* **Back to automatic:** red Capture button on the Kestrel, double-arrow key on the Nomad.
+* **Dialing:** Elevation counts from your current zero. Turrets, zero and wind act on aimed shots through a scope; iron sights can be added in MCM → F05.
+* `OUT OF RANGE` / `NO REACH` means the bullet runs out of speed before the target.
+
+---
+
 ### 3.1 Kestrel 5700X Elite Ballistics (`zm_kestrel`)
 **Slot:** **Detector Slot (`Slot 8`)** — held in your **left hand** while keeping your rifle or pistol ready in your right hand (`lh_lead_gun = true`). Drawing powers it on with a thumb press on the Power button; stowing powers it off.
 
@@ -71,7 +89,7 @@ All devices are injected via safe DLTX trader profiles (`@[supplies_1..3]`) and 
     5. `Environment` — Live Temperature, Station Pressure, Humidity, ISA Density Altitude, and Speed of Sound.
     6. `LiNK Vector 21` — Pull the latest laser range, inclination, and azimuth from your Vector 21 Nite.
     7. `System` — Toggle `MIL / MOA` and `Metric (m/m/s/°C) / Imperial (yd/mph/°F)`.
-  * **Red Dash Button (top-center):** Live-captures current W1/W2 wind speed, wind clock direction, temperature, and barometric pressure.
+  * **Red Dash Button (top-center):** Returns wind, direction, temperature and pressure to live automatic values.
   * **Bulb Button (top-right):** Cycles screen backlight **OFF → White → Red NV-Safe** (synced live to the 3D hand glow).
   * **D-Pad & Enter:** Navigate menus, switch Target Slots `A–J`, adjust values, or press **Enter** on the Main Screen to auto-dial your F05 0.1-MIL scope turrets.
   * **`5700X` Badge (bottom-right):** Auto-detects your right-hand rifle, loaded ammo, suppressor velocity factor, barrel wear, optic bore height, and current F05 zero.
@@ -150,7 +168,7 @@ All 5 physical milsim devices feature custom 44.1 kHz mono tactile `.ogg` audio 
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
 1. **Recon & Lase:** Equip your **Vector 21 Nite** (Slot 4), aim at the target, and press **`[Home]`** (`Dist`) + **`[End]`** (`Azi`). Range, inclination, and azimuth automatically sync via RS-232—and any radio-equipped companion acknowledges the **Buddy Lasing** handoff on the squad net.
-2. **Capture Atmospherics:** Switch to your sniper rifle in your right hand and draw your **Kestrel 5700X** (Slot 8) in your left hand. Press **`[H]`**, click **Red Capture** (top-center) to sample live wind & barometric pressure, and click **`5700X`** to confirm your rifle/ammo profile.
+2. **Capture Atmospherics:** Switch to your sniper rifle in your right hand and draw your **Kestrel 5700X** (Slot 8) in your left hand. Press **`[H]`**, and check the rifle, ammo and wind it filled in. If you changed a value earlier, click **Red Capture** (top-center) to return to live weather.
 3. **Compute & Dial:** Review your `E` (Elevation MIL) and `W1/W2` (Wind gust bracket) on the Kestrel—or pull into your **Trimble Nomad ATragMX** for moving-target `Lead` and transonic `Mach` checks—then press **Enter** to dial your **F05 0.1-MIL scope turrets** (or dial manually click-by-click).
 4. **Brace & Engage:** Rest your weapon against cover (`Weapon braced` indicator), read **Scoped Mirage Drift** and field wind cues through your optic, hold windage on your reticle, and send it. If you have a companion spotter, listen for their **splash correction** (*"Impact 0.4 mil low, 0.2 mil left"*) and refine on the fly.
 

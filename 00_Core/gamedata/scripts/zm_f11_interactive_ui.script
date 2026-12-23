@@ -78,7 +78,7 @@ local function ratio()
 end
 
 local function play_zm_sound(name)
-	if type(sound_object) ~= "function" or not (db and db.actor) then return end
+	if sound_object == nil or not (db and db.actor) then return end
 	local ok, snd = pcall(sound_object, "zm\\" .. name)
 	if ok and snd then pcall(function() snd:play(db.actor, 0, sound_object.s2d) end) end
 end
@@ -199,7 +199,7 @@ function ZmKestrelProgramUI:OnCapture()
 	if not ds.kestrel_power then return end
 	zm_f11_ballistics.sync_atmos_from_kestrel()
 	zm_f11_ballistics.solve_programmed_target()
-	self.status_msg = sformat("Captured Wind %.1f/%.1f @ %d:00 + Live Atmos", ds.prog_wind_speed, ds.prog_wind2_speed, ds.prog_wind_clock)
+	self.status_msg = sformat("Live wind %.1f/%.1f @ %d:00 + Live Atmos", ds.prog_wind_speed, ds.prog_wind2_speed, ds.prog_wind_clock)
 	self:Refresh()
 end
 
@@ -262,7 +262,9 @@ function ZmKestrelProgramUI:StepField(delta)
 			B.set_active_target_slot(nxt)
 			self.status_msg = "Selected Target [" .. B.get_target_slot(nxt).name .. "]"
 		elseif self.sel_row == 3 then
+			B.set_manual("wind")
 			ds.prog_wind_speed  = mmin(25, mmax(0, mfloor((ds.prog_wind_speed + delta * 0.5) * 10 + 0.5) / 10))
+			B.set_manual("wind")
 			ds.prog_wind2_speed = mmin(30, mmax(ds.prog_wind_speed, mfloor((ds.prog_wind2_speed + delta * 0.5) * 10 + 0.5) / 10))
 		else
 			-- Cycle main views just like Kestrel Up/Down/Left/Right
@@ -304,15 +306,20 @@ function ZmKestrelProgramUI:StepField(delta)
 		if self.sel_row == 1 then
 			ds.prog_range_m = mmin(1500, mmax(50, ds.prog_range_m + delta * 25))
 		elseif self.sel_row == 2 then
+			B.set_manual("dir")
 			ds.prog_azim_deg = (ds.prog_azim_deg + delta * 15) % 360
 		elseif self.sel_row == 3 then
+			B.set_manual("dir")
 			ds.prog_incl_deg = mmin(60, mmax(-60, ds.prog_incl_deg + delta * 5))
 		elseif self.sel_row == 4 then
+			B.set_manual("wind")
 			ds.prog_wind_speed = mmin(25, mmax(0, mfloor((ds.prog_wind_speed + delta * 0.5) * 10 + 0.5) / 10))
 			if ds.prog_wind2_speed < ds.prog_wind_speed then ds.prog_wind2_speed = ds.prog_wind_speed end
 		elseif self.sel_row == 5 then
+			B.set_manual("wind")
 			ds.prog_wind2_speed = mmin(30, mmax(ds.prog_wind_speed, mfloor((ds.prog_wind2_speed + delta * 0.5) * 10 + 0.5) / 10))
 		elseif self.sel_row == 6 then
+			B.set_manual("wind")
 			ds.prog_wind_clock = ((ds.prog_wind_clock - 1 + delta) % 12) + 1
 		end
 	elseif m == 9 then
@@ -443,7 +450,7 @@ function ZmKestrelProgramUI:Refresh()
 	end
 
 	local pt, prof = B.solve_programmed_target()
-	local e = B.get_environment()
+	local e = B.get_device_atmos()
 	local m = ds.kestrel_mode
 	local sel = function(r) return (self.sel_row == r) and ">" or " " end
 
@@ -456,13 +463,19 @@ function ZmKestrelProgramUI:Refresh()
 		local wd = (pt.wind1_mil or 0) >= 0 and "R" or "L"
 		local dist_v, du = fmt_dist(ds.prog_range_m, ds)
 		local wspd_v, wu = fmt_wind(ds.prog_wind_speed, ds)
-		self.lcd_hdr:SetText(sformat("%sE %5.2f%s %s  [%s]", sel(1), mabs(ev), ed, au, pt.target_name or "A"))
+		-- "*" = value entered by hand, "." = automatic
+		local mk = function(auto) return auto and "." or "*" end
+		if pt.oor then
+			self.lcd_hdr:SetText(sformat("%sE OUT OF RANGE [%s]", sel(1), pt.target_name or "A"))
+		else
+			self.lcd_hdr:SetText(sformat("%sE %5.2f%s %s  [%s]", sel(1), mabs(ev), ed, au, pt.target_name or "A"))
+		end
 		local lines = {
 			sformat(" W %4.2f/%4.2f%s %s", mabs(w1), mabs(w2), wd, pt.transonic and "*M" or ""),
 			"--------------------",
-			sformat("%sTgt.. %03dd %4d%s", sel(2), ds.prog_azim_deg, dist_v, du),
-			sformat("%sWind. %2d:00 %.1f%s", sel(3), ds.prog_wind_clock, wspd_v, wu),
-			sformat(" %s %dm/s", prof.caliber:sub(1, 10), prof.mv),
+			sformat("%sTgt.%s %03dd %4d%s", sel(2), mk(ds.dir_auto), ds.prog_azim_deg, dist_v, du),
+			sformat("%sWind%s %2d:00 %.1f%s", sel(3), mk(ds.wind_auto), ds.prog_wind_clock, wspd_v, wu),
+			sformat(" %s %dm/s%s", prof.caliber:sub(1, 12), prof.mv, prof.trued and "*" or ""),
 		}
 		self.lcd_body:SetText(table.concat(lines, "\\n"))
 	elseif m == 2 then
@@ -487,25 +500,22 @@ function ZmKestrelProgramUI:Refresh()
 		local lines = { " RNG   ELV  WND  TOF" }
 		for i = start_i, mmin(10, start_i + 3) do
 			local rm = i * ds.range_card_step
-			local p = B.solve_ballistic_point(rm, prof.mv, prof.gravity, prof.air_k, {
-				density_ratio = e.density_ratio, temp_v_mult = B.temp_velocity_mult(e.temp_c),
-				azim_deg = ds.prog_azim_deg, incl_deg = ds.prog_incl_deg,
-				cross_right = ds.prog_wind_speed, coriolis = ds.coriolis_on, spin = ds.spin_drift, wind = true,
-			})
+			local p = B.solve_programmed_target(nil, nil, rm)
 			local ev, _ = fmt_ang(p.elev_mil or 0, ds)
 			local wv, _ = fmt_ang(mabs((p.wind_mil or 0) + (p.drift_mil or 0)), ds)
-			lines[#lines + 1] = sformat("%s%4d %4.1f %4.1f %.2fs", sel(i), rm, ev, wv, p.tof or 0)
+			lines[#lines + 1] = p.oor and sformat("%s%4d  out of range", sel(i), rm)
+				or sformat("%s%4d %4.1f %4.1f %.2fs", sel(i), rm, ev, wv, p.tof or 0)
 		end
 		self.lcd_body:SetText(table.concat(lines, "\\n"))
 	elseif m == 4 then
 		-- Real Kestrel Environment Screen
 		local da = B.density_altitude_m(e.temp_c, e.pressure_hpa, e.humidity)
-		self.lcd_hdr:SetText("ENVIRONMENT  [LIVE]")
+		self.lcd_hdr:SetText(ds.atmos_auto and "ENVIRONMENT  [LIVE]" or "ENVIRONMENT  [MANUAL]")
 		local lines = {
 			sformat(" Temp: %5.1f C  RH:%d%%", e.temp_c, mfloor(e.humidity * 100)),
 			sformat(" StnP: %5.0f hPa", e.pressure_hpa),
 			sformat(" DAlt: %+5d m", da),
-			sformat(" Wind: %4.1f m/s (Live)", e.wind_speed),
+			sformat(" Wind: %4.1f m/s %03dd", e.wind_speed, mfloor(e.wind_dir_deg + 0.5) % 360),
 			sformat(" Snd:  %4.0f m/s", B.speed_of_sound(e.temp_c)),
 		}
 		self.lcd_body:SetText(table.concat(lines, "\\n"))
@@ -657,14 +667,9 @@ end
 
 function ZmNomadProgramUI:OnSyncKestrel()
 	play_nomad_click()
-	if not zm_f11_ballistics.has_kestrel() then
-		self.status_msg = "No Kestrel 5700X in pack — edit Atmos manually"
-		self:Refresh()
-		return
-	end
 	zm_f11_ballistics.sync_atmos_from_kestrel()
 	zm_f11_ballistics.solve_programmed_target()
-	self.status_msg = "BT LiNK: synced Temp/Press/RH/W1/W2 from Kestrel!"
+	self.status_msg = "Live weather: Temp/Press/RH/W1/W2 on AUTO"
 	self:Refresh()
 end
 
@@ -699,6 +704,7 @@ end
 function ZmNomadProgramUI:OnZeroWindLead()
 	play_nomad_click()
 	local ds = zm_f11_ballistics.get_device_state()
+	zm_f11_ballistics.set_manual("wind")
 	ds.prog_wind_speed  = 0
 	ds.prog_wind2_speed = 0
 	ds.prog_target_ms   = 0
@@ -820,13 +826,13 @@ function ZmNomadProgramUI:StepField(delta)
 			ds.unit_dist = (ds.unit_dist == "m") and "yd" or "m"
 		end
 	elseif tab == 2 then
-		local e = B.get_environment()
+		local e = B.get_device_atmos()
 		if self.sel_row == 1 then
-			B.set_environment({ temp_c = e.temp_c + delta * 1 * mul })
+			B.set_device_atmos({ temp_c = e.temp_c + delta * 1 * mul })
 		elseif self.sel_row == 2 then
-			B.set_environment({ pressure_hpa = e.pressure_hpa + delta * 2 * mul })
+			B.set_device_atmos({ pressure_hpa = e.pressure_hpa + delta * 2 * mul })
 		elseif self.sel_row == 3 then
-			B.set_environment({ humidity = e.humidity + delta * 0.05 * mul })
+			B.set_device_atmos({ humidity = e.humidity + delta * 0.05 * mul })
 		elseif self.sel_row == 4 then
 			ds.coriolis_on = not ds.coriolis_on
 		end
@@ -836,15 +842,20 @@ function ZmNomadProgramUI:StepField(delta)
 			local nxt = ((ds.active_target - 1 + delta) % 4) + 1 -- Targets A, B, C, D
 			B.set_active_target_slot(nxt)
 		elseif self.sel_row == 2 then
+			B.set_manual("dir")
 			ds.prog_azim_deg = (ds.prog_azim_deg + delta * 5 * mul) % 360
 		elseif self.sel_row == 3 then
+			B.set_manual("wind")
 			ds.prog_wind_speed = mmin(25, mmax(0, mfloor((ds.prog_wind_speed + delta * 0.5 * mul) * 10 + 0.5) / 10))
 			if ds.prog_wind2_speed < ds.prog_wind_speed then ds.prog_wind2_speed = ds.prog_wind_speed end
 		elseif self.sel_row == 4 then
+			B.set_manual("wind")
 			ds.prog_wind2_speed = mmin(30, mmax(ds.prog_wind_speed, mfloor((ds.prog_wind2_speed + delta * 0.5 * mul) * 10 + 0.5) / 10))
 		elseif self.sel_row == 5 then
+			B.set_manual("wind")
 			ds.prog_wind_clock = ((ds.prog_wind_clock - 1 + delta) % 12) + 1
 		elseif self.sel_row == 6 then
+			B.set_manual("dir")
 			ds.prog_incl_deg = mmin(60, mmax(-60, ds.prog_incl_deg + delta * 2 * mul))
 		elseif self.sel_row == 7 then
 			ds.prog_target_ms = mmin(12, mmax(-12, mfloor((ds.prog_target_ms + delta * 0.5 * mul) * 10 + 0.5) / 10))
@@ -871,7 +882,7 @@ function ZmNomadProgramUI:Refresh()
 	local B = zm_f11_ballistics
 	local ds = B.get_device_state()
 	local pt, prof = B.solve_programmed_target()
-	local e = B.get_environment()
+	local e = B.get_device_atmos()
 	local tab = ds.nomad_tab
 	local sel = function(r) return (self.sel_row == r) and ">" or " " end
 
@@ -881,7 +892,7 @@ function ZmNomadProgramUI:Refresh()
 	local ld, _  = fmt_ang(pt.lead_mil or 0, ds)
 	local wd     = (pt.wind1_mil or 0) >= 0 and "R" or "L"
 
-	self.vga_hdr:SetText(sformat("ATragMX %s %s", prof.caliber:sub(1, 14), self.coarse and "x5" or "x1"))
+	self.vga_hdr:SetText(sformat("ATragMX %s %s", prof.caliber:sub(1, 16), self.coarse and "x5" or "x1"))
 
 	if tab == 3 then
 		-- AUTHENTIC REAL-LIFE HORUS ATragMX TWO-COLUMN SPLIT SCREEN!
@@ -889,20 +900,22 @@ function ZmNomadProgramUI:Refresh()
 		self.vga_left:Show(true)
 		self.vga_right:Show(true)
 		local dv, du = fmt_dist(ds.prog_range_m, ds)
+		-- "*" = value entered by hand, ":" = automatic
+		local mk = function(auto) return auto and ":" or "*" end
 		local left_lines = {
 			sformat("%sTgt:[%s] A-D", sel(1), pt.target_name or "A"),
 			sformat(" Lat: 51.4N"),
-			sformat("%sDir: %03dd", sel(2), ds.prog_azim_deg),
-			sformat("%sWS1: %4.1f", sel(3), ds.prog_wind_speed),
-			sformat("%sWS2: %4.1f", sel(4), ds.prog_wind2_speed),
-			sformat("%sWD:  %2d:00", sel(5), ds.prog_wind_clock),
-			sformat("%sIA:  %+3dd", sel(6), ds.prog_incl_deg),
+			sformat("%sDir%s %03dd", sel(2), mk(ds.dir_auto), ds.prog_azim_deg),
+			sformat("%sWS1%s %4.1f", sel(3), mk(ds.wind_auto), ds.prog_wind_speed),
+			sformat("%sWS2%s %4.1f", sel(4), mk(ds.wind_auto), ds.prog_wind2_speed),
+			sformat("%sWD%s  %2d:00", sel(5), mk(ds.wind_auto), ds.prog_wind_clock),
+			sformat("%sIA%s  %+3dd", sel(6), mk(ds.dir_auto), ds.prog_incl_deg),
 			sformat("%sTS:  %+.1f", sel(7), ds.prog_target_ms),
 			sformat("%sTR:  %4d%s", sel(8), dv, du),
 		}
 		local right_lines = {
 			sformat(" SOL (%s)", au),
-			sformat("E:%+5.2f%s", mabs(ev), ev >= 0 and "U" or "D"),
+			pt.oor and "E: NO REACH" or sformat("E:%5.2f%s", mabs(ev), ev >= 0 and "U" or "D"),
 			sformat("Clk: %+dc", mfloor((pt.elev_mil or 0) * 10 + 0.5)),
 			sformat("W1:%4.2f%s", mabs(w1), wd),
 			sformat("W2:%4.2f%s", mabs(w2), wd),
@@ -934,7 +947,7 @@ function ZmNomadProgramUI:Refresh()
 		elseif tab == 2 then
 			local da = B.density_altitude_m(e.temp_c, e.pressure_hpa, e.humidity)
 			local lines = {
-				" ATMOSPHERE (ABS PRESS)",
+				ds.atmos_auto and " ATMOSPHERE  [AUTO]" or " ATMOSPHERE  [MANUAL]",
 				sformat("%sTemp:   %5.1f C", sel(1), e.temp_c),
 				sformat("%sAbsP:   %5.0f hPa", sel(2), e.pressure_hpa),
 				sformat("%sRelHum: %4d %%", sel(3), mfloor(e.humidity * 100)),
@@ -942,23 +955,20 @@ function ZmNomadProgramUI:Refresh()
 				"-----------------------",
 				sformat(" DensAlt: %+d m (%.3fx)", da, e.density_ratio),
 				sformat(" SoundSpd: %.0f m/s", B.speed_of_sound(e.temp_c)),
-				sformat(" Kestrel: %s", B.has_kestrel() and "READY [-L]" or "MANUAL"),
+				" [-L] = live weather",
 			}
 			self.vga_body:SetText(table.concat(lines, "\\n"))
 		elseif tab == 4 then
 			local lines = { sformat(" RNG  ELV  W1  VEL TOF %s", au) }
 			for i = 1, 9 do
 				local rm = i * ds.range_card_step
-				local p = B.solve_ballistic_point(rm, prof.mv, prof.gravity, prof.air_k, {
-					density_ratio = e.density_ratio, temp_v_mult = B.temp_velocity_mult(e.temp_c),
-					azim_deg = ds.prog_azim_deg, incl_deg = ds.prog_incl_deg,
-					cross_right = ds.prog_wind_speed, coriolis = ds.coriolis_on, spin = ds.spin_drift, wind = true,
-				})
-				local rv = mmax(50, prof.mv * mmax(0.12, 1 - prof.air_k * e.density_ratio * (p.tof or 0)))
+				local p = B.solve_programmed_target(nil, nil, rm)
+				local rv = p.rem_vel or 0
 				local tr = (rv / B.speed_of_sound(e.temp_c)) < 1.2 and "*" or " "
 				local evr, _ = fmt_ang(p.elev_mil or 0, ds)
 				local wvr, _ = fmt_ang(mabs((p.wind_mil or 0) + (p.drift_mil or 0)), ds)
-				lines[#lines + 1] = sformat("%s%4d %4.1f %3.1f %3d%s %.1f", sel(i), rm, evr, wvr, mfloor(rv), tr, p.tof or 0)
+				lines[#lines + 1] = p.oor and sformat("%s%4d  out of range", sel(i), rm)
+					or sformat("%s%4d %4.1f %3.1f %4d%s %.1f", sel(i), rm, evr, wvr, mfloor(rv), tr, p.tof or 0)
 			end
 			self.vga_body:SetText(table.concat(lines, "\\n"))
 		else
@@ -980,7 +990,7 @@ function ZmNomadProgramUI:Refresh()
 		end
 	end
 
-	self.vga_foot:SetText(sformat("E:%+.2f%s W:%.2f%s [OK=DIAL]", ev, au, mabs(w1), wd))
+	self.vga_foot:SetText(pt.oor and "TARGET OUT OF RANGE" or sformat("E:%+.2f%s W:%.2f%s [OK=DIAL]", ev, au, mabs(w1), wd))
 	self.hint_txt:SetText(sformat("%s\\n[-L]Kest [-R]LRF [Arrows]AutoWpn [Fn]x5 [OK]Accept/Dial", self.status_msg))
 end
 

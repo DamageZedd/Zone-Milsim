@@ -51,7 +51,7 @@ local function setup(opts)
 		}
 	end)
 	rawset(_G, "ray_pick", function()
-		return { get_distance = function() return opts.ray_dist or 420 end }
+		return { query = function() return true end, get_distance = function() return opts.ray_dist or 420 end }
 	end)
 
 	db.actor = make_actor({ items = opts.items or {}, dir = opts.dir })

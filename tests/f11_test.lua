@@ -50,7 +50,7 @@ local function setup(opts)
 		}
 	end)
 	rawset(_G, "ray_pick", function()
-		return { get_distance = function() return opts.ray_dist or 5 end }
+		local hit ; return { query = function() hit = true ; return true end, get_distance = function() return hit and (opts.ray_dist or 5) or 0 end }
 	end)
 	level.gravity = function() return 19.62 end
 	level.get_weather = function() return opts.weather or "clear" end
@@ -104,7 +104,7 @@ test("f11 devices: Kestrel and Ballistic Solver readouts & adjust_shot", functio
 	local d2, s2, k2 = zm_f11_ballistics.adjust_shot({ x = 0, y = 0, z = 1 }, 830, 0.3, 500, 19.62, 0)
 	ok(d2.x ~= 0, "wind/Coriolis deflects bullet laterally")
 	ok(s2 < 830, "cold 5 C lowers muzzle speed slightly")
-	ok(k2 > 0.3, "cold high-pressure increases drag")
+	eq(k2, 0.3, "the engine ignores another drag; its effect is in the direction")
 	done()
 end)
 
@@ -144,11 +144,13 @@ test("f11 weapon auto-detect, manual truing, programmed solver & LRF sync", func
 	db.actor.item_in_slot = function(_, s) return s == 3 and rifle or nil end
 	ini_sys.r_float_ex = function(_, sec, k, def)
 		if k == "bullet_speed" then return 900 end
+		if k == "bullet_speed_k" then return 1.02 end
 		return def
 	end
 	ini_sys.r_string_ex = function(_, sec, k)
 		if k == "ammo_class" then return "ammo_338_lapua" end
-		if k == "inv_name_short" then return "SV-98 .338" end
+		if k == "inv_name_short" then return sec == "wpn_sv98_338" and "SV-98 .338" or ".338 Lapua" end
+		if k == "silencer_name" then return "wpn_sil" end
 		return nil
 	end
 
@@ -157,7 +159,7 @@ test("f11 weapon auto-detect, manual truing, programmed solver & LRF sync", func
 	eq(prof.caliber, ".338 Lapua")
 	ok(prof.suppressed, "suppressor detected")
 	ok(prof.scoped and prof.bore_cm > 5.0, "scoped bore height")
-	ok(prof.mv > 905, "suppressor velocity boost applied")
+	eq(prof.mv, 918, "suppressor factor from the config")
 
 	-- Manual truing persists and updates solver
 	zm_f11_ballistics.set_weapon_truing(404, { mv = 935, bc_g1 = 0.69, zero_m = 200 })
@@ -184,6 +186,132 @@ test("f11 weapon auto-detect, manual truing, programmed solver & LRF sync", func
 	eq(zm_f11_ballistics.get_device_state().kestrel_backlight, 2)
 	eq(zm_f11_ballistics.detect_weapon_profile().mv, 935)
 	done()
+end)
+
+-- Engine flight as measured in GAMMA (drag factor 1.0, gravity 9.81): the launch
+-- direction after F05 + F11, flown by that law, must land where the device said.
+local function fly(dir, v0, k, dist)
+	local h = math.sqrt(dir.x * dir.x + dir.z * dir.z)
+	local t = (1 - math.sqrt(1 - 2 * k * dist / v0)) / k
+	return dir.x / h * dist, dir.y / h * dist - 9.81 * t * t / 2
+end
+
+test("f11 bullets land where the device says, at every range and wind", function()
+	for _, c in ipairs({ { 200, 5, 90 }, { 350, 11, 250 }, { 500, 8, 20 }, { 600, 13, 130 } }) do
+		local dist, wind, from = c[1], c[2], c[3]
+		setup({ inv = { zm_ballistic_calc = true }, ray_dist = dist })
+		local F = H.load_script("zm_f05_zeroing")
+		ray_pick = function() return { set_position = function() end, set_direction = function() end, set_flags = function() end,
+			set_range = function() end, set_ignore_object = function() end, query = function() return true end, get_distance = function() return dist end } end
+		ini_sys.r_float_ex = function(_, sec, k, def)
+			if k == "bullet_speed" then return 1350 elseif k == "air_resistance_k" then return 1 elseif k == "gravity_const" then return 9.81 end
+			return def
+		end
+		local B = zm_f11_ballistics
+		B.set_environment({ wind_speed = wind, wind_dir_deg = from, temp_c = 2, pressure_hpa = 1025, humidity = 0.4 })
+		B.set_device_state({ prog_range_m = dist })
+		local pt, prof = B.solve_programmed_target()
+		eq(prof.mv, 1350) ; eq(prof.air_k, 1) ; ok(not pt.oor)
+		-- dial the device's answer, aim straight at the target, fire
+		local up = F.solve_zero_pitch(prof.zero_m, 1350, 9.81, 1) + pt.elev_mil / 1000
+		local d, v, k = B.adjust_shot(F.pitch_dir({ x = 0, y = 0, z = 1 }, up), 1350, 1, prof.zero_m, 9.81, pt.wind1_mil, { x = 0, y = 0, z = 0 })
+		local x, y = fly(d, v, k, dist)
+		ok(math.abs(x) < 0.02 * dist / 100, "side miss " .. x .. " m at " .. dist)
+		ok(math.abs(y) < 0.02 * dist / 100, "height miss " .. y .. " m at " .. dist)
+	end
+	done()
+end)
+
+test("f11 wind is the game's own wind; grass leans away from where it comes from", function()
+	setup()
+	weather = { get_value_numric = function(k) return k == "wind_velocity" and 500 or math.rad(90) end }
+	for _ = 1, 25 do H.clock = H.clock + 1000 ; H.fire("actor_on_update") end
+	local e = zm_f11_ballistics.get_environment()
+	eq(math.floor(e.wind_avg * 10 + 0.5), 70) ; eq(math.floor(e.wind_dir_deg + 0.5), 270)
+	ok(e.wind_speed >= e.wind_avg * 0.79 and e.wind_speed <= e.wind_gust * 1.001, "live wind between lull and gust")
+	local ds = zm_f11_ballistics.get_device_state()
+	zm_f11_ballistics.solve_programmed_target()
+	eq(ds.prog_wind_speed, 7) ; eq(ds.prog_wind_clock, 9, "from the left when looking north")
+	weather = nil
+	done()
+end)
+
+test("f11 auto setup: live until edited, manual values stay, capture returns to auto; survives a save", function()
+	setup({ inv = { zm_kestrel = true } })
+	H.load_script("zm_f11_lcd") ; H.load_script("zm_f11_interactive_ui")
+	local B = zm_f11_ballistics
+	local ds = B.get_device_state()
+	B.set_environment({ wind_speed = 6, wind_dir_deg = 90 })
+	local K = zm_f11_interactive_ui.model("kestrel")
+	eq(ds.prog_wind_speed, 6) ; eq(ds.prog_wind_clock, 3) ; ok(K.lcd_body.text:find("Wind.", 1, true))
+	K.sel_row = 3 ; K:OnRight() ; eq(ds.prog_wind_speed, 6.5) ; eq(ds.wind_auto, false) ; ok(K.lcd_body.text:find("Wind*", 1, true))
+	B.set_environment({ wind_speed = 2 }) ; K:Refresh() ; eq(ds.prog_wind_speed, 6.5, "own value stays")
+	local blob = {} ; B.zm_feature.save(blob) ; B.zm_feature.load({}) ; eq(ds.wind_auto, true, "new game starts on auto")
+	B.zm_feature.load(blob) ; eq(ds.wind_auto, false) ; eq(ds.prog_wind_speed, 6.5)
+	K:OnCapture() ; eq(ds.prog_wind_speed, 2) ; eq(ds.wind_auto, true)
+	-- Nomad air values never touch the weather
+	local N = zm_f11_interactive_ui.model("nomad")
+	ds.nomad_tab, N.sel_row = 2, 1
+	local t0 = B.get_environment().temp_c
+	N:OnRight() ; eq(B.get_environment().temp_c, t0) ; eq(B.get_device_atmos().temp_c, t0 + 1)
+	N:OnSyncKestrel() ; eq(B.get_device_atmos().temp_c, t0)
+	-- range card row = main screen at the same range
+	local a = B.solve_programmed_target() ; local b = B.solve_programmed_target(nil, nil, ds.prog_range_m)
+	eq(a.elev_mil, b.elev_mil)
+	done()
+end)
+
+test("f11 weapon stays recognised after it is put away for programming", function()
+	setup()
+	local function gun(id, sec) return { id = function() return id end, section = function() return sec end } end
+	local slots = { [2] = gun(11, "wpn_svd"), [3] = gun(12, "wpn_m24") }
+	local hand = slots[3]
+	db.actor.active_item = function() return hand end
+	db.actor.item_in_slot = function(_, n) return slots[n] end
+	local B = zm_f11_ballistics
+	eq(B.detect_weapon_profile().section, "wpn_m24") ; hand = nil
+	eq(B.detect_weapon_profile().section, "wpn_m24", "not the first slot")
+	slots[3] = nil ; eq(B.detect_weapon_profile().section, "wpn_svd", "sold or dropped")
+	done()
+end)
+
+test("f05 re-fired bullet leaves at the weapon's real speed; measured speed reaches the device", function()
+	setup()
+	local F = H.load_script("zm_f05_zeroing") ; F.on_game_start()
+	local w = { id = function() return 5 end, section = function() return "wpn_m24" end, GetFireDistance = function(s) return s.d or 1500 end,
+		SetFireDistance = function(s, d) s.d = d end, GetScopeStatus = function() return 1 end, IsZoomed = function() return true end }
+	db.actor.active_item = function() return w end
+	H.objects[5] = w ; local old = level.object_by_id ; level.object_by_id = function(id) return H.objects[id] end
+	ini_sys.r_float_ex = function(_, sec, k, def)
+		if sec == "ammo_x" and k == "k_bullet_speed" then return 1.5 elseif k == "bullet_speed" then return 845 elseif k == "air_resistance_k" then return 1 end
+		return def
+	end
+	ini_sys.r_string_ex = function(_, sec, k) return k == "ammo_class" and "ammo_x" or nil end
+	local real
+	level.add_bullet = function(t) real = t.speed * 1.5
+		H.fire("bullet_on_init", { parent_id = 0, weapon_id = 5, bullet_id = 2, section = "ammo_x", speed = real, position = t.pos, direction = t.dir }) end
+	H.fire("actor_on_weapon_zoom_in", w)
+	H.fire("bullet_on_init", { parent_id = 0, weapon_id = 5, bullet_id = 1, section = "ammo_x", speed = 1290, position = { x = 0, y = 0, z = 0 }, direction = { x = 0, y = 0, z = 1 } })
+	ok(math.abs(real - 1290) < 60, "about 1290, was 1935: " .. real)
+	eq(F.get_chrono(5, "ammo_x"), 1290) ; eq(zm_f11_ballistics.detect_weapon_profile().mv, 1290)
+	-- drag check from an impact 255 m away
+	H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 2, section = "ammo_x", speed = real - 255 * 1, distance = 255 * (1 - 255 / real / 2), position = { x = 0, y = 0, z = 255 } })
+	ok(math.abs(F.get_air_k("ammo_x") - 1) < 0.06)
+	level.add_bullet, level.object_by_id = nil, old
+	done()
+end)
+
+-- In the engine these are luabind classes/instances: type() is "userdata", so a check
+-- for "table"/"function" silently switches the code behind it off (stubs here are tables).
+test("devices never check engine classes for a plain Lua type", function()
+	for _, f in ipairs({ "zm_f05_zeroing", "zm_f06_rangefinding", "zm_f06_vector21_ui", "zm_f11_ballistics", "zm_f11_interactive_ui",
+		"zm_f11_kestrel_ui", "zm_f11_calc_ui", "zm_f11_finger", "zm_f11_program", "zm_f11_carry" }) do
+		local h = assert(io.open("00_Core/gamedata/scripts/" .. f .. ".script", "rb"))
+		local s = h:read("*a") ; h:close()
+		for _, n in ipairs({ "ini_sys", "rq_target", "ray_pick", "vector", "sound_object", "game_object", "hit", "script_light", "fcolor", "DIK_keys", "ui_events", "key_bindings" }) do
+			ok(not s:find("type%(" .. n .. "%) [=~]= \"[tf]"), f .. " checks type(" .. n .. ")")
+		end
+	end
 end)
 
 test("f11 real firmware systems: Target Card A-J, W1/W2, AeroJump, Mach, Cal MV/DSF & Vector P2P", function()

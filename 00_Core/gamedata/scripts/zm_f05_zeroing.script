@@ -12,11 +12,15 @@
 
 local FID = "f05"
 local pairs, ipairs, type, tonumber, pcall, tostring = pairs, ipairs, type, tonumber, pcall, tostring
-local mmin, mmax, mfloor, msqrt, matan2, msin, mcos = math.min, math.max, math.floor, math.sqrt, math.atan2, math.sin, math.cos
+local mmin, mmax, mfloor, msqrt, matan2, msin, mcos, mabs = math.min, math.max, math.floor, math.sqrt, math.atan2, math.sin, math.cos, math.abs
 local sformat = string.format
 
 local SWAP_FIRE_DIST = 0.05 -- m; real bullet vanishes almost immediately while zoomed
-local DEFAULT_GRAVITY = 19.62
+-- How bullets fly in the engine (measured in game): x = v0*t - v0*k*t^2/2, fall = g*t^2/2.
+-- g is bullet_manager.gravity_const, not the physics world's gravity, and k is
+-- bullet_manager.air_resistance_k; the per-ammo factor and the value passed to
+-- level.add_bullet have no effect. on_bullet_impact measures k in case an engine differs.
+local DEFAULT_GRAVITY = 9.81
 local DEFAULT_AIR_K = 0.3
 local SIM_DT = 0.005
 local MAX_PITCH = 0.25 -- ~14.3 deg cap
@@ -29,6 +33,10 @@ local zeros = {}     -- weapon_id (number) -> range_m (number)
 local turrets = {}   -- weapon_id (number) -> { elev_mil = number, wind_mil = number }
 local swap = nil     -- { id = weapon_id, orig_dist = number }
 local swapping = false
+local chrono = {}    -- weapon_id -> { ammo, mv }: launch speed of the last real shot
+local learned_k = {} -- ammo section -> measured drag
+local speed_div = {} -- ammo section -> factor level.add_bullet multiplies the speed with
+local launched = {}  -- bullet_id -> launch speed, until its first impact
 
 local function cfg(key, def)
 	local v = zm_core.cfg(FID, key)
@@ -47,7 +55,11 @@ end
 local function safe(obj, method, ...)
 	if not obj then return nil end
 	local fn = obj[method]
-	if type(fn) ~= "function" then return nil end
+	if type(fn) ~= "function" then      -- the engine keeps weapon functions on cast_Weapon()
+		obj = type(obj.cast_Weapon) == "function" and obj:cast_Weapon() or nil
+		fn = obj and obj[method]
+		if type(fn) ~= "function" then return nil end
+	end
 	local ok, res = pcall(fn, obj, ...)
 	if ok then return res end
 	return nil
@@ -126,7 +138,7 @@ function pitch_dir(dir, angle)
 end
 
 local function make_vec(t)
-	if type(vector) == "function" then
+	if vector ~= nil then
 		local ok, v = pcall(function() return vector():set(t.x, t.y, t.z) end)
 		if ok and v then return v end
 	end
@@ -140,7 +152,7 @@ local function is_firearm(obj)
 		local ok, w = pcall(IsWeapon, obj)
 		if not (ok and w) then return false end
 	end
-	return type(obj.GetFireDistance) == "function" and type(obj.SetFireDistance) == "function"
+	return safe(obj, "GetFireDistance") ~= nil
 end
 
 local function has_scope(wpn)
@@ -155,7 +167,7 @@ local function has_scope(wpn)
 	if st == 2 then return safe(wpn, "IsScopeAttached") == true end
 	-- Fallback via ini_sys if weapon wrapper lacks scope status methods.
 	local sec = safe(wpn, "section")
-	if sec and type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
+	if sec and ini_sys ~= nil and type(ini_sys.r_float_ex) == "function" then
 		local s = ini_sys:r_float_ex(sec, "scope_status")
 		if s == 1 then return true end
 		if s == 2 then return safe(wpn, "IsScopeAttached") == true end
@@ -275,35 +287,45 @@ local function arm_swap(wpn)
 end
 
 -- ----------------------------------------------------------------- engine reads for ballistics
-local function get_gravity()
-	if level and type(level.gravity) == "function" then
-		local ok, g = pcall(level.gravity)
-		if ok and type(g) == "number" and g > 0 then return g end
+local function ini_float(sec, key, def)
+	if ini_sys ~= nil and type(ini_sys.r_float_ex) == "function" then
+		local ok, v = pcall(ini_sys.r_float_ex, ini_sys, sec, key, def)
+		if ok and type(v) == "number" then return v end
 	end
-	return DEFAULT_GRAVITY
+	return def
 end
 
-local function get_air_k(ammo_sect)
-	local base_k = DEFAULT_AIR_K
-	if type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
-		local ok, k = pcall(ini_sys.r_float_ex, ini_sys, "bullet_manager", "air_resistance_k", DEFAULT_AIR_K)
-		if ok and type(k) == "number" and k >= 0 then base_k = k end
-		if ammo_sect then
-			local ok_a, kar = pcall(ini_sys.r_float_ex, ini_sys, ammo_sect, "k_air_resistance")
-			if ok_a and type(kar) == "number" and kar > 0 then
-				kar = mmin(5.0, mmax(0.01, kar))
-				return base_k * kar
-			end
-		end
-	end
-	return base_k
+function get_gravity()
+	local g = ini_float("bullet_manager", "gravity_const", DEFAULT_GRAVITY)
+	return g > 0 and g or DEFAULT_GRAVITY
+end
+
+function get_air_k(ammo_sect)
+	if ammo_sect and learned_k[ammo_sect] then return learned_k[ammo_sect] end
+	local k = ini_float("bullet_manager", "air_resistance_k", DEFAULT_AIR_K)
+	return k >= 0 and k or DEFAULT_AIR_K
+end
+
+-- Launch speed of the last shot from this weapon with this ammo, nil before the first.
+function get_chrono(weapon_id, ammo_sect)
+	local c = chrono[tonumber(weapon_id) or 0]
+	return c and c.ammo == ammo_sect and c.mv or nil
+end
+
+-- True while the mod re-fires a bullet (its launch must not be taken for a real shot).
+function is_swapping() return swapping end
+
+local function get_speed_div(ammo_sect)
+	if not ammo_sect then return 1 end
+	local d = speed_div[ammo_sect] or ini_float(ammo_sect, "k_bullet_speed", 1)
+	return d > 0.05 and d or 1
 end
 
 local function get_bullet_power_impulse(wpn, ammo_sect)
 	local power = tonumber(safe(wpn, "GetHitPower"))
 	local impulse = tonumber(safe(wpn, "GetHitImpulse"))
 	local sec = safe(wpn, "section")
-	if type(ini_sys) == "table" and type(ini_sys.r_float_ex) == "function" then
+	if ini_sys ~= nil and type(ini_sys.r_float_ex) == "function" then
 		if not power and sec then
 			power = ini_sys:r_float_ex(sec, "hit_power", 0.5)
 		end
@@ -345,8 +367,43 @@ local function on_weapon_zoom_out()
 	restore_fire_distance()
 end
 
+local launched_n = 0
+local function measure_launch(bullet)
+	local actor_id = (type(AC_ID) == "number") and AC_ID or 0
+	local v = tonumber(bullet.speed) or 0
+	if bullet.parent_id ~= actor_id or v <= 1 then return end
+	if swapping then
+		-- the engine's own speed factor for this ammo, seen on the first re-fired bullet
+		if swapping.want and mabs(v / swapping.want - 1) > 0.02 then
+			speed_div[bullet.section] = swapping.div * v / swapping.want
+		end
+	elseif bullet.weapon_id and bullet.section then
+		chrono[bullet.weapon_id] = { ammo = bullet.section, mv = v }
+	end
+	if bullet.bullet_id then
+		if launched_n > 60 then launched, launched_n = {}, 0 end
+		launched[bullet.bullet_id] = v ; launched_n = launched_n + 1
+	end
+end
+
+-- Drag from launch speed, impact speed and path of an unobstructed flight.
+local function on_bullet_impact(bullet)
+	local v0 = bullet and bullet.bullet_id and launched[bullet.bullet_id]
+	if not v0 then return end
+	launched[bullet.bullet_id] = nil
+	local v, x = tonumber(bullet.speed) or 0, tonumber(bullet.distance) or 0
+	if x < 60 or v <= 1 or v >= v0 or not bullet.section then return end
+	local k = (1 - v / v0) * (v0 + v) / (2 * x)
+	if k > 0.005 and k < 6 and mabs(k / get_air_k(bullet.section) - 1) > 0.05 then
+		learned_k[bullet.section] = k
+		zm_core.dbg(FID, "measured drag %.3f for %s", k, tostring(bullet.section))
+	end
+end
+
 local function on_bullet_init(bullet)
-	if swapping or not zm_core.enabled(FID) or not swap or not bullet then return end
+	if not zm_core.enabled(FID) or not bullet then return end
+	measure_launch(bullet)
+	if swapping or not swap then return end
 	if type(level) ~= "table" or type(level.add_bullet) ~= "function" then return end
 	local actor_id = (type(AC_ID) == "number") and AC_ID or 0
 	if bullet.parent_id ~= actor_id or bullet.weapon_id ~= swap.id then return end
@@ -359,16 +416,12 @@ local function on_bullet_init(bullet)
 	local zero_m = get_zero(swap.id)
 	local grav, air_k = get_gravity(), get_air_k(bullet.section)
 	local elev_mil, wind_mil = get_turret(swap.id)
-	local angle
-	if cfg("turret_mode", false) then
-		angle = elev_mil / 1000
-	else
-		angle = solve_zero_pitch(zero_m, speed, grav, air_k)
-	end
+	-- the elevation turret counts from the zero, like the device solutions
+	local angle = solve_zero_pitch(zero_m, speed, grav, air_k) + elev_mil / 1000
 	local new_dir = pitch_dir(dir, angle)
 	local out_speed, out_air_k = speed, air_k
 	if zm_core.enabled("f11") and type(zm_f11_ballistics) == "table" and type(zm_f11_ballistics.adjust_shot) == "function" then
-		local ok_b, d2, s2, k2 = pcall(zm_f11_ballistics.adjust_shot, new_dir, out_speed, out_air_k, zero_m, grav, wind_mil)
+		local ok_b, d2, s2, k2 = pcall(zm_f11_ballistics.adjust_shot, new_dir, out_speed, out_air_k, zero_m, grav, wind_mil, pos)
 		if ok_b and d2 then new_dir, out_speed, out_air_k = d2, s2 or out_speed, k2 or out_air_k end
 	elseif wind_mil ~= 0 then
 		local yaw = wind_mil / 1000
@@ -376,13 +429,14 @@ local function on_bullet_init(bullet)
 		new_dir = { x = new_dir.x * cy + new_dir.z * sy, y = new_dir.y, z = -new_dir.x * sy + new_dir.z * cy }
 	end
 	local power, impulse = get_bullet_power_impulse(wpn, bullet.section)
-	local hit_type = (type(hit) == "table" and hit.fire_wound) or 6
+	local hit_type = (hit ~= nil and hit.fire_wound) or 6
 
-	swapping = true
+	local div = get_speed_div(bullet.section)
+	swapping = { want = out_speed, div = div }
 	local ok, err = pcall(level.add_bullet, {
 		pos = make_vec({ x = pos.x, y = pos.y, z = pos.z }),
 		dir = make_vec(new_dir),
-		speed = out_speed,
+		speed = out_speed / div,      -- the engine applies the ammo's speed factor again
 		power = power,
 		impulse = impulse,
 		sender = actor_id,
@@ -502,6 +556,7 @@ function on_game_start()
 	RegisterScriptCallback("actor_on_weapon_zoom_in", on_weapon_zoom_in)
 	RegisterScriptCallback("actor_on_weapon_zoom_out", on_weapon_zoom_out)
 	RegisterScriptCallback("bullet_on_init", on_bullet_init)
+	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
 	RegisterScriptCallback("actor_on_before_death", on_before_death)
 	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
 	zm_core.tick(FID, 250, safety_tick)

@@ -36,7 +36,7 @@ local function setup(opts)
 	end)
 	rawset(_G, "ray_pick", function(_, _, max_m)
 		local d = opts.ray_dist
-		return { get_distance = function() return d or (max_m + 1) end }
+		local hit ; return { query = function() hit = true ; return true end, get_distance = function() return hit and (d or (max_m + 1)) or 0 end }
 	end)
 	rawset(_G, "ranks", { get_obj_rank_name = function(o) return o._rank or "trainee" end })
 	if opts.companions then
@@ -176,7 +176,7 @@ test("f06 Vector 21 dual-button Azi compass, H/V mode & Point-to-Point P2P", fun
 	eq(s1, "vector21_p2p_p1")
 	-- Aim East for Point 2 at 300m
 	device = function() return { cam_pos = { x = 0, y = 0, z = 0 }, cam_dir = { x = 1, y = 0, z = 0 } } end
-	ray_pick = function() return { get_distance = function() return 300 end } end
+	ray_pick = function() local hit ; return { query = function() hit = true ; return true end, get_distance = function() return hit and (300) or 0 end } end
 	local s2, d2 = zm_f06_rangefinding.request_range()
 	eq(s2, "vector21_p2p")
 	eq(d2, 500) -- 3-4-5 right triangle between (0,0,400) and (300,0,0) = 500m!

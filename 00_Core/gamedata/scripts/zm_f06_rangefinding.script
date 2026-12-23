@@ -168,13 +168,13 @@ end
 
 function trace_range(max_m)
 	max_m = tonumber(max_m) or 1000
-	if type(device) ~= "function" or type(ray_pick) ~= "function" then return nil end
+	if type(device) ~= "function" or ray_pick == nil then return nil end
 	local dev = device()
 	if not dev or not db or not db.actor then return nil end
-	local flags = (type(rq_target) == "table" and rq_target.rqtBoth) or 3
+	local flags = (rq_target ~= nil and rq_target.rqtBoth) or 3
 	local ok, dist = pcall(function()
 		local pick = ray_pick(dev.cam_pos, dev.cam_dir, max_m, flags, db.actor)
-		return pick:get_distance()
+		return pick:query() and pick:get_distance() or nil
 	end)
 	if ok and type(dist) == "number" and dist > 0.5 and dist < max_m then
 		return dist

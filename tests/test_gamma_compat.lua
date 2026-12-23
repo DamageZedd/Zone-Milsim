@@ -281,7 +281,7 @@ test("gamma f12 Mags Redux: extended mag, no-mag empty, chambered-only, jammed, 
 end)
 
 -- ----------------------------------------------------------------- GBOOBS Ballistics (f05 & f11)
-test("gamma f05 GBOOBS: per-ammo k_air_resistance clamping and application on bullet swap", function()
+test("gamma f05 GBOOBS: bullets use the engine's real drag, not the ignored per-ammo factor", function()
 	boot_features({ ["zm/core/f11_enabled"] = false }, { "zm_f05_zeroing" })
 	db.actor = make_actor()
 	H.fire("actor_on_first_update")
@@ -321,10 +321,8 @@ test("gamma f05 GBOOBS: per-ammo k_air_resistance clamping and application on bu
 	ammo_kar["ammo_low"]    = 0.0001
 	ammo_kar["ammo_high"]   = 99.0
 
-	eq(fire_ammo("ammo_normal"), 0.4 * 0.5, "normal k_air_resistance applied")
-	eq(fire_ammo("ammo_low"),    0.4 * 0.01, "low k_air_resistance clamped to 0.01")
-	eq(fire_ammo("ammo_high"),   0.4 * 5.0, "high k_air_resistance clamped to 5.0")
-	eq(fire_ammo("ammo_absent"), 0.4, "absent k_air_resistance falls back to base_k")
+	-- measured in game: the engine flies every bullet with bullet_manager.air_resistance_k
+	for _, a in ipairs({ "ammo_normal", "ammo_low", "ammo_high", "ammo_absent" }) do eq(fire_ammo(a), 0.4, a) end
 	cleanup()
 end)
 
@@ -359,7 +357,7 @@ test("gamma f11 GBOOBS & Mags Redux: get_sec_chambered + k_air_resistance/k_ap/k
 	local prof = zm_f11_ballistics.detect_weapon_profile(w)
 	eq(prof.ammo_sec, "ammo_7.62x54_ap", "chambered round read from magazines.get_sec_chambered")
 	eq(prof.k_air_res, 0.75)
-	eq(prof.air_k, 0.5 * 0.75, "air_k uses k_air_resistance")
+	eq(prof.air_k, 0.5, "solution uses the drag bullets really have")
 	eq(prof.k_ap, 0.85)
 	eq(prof.k_hit, 1.25)
 
@@ -367,12 +365,10 @@ test("gamma f11 GBOOBS & Mags Redux: get_sec_chambered + k_air_resistance/k_ap/k
 	chambered = "ammo_7.62x54_lo"
 	local p_lo = zm_f11_ballistics.detect_weapon_profile(w)
 	eq(p_lo.k_air_res, 0.01, "low clamped to 0.01")
-	eq(p_lo.air_k, 0.5 * 0.01)
 
 	chambered = "ammo_7.62x54_hi"
 	local p_hi = zm_f11_ballistics.detect_weapon_profile(w)
 	eq(p_hi.k_air_res, 5.0, "high clamped to 5.0")
-	eq(p_hi.air_k, 0.5 * 5.0)
 
 	-- Nil-safe fallback when magazines and GBOOBS keys are absent
 	rawset(_G, "magazines", nil)

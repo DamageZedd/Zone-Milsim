@@ -43,7 +43,7 @@ local function setup(wpn, mcm)
 	H.reset()
 	H.set_mcm(mcm)
 	rawset(_G, "AC_ID", 0)
-	rawset(_G, "IsWeapon", function(o) return type(o) == "table" and o.GetFireDistance ~= nil end)
+	rawset(_G, "IsWeapon", function(o) return type(o) == "table" and (o.GetFireDistance or o.cast_Weapon) ~= nil end)
 	rawset(_G, "hit", { fire_wound = 6 })
 	rawset(_G, "actor_menu", { msgs = {}, set_msg = function(_, s) actor_menu.msgs[#actor_menu.msgs + 1] = s end })
 	rawset(_G, "game", { translate_string = function(id) return id == "ui_st_zm_f05_zero_msg" and "Zero: %d m" or id end })
@@ -152,6 +152,22 @@ test("f05 bullet swap re-fires pitched bullet without touching recoil", function
 
 	H.fire("actor_on_weapon_zoom_out")
 	eq(w._fire_dist, 900)
+	done()
+end)
+
+test("f05 works with engine weapons, whose functions are on cast_Weapon()", function()
+	local flat = make_weapon(301, { zoomed = true, fire_dist = 900 })
+	local w = { id = function() return 301 end, section = function() return "wpn_m98b" end, cast_Weapon = function() return flat end }
+	H.objects[301] = w
+	setup(flat)
+	db.actor.active_item = function() return w end
+	H.objects[301] = w
+	eq(zm_f05_zeroing.dial_turret(w, 0.5, -0.2), 0.5)
+	H.fire("actor_on_weapon_zoom_in", w)
+	ok(flat._fire_dist < 0.1, "armed")
+	H.fire("bullet_on_init", { parent_id = 0, weapon_id = 301, position = { x = 0, y = 0, z = 0 }, direction = { x = 0, y = 0, z = 1 }, speed = 850, section = "ammo_magnum_300" })
+	eq(#level.fired, 1)
+	H.fire("actor_on_weapon_zoom_out") ; eq(flat._fire_dist, 900)
 	done()
 end)
 
