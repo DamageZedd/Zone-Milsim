@@ -175,6 +175,7 @@ Registry/limb entries whose server object is gone are pruned at first update.
 | `actor_downed` / `actor_revived` / `actor_bled_out` | info | core via `set_actor_downed` (F01; revive also F02/F03) |
 | `npc_downed` / `npc_revived` | id, info | core via `mark_npc_downed` |
 | `limb_damaged` | id, limb, amount, bone_id | core |
+| `player_shot_npc` | npc, amount, bone_id | core (only when the engine did not report the hit) |
 | `feature_toggled` | id, enabled | core |
 | `limb_treated` | id, limb, kind (`"bandage"`, `"splint"`, `"tourniquet"`, ...) | F02 |
 | `contact_spotted` | info `{ npc_id, dir_deg, dist_m, by_id }` | F07 |

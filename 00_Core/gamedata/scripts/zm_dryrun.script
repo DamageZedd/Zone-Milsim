@@ -546,6 +546,8 @@ function STAGES.downed()
 	if not r then zm_core.set_actor_downed(false) end
 	god(true) ; wait(800)
 	check("a lasting injury stays", zm_f10_injuries.is_injured(0), true, zm_f10_injuries.is_injured(0))
+	check("the medic also stopped the bleeding", (function() for _, r in pairs(zm_core.get_limbs(0) or {}) do if (r.bleed or 0) > 0 then return false end end return true end)(), "no bleeding", fmt("blood %.0f %%", zm_f02_triage.get_blood_volume()))
+	wait(2500)                               -- a medkit right after the revive does not count
 	t0 = now() ; local mk = db.actor:object("medkit") ; if mk then db.actor:eat(mk) end
 	local he = till(function() return got("f10_healed", t0) end, 12000)
 	check("a medkit heals the injury", he ~= nil, "healed", he and "healed" or "not healed")
@@ -573,6 +575,7 @@ function STAGES.casualty()
 	if spot then db.actor:set_actor_position(spot) ; wait(900) end
 	face(T3(f:bone_position("bip01_spine"))) ; wait(300)
 	local a_ = till(function() local x = zm_prompts.get_action() return x and x.kind == "body" and x.id == id and x end, 3000)
+	if not a_ then write(fmt("      %.1f m from it, target under the crosshair: %s, downed %s, you are %s", len(sub(T3(f:position()), T3(db.actor:position()))), tostring(level.get_target_obj() and level.get_target_obj():name()), tostring(zm_core.is_npc_downed(id)), zm_core.is_actor_downed() and "down" or "up")) end
 	check("looking at the casualty shows a prompt", a_ ~= nil and a_.drag == true, "treat and drag", a_ and fmt("%s %s", tostring(a_.treat), a_.drag and "drag" or "") or "nothing")
 	local b_ = zm_prompts.get_body() ; write("      dots: " .. (b_ and #b_.list or 0) .. ", text: " .. table.concat(zm_prompts.get_text() or {}, " / "))
 	t0 = now() ; hold("kUSE", true) ; wait(600) ; hold("kUSE", false)

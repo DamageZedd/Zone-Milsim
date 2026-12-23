@@ -341,6 +341,7 @@ end
 
 function on_game_start()
 	RegisterScriptCallback("npc_on_hit_callback", npc_on_hit_callback)
+	zm_core.on("player_shot_npc", function(npc, amount, bone) npc_on_hit_callback(npc, amount, nil, db.actor, bone) end, FID)
 	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
 	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
 	zm_core.tick(FID, STROBE_MS, update_strobes)

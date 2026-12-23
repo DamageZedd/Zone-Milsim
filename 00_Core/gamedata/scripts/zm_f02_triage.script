@@ -479,7 +479,21 @@ local function update_blood_ppe()
 	end
 end
 
+-- Whoever gets the player up also dresses the wounds: otherwise they would bleed out again at
+-- once. Fractures, tourniquets and lost blood stay, down to a level one can stand up with.
+local REVIVED_BLOOD = 50
+local function on_actor_revived()
+	for limb, rec in pairs(zm_core.get_limbs(ACTOR) or {}) do
+		if (tonumber(rec.bleed) or 0) > 0 then
+			rec.bleed, rec.arterial, rec.internal, rec.bandaged = 0, false, false, true
+		end
+	end
+	blood_vol = mmax(blood_vol, REVIVED_BLOOD)
+	update_blood_ppe()
+end
+
 local function bleed_player(mult)
+	if zm_core.is_actor_downed() then return end         -- the bleed-out timer of F01 counts now
 	local a = db.actor
 	local recs = zm_core.get_limbs(ACTOR)
 	if not (recs and is_alive(a)) then clear_blood_ppe(); return end
@@ -653,6 +667,7 @@ function on_game_start()
 	RegisterScriptCallback("actor_on_before_hit", on_before_hit)
 	RegisterScriptCallback("on_key_press", on_key_press)
 	zm_core.on("limb_damaged", on_limb_damaged, FID)
+	zm_core.on("actor_revived", on_actor_revived, FID)
 	zm_core.tick(FID, 0, fast_tick)
 	zm_core.tick(FID, 1000, bleed_tick)
 end

@@ -512,3 +512,18 @@ test("f02 MCM rows and kinds have strings", function()
 	end
 	done()
 end)
+
+test("f02 no blood is lost while downed, and whoever revives the player dresses the wounds", function()
+	local core, tri = boot({})
+	first_update(core)
+	H.load_script("zm_f02_wounds")
+	local function secs(n) for _ = 1, n do H.clock = H.clock + 1000 ; H.fire("actor_on_update") end end
+	core.set_limb(0, "leftleg", "bleed", 12) ; core.set_limb(0, "leftleg", "arterial", true) ; core.set_limb(0, "leftleg", "fracture", true)
+	secs(3) ; local b = tri.get_blood_volume() ; ok(b < 100, "bleeds while up")
+	core.set_actor_downed(true, {}) ; secs(5) ; eq(tri.get_blood_volume(), b)
+	tri.set_blood_volume(10) ; core.set_actor_downed(false)
+	local r = core.get_limbs(0).leftleg
+	eq(r.bleed, 0) ; ok(not r.arterial and r.bandaged) ; ok(r.fracture, "the fracture stays") ; eq(tri.get_blood_volume(), 50)
+	secs(5) ; ok(tri.get_blood_volume() >= 50)
+	done()
+end)
