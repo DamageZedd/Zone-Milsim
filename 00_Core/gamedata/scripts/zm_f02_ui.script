@@ -111,6 +111,7 @@ function ZmF02Triage:Show(target)
 	end
 	self.limb = worst
 	self:Refresh()
+	self.shown_t = time_global()
 	self:ShowDialog(true)
 end
 
@@ -219,7 +220,8 @@ end
 function ZmF02Triage:OnKeyboard(dik, keyboard_action)
 	local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
 	if res == false and keyboard_action == ui_events.WINDOW_KEY_PRESSED then
-		if dik == DIK_keys.DIK_ESCAPE or dik == tonumber(zm_core.cfg("f02", "key")) then
+		-- the key press that opened the window reaches it too: not a wish to close it
+		if dik == DIK_keys.DIK_ESCAPE or dik == tonumber(zm_core.cfg("f02", "key")) and time_global() - (self.shown_t or 0) > 200 then
 			self:Close()
 		end
 	end

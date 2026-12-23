@@ -6,7 +6,8 @@
 	state), so F03 only adds the player as a help target.
 
 	How: a narrow wrap of xr_help_wounded.evaluator_wounded_exist.find_valid_target
-	makes ONE claimed medic select the actor (selected_id 0); the vanilla
+	makes ONE claimed medic select the actor (selected_id 0), and a wrap of evaluate lets
+	that medic come even right after danger; the vanilla
 	action then paths there and plays its help_victim animation. F03's own tick
 	revives once the medic has stayed next to the player for revive_s. The
 	vanilla help_wounded() animation callback is skipped for the actor target
@@ -142,6 +143,20 @@ local function wrap_vanilla()
 			st.selected_id, st.vertex_id, st.vertex_position = nil, nil, nil
 		end
 		return orig_find(self, ...)
+	end
+	-- The vanilla check says no before it looks for anyone when the NPC sensed danger lately or
+	-- helping is switched off for it (companion menus). Somebody who went down in a fight would
+	-- never be helped, so for the downed player only these two rules do not count.
+	local orig_eval = ev.evaluate
+	if type(orig_eval) == "function" then
+		ev.evaluate = function(self, ...)
+			local npc = self and self.object
+			if npc and self.a and zm_core.enabled(FID) and zm_core.is_actor_downed() and usable_medic(npc) then
+				local id = try(function() return npc:id() end)
+				if id and (medic == id or (medic == nil and eligible(npc))) then return ev.find_valid_target(self) == true end
+			end
+			return orig_eval(self, ...)
+		end
 	end
 	local orig_help = hw.help_wounded
 	hw.help_wounded = function(npc, ...)

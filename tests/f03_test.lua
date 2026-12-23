@@ -22,6 +22,7 @@ local function make_vanilla()
 		v.orig_calls = v.orig_calls + 1
 		return "orig"
 	end
+	function v.evaluator_wounded_exist.evaluate(self) v.evals = (v.evals or 0) + 1 return false end      -- danger nearby, or helping switched off
 	function v.help_wounded(npc) v.help_calls = v.help_calls + 1 end
 	return v
 end
@@ -222,4 +223,15 @@ T("medic without medkit does not treat when required", function()
 	core.emit("f10_injured", 0)
 	run(40000)
 	eq(treated, nil)
+end)
+
+T("a medic comes even when the vanilla check says no (danger, helping off); nobody else does", function()
+	local core, f03, v = boot()
+	H.add_companion_squad(100, { 21 })
+	local ev = evaluator(npc(21, 10))
+	eq(v.evaluator_wounded_exist.evaluate(ev), false, "player is up: vanilla rules")
+	core.set_actor_downed(true, {})
+	eq(v.evaluator_wounded_exist.evaluate(ev), true) ; eq(ev.a.selected_id, 0) ; eq(f03.medic_id(), 21)
+	eq(v.evaluator_wounded_exist.evaluate(evaluator(npc(40, 5, { rel = ENEMY }))), false, "enemy")
+	core.set_actor_downed(false) ; eq(v.evaluator_wounded_exist.evaluate(ev), false)
 end)
