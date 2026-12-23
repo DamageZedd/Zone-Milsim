@@ -4,14 +4,15 @@
 	forced crawl (low crouch; Dorns Prone Fix animates it when installed), and a
 	bleed-out timer. Damage taken while down shortens the timer. Revived by a
 	medic (F03), by zm_core.set_actor_downed(false) from any feature, or by using
-	a medkit when the MCM option allows. Companions can be downed too.
+	a medkit when the MCM option allows. Companions can be downed too; when nobody
+	helps in time they die or fall back to a camp (zm_f01_camp).
 
 	Death entry point: actor_on_before_death (flags.ret_value = false cancels it).
 	GAMMA's damage balancer applies player damage itself in actor_on_before_hit,
 	so damage while down is measured as health lost, not from hit power.
 
 	Owner: G1 casualty session. Contract + core API: docs/ARCHITECTURE.md
-	Private events: f01_npc_bled_out(id)
+	Private events: f01_npc_bled_out(id). Also npc_retreated / npc_rejoined, see zm_f01_camp
 --]]
 
 local FID = "f01"
@@ -19,7 +20,9 @@ local FID = "f01"
 DOWNED_HP = 0.1        -- player health held while downed
 NPC_DOWNED_HP = 0.1    -- below vanilla wounded threshold (20-30 %), so xr_wounded kicks in
 NPC_LETHAL_HP = 0.02   -- predicted health at/below this = lethal
-NPC_REVIVED_HP = 0.3   -- downed companion above this = revived (medkit eaten)
+HEAD_MULT = 4          -- more than any body multiplies a head hit by
+NPC_REVIVED_HP = 0.35  -- downed companion above this = revived. The game heals companions by 0.2 at
+                       -- 0.1 health every 10 s; a medkit gives 0.3
 
 local PPE_ID = 99301
 local PPE_FILE = "alcohol.ppe"
@@ -37,6 +40,8 @@ local applied = false      -- crawl effects active
 local orig = nil           -- { crouch, accel } saved movement coefs
 local comp = {}            -- id -> remaining ms (downed companions)
 local comp_last = nil
+local comp_floor = {}      -- id -> health they are held at: treatment raises it, the game's own healing does not
+local comp_told = {}       -- id -> time left (ms) at the last thing they said about it
 local loaded_remaining = nil
 local lethal_until = -1    -- F02 lethal wound bypass window (time_global ms)
 local bhs_snap = nil       -- { health = {}, timedhp = {} } pre-downed BHS limb snapshot (reused in place)
@@ -349,19 +354,34 @@ end
 -- ----------------------------------------------------------------- companions
 function companion_remaining_ms(id) return comp[id] end
 
+local function forget(id) comp[id], comp_floor[id], comp_told[id] = nil, nil, nil end
+
+-- Health at which they get up and stay up.
+local function up_hp(npc) return mmax(NPC_REVIVED_HP, zm_f01_camp.lies_below(npc)) end
+
+local function start_timer(id, npc)
+	local ms = num("companion_bleedout_s", 120) * 1000
+	comp[id], comp_floor[id], comp_told[id] = ms, NPC_DOWNED_HP, ms
+	zm_f01_camp.say(npc, "down", zm_f01_camp.time_text(ms))
+	zm_core.log(FID, "companion %s downed", tostring(id))
+end
+
 local function down_npc(npc, who)
 	local id = npc:id()
-	comp[id] = num("companion_bleedout_s", 120) * 1000
 	local h = get_health(npc) or NPC_DOWNED_HP
 	set_health(npc, (h > 0) and mmin(h, NPC_DOWNED_HP) or NPC_DOWNED_HP)
 	local who_id = who and try(function() return who:id() end)
+	start_timer(id, npc)
 	zm_core.mark_npc_downed(id, true, { by = who_id, cause = "lethal" })
-	zm_core.log(FID, "companion %s downed", tostring(id))
+end
+
+local function ours(npc)
+	return zm_core.is_companion(npc) and not zm_f01_camp.left_to_other(npc)
 end
 
 local function npc_on_before_hit(npc, shit, bone_id, flags)
 	if not zm_core.enabled(FID) or cfg("companions_downed") ~= true or not npc or not shit then return end
-	if not try(function() return npc:alive() end) or not zm_core.is_companion(npc) then return end
+	if not try(function() return npc:alive() end) or not ours(npc) then return end
 	local power = tonumber(shit.power) or 0
 	if power <= 0 then return end
 	local id = npc:id()
@@ -371,6 +391,8 @@ local function npc_on_before_hit(npc, shit, bone_id, flags)
 		if type(flags) == "table" then flags.ret_value = false end
 		return
 	end
+	-- The body multiplies a head hit after this check: whoever must not die goes down early.
+	if zm_core.limb_from_bone(npc, bone_id) == "head" and zm_f01_camp.falls_back(npc) then power = power * HEAD_MULT end
 	if (get_health(npc) or 1) - power <= NPC_LETHAL_HP then
 		shit.power = 0
 		if type(flags) == "table" then flags.ret_value = false end
@@ -382,7 +404,7 @@ end
 -- directly, after the check above. This runs last, still in the same frame: a companion it
 -- would kill goes down instead.
 local function npc_after_hit(npc, shit)
-	if not zm_core.enabled(FID) or cfg("companions_downed") ~= true or not npc or not zm_core.is_companion(npc) then return end
+	if not zm_core.enabled(FID) or cfg("companions_downed") ~= true or not npc or not ours(npc) then return end
 	local h = get_health(npc)
 	if not h or h > NPC_LETHAL_HP then return end
 	local id = npc:id()
@@ -393,9 +415,92 @@ local function npc_after_hit(npc, shit)
 		down_npc(npc, shit and shit.draftsman)
 	end
 end
+
+-- Nobody shoots at someone who is down, and they fight nobody. Runs for every pair of
+-- enemies in sight, so nothing but two lookups.
+local function on_enemy_eval(obj, enemy, flags)
+	if next(comp) == nil or not (obj and enemy) then return end
+	if comp[obj:id()] or comp[enemy:id()] then flags.override, flags.result = true, false end
+end
+
 local function run_last()
-	pcall(UnregisterScriptCallback, "npc_on_before_hit", npc_after_hit)
-	RegisterScriptCallback("npc_on_before_hit", npc_after_hit)
+	for name, fn in pairs({ npc_on_before_hit = npc_after_hit, on_enemy_eval = on_enemy_eval }) do
+		pcall(UnregisterScriptCallback, name, fn)
+		RegisterScriptCallback(name, fn)
+	end
+	zm_f01_camp.wrap_fast_travel()
+end
+
+-- Bleeding (F02) can put them down as well: same timer.
+local function on_npc_downed(id)
+	if comp[id] or cfg("companions_downed") ~= true then return end
+	local npc = level.object_by_id(id)
+	if npc and ours(npc) then start_timer(id, npc) end
+end
+
+-- Treatment is kept, and a medkit always gets them up when nothing bleeds.
+local function on_limb_treated(id, limb, kind)
+	local npc = comp[id] and level.object_by_id(id)
+	if not npc then return end
+	if kind == "medkit" then
+		local bleeds = false
+		for _, rec in pairs(zm_core.get_limbs(id) or {}) do bleeds = bleeds or (tonumber(rec.bleed) or 0) > 0 end
+		local up = up_hp(npc) + 0.05
+		if not bleeds and (get_health(npc) or 0) < up then set_health(npc, up) end
+	end
+	if kind == "medkit" or kind == "surgery" or kind == "saline" then
+		comp_floor[id] = mmax(NPC_DOWNED_HP, get_health(npc) or 0)
+	end
+end
+
+-- What they say while time runs out: once at half time, 15 s and 5 s. A hit may skip some.
+local function tell_time(id, npc, ms)
+	local total = num("companion_bleedout_s", 120) * 1000
+	local told, what, mark = comp_told[id] or ms, nil, nil
+	local function at(m, w) if m < total and ms <= m and m < told then what, mark = w, m end end
+	if total > 40000 then at(total / 2, "half") end
+	at(15000, "late")
+	at(5000, "last")
+	if not what then return end
+	comp_told[id] = mark
+	zm_f01_camp.say(npc, what, zm_f01_camp.time_text(ms))
+end
+
+-- The squad pulls out together; those of it who are down are patched up as well.
+local function fall_back(id, npc)
+	local ids, camp = zm_f01_camp.retreat(npc)
+	if ids then zm_f01_camp.say(npc, "retreat", zm_f01_camp.camp_name(camp))
+	else zm_f01_camp.say(npc, "stay") end
+	for _, m in ipairs(ids or { id }) do
+		local o = level.object_by_id(m)
+		if comp[m] and o then
+			set_health(o, up_hp(o) + 0.05)
+			try(function() o.bleeding = 1 end)
+			zm_core.clear_limbs(m)
+		end
+		local was_down = comp[m] ~= nil
+		forget(m)
+		if was_down then zm_core.mark_npc_downed(m, false, nil, ids and "silent" or nil) end
+		if ids then zm_core.emit("npc_retreated", m, camp) end
+	end
+	zm_core.log(FID, "companion %s %s", tostring(id), ids and "falls back to " .. camp or "gets up, no camp takes them")
+end
+
+local function squad_in_hands(npc)
+	for _, m in ipairs(zm_f01_camp.squad_ids(npc)) do if zm_f01_camp.in_hands(m) then return true end end
+	return false
+end
+
+local function out_of_time(id, npc)
+	if zm_f01_camp.falls_back(npc) then
+		if not squad_in_hands(npc) then fall_back(id, npc) end
+		return
+	end
+	forget(id)
+	try(function() npc:kill(npc) end)
+	zm_core.emit("f01_npc_bled_out", id)
+	zm_core.mark_npc_downed(id, false, nil, "bled_out")
+	zm_core.log(FID, "companion %s bled out", tostring(id))
 end
 
 local function npc_tick(t)
@@ -404,33 +509,35 @@ local function npc_tick(t)
 	for id, ms in pairs(comp) do
 		local npc = level and level.object_by_id and level.object_by_id(id)
 		if npc then -- offline companions keep their timer frozen
-			local alive = try(function() return npc:alive() end)
 			local h = get_health(npc) or 0
-			if not alive then
-				comp[id] = nil
+			if not try(function() return npc:alive() end) then
+				forget(id)
 				zm_core.mark_npc_downed(id, false, nil, true)
-			elseif h > NPC_REVIVED_HP then
-				comp[id] = nil
+			elseif zm_f01_camp.left_to_other(npc) then
+				forget(id)
+				zm_core.mark_npc_downed(id, false, nil, "silent")
+			elseif h > up_hp(npc) then
+				forget(id)
 				zm_core.mark_npc_downed(id, false)
 				zm_core.log(FID, "companion %s revived", tostring(id))
 			else
-				ms = ms - dt
-				comp[id] = ms
-				if h < NPC_DOWNED_HP then set_health(npc, NPC_DOWNED_HP) end
+				local floor = comp_floor[id] or NPC_DOWNED_HP
+				if h < NPC_DOWNED_HP then set_health(npc, NPC_DOWNED_HP)
+				elseif h > floor + 0.001 then set_health(npc, floor) end
+				comp_floor[id] = mmax(NPC_DOWNED_HP, mmin(floor, h))
 				-- keep vanilla xr_wounded autoheal (90 s, free full health) from firing;
 				-- help from a friendly NPC (unlock_medkit) still revives
 				pcall(save_var, npc, "begin_wounded", t)
-				if ms <= 0 then
-					comp[id] = nil
-					try(function() npc:kill(npc) end)
-					zm_core.emit("f01_npc_bled_out", id)
-					zm_core.mark_npc_downed(id, false, nil, "bled_out")
-					zm_core.log(FID, "companion %s bled out", tostring(id))
+				if not zm_f01_camp.in_hands(id) then     -- the player is on it: time stands still
+					comp[id] = ms - dt
+					if comp[id] <= 0 then out_of_time(id, npc) else tell_time(id, npc, comp[id]) end
 				end
 			end
 		end
 	end
 end
+
+local function camp_tick(t) zm_f01_camp.tick(t, comp) end
 
 -- ----------------------------------------------------------------- feature contract
 zm_feature = {
@@ -450,6 +557,8 @@ zm_feature = {
 			{ id = "line_comp", type = "line" },
 			{ id = "companions_downed", type = "check", val = 1, def = true },
 			{ id = "companion_bleedout_s", type = "track", val = 2, min = 15, max = 600, step = 5, def = 120 },
+			{ id = "companion_timeout", type = "list", val = 0, def = "story",
+				content = { { "story", "story" }, { "all", "all" }, { "none", "none" } } },
 		}
 	end,
 
@@ -472,7 +581,8 @@ zm_feature = {
 
 	-- Player turned F01 off: stand up now (counts as a revive for other features).
 	on_disable = function()
-		comp = {}
+		comp, comp_floor, comp_told = {}, {}, {}
+		zm_f01_camp.release_all()
 		clear_effects()
 		last_tick = nil
 		if zm_core.is_actor_downed() then zm_core.set_actor_downed(false) end
@@ -483,17 +593,19 @@ zm_feature = {
 		local c = {}
 		for id, ms in pairs(comp) do c[id] = mmax(0, ms) end
 		t.comp = c
+		t.away = zm_f01_camp.save()
 	end,
 
 	load = function(t)
 		allow_death, applied, orig, last_tick, remaining = false, false, nil, nil, 0
 		lethal_until, bhs_snap, bhs_snap_t, bhs_restore_pending = -1, nil, -1e9, false
 		loaded_remaining = tonumber(t.remaining_ms)
-		comp = {}
+		comp, comp_floor, comp_told = {}, {}, {}
+		zm_f01_camp.load(t.away)
 		if type(t.comp) == "table" then
 			for id, ms in pairs(t.comp) do
 				id, ms = tonumber(id), tonumber(ms)
-				if id and ms then comp[id] = ms end
+				if id and ms then comp[id], comp_told[id] = ms, ms end
 			end
 		end
 	end,
@@ -506,7 +618,15 @@ local function actor_on_net_destroy()
 end
 
 local function on_f02_wound(id, wound)
-	if id ~= 0 or type(wound) ~= "table" or wound.lethal ~= true then return end
+	if type(wound) ~= "table" or wound.lethal ~= true then return end
+	if id ~= 0 then                          -- whoever would fall back goes down; F02 kills the others
+		local npc = cfg("companions_downed") == true and level.object_by_id(id)
+		if npc and ours(npc) and try(function() return npc:alive() end) and zm_f01_camp.falls_back(npc) then
+			wound.lethal = false
+			if not comp[id] then down_npc(npc) end
+		end
+		return
+	end
 	if zm_core.enabled("f02") and zm_core.cfg("f02", "lethal_wounds") ~= false then
 		lethal_until = zm_core.now() + 2000
 	end
@@ -519,10 +639,15 @@ function on_game_start()
 	RegisterScriptCallback("actor_on_item_use", actor_on_item_use)
 	RegisterScriptCallback("on_before_key_press", on_before_key_press)
 	RegisterScriptCallback("npc_on_before_hit", npc_on_before_hit)
+	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)
 	RegisterScriptCallback("actor_on_first_update", run_last)
 	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
 	zm_core.on("actor_revived", on_actor_revived, FID)
 	zm_core.on("f02_wound", on_f02_wound, FID)
+	zm_core.on("npc_downed", on_npc_downed, FID)
+	zm_core.on("limb_treated", on_limb_treated, FID)
+	zm_f01_camp.wrap_protection()
 	zm_core.tick(FID, TICK_MS, player_tick)
 	zm_core.tick(FID, NPC_TICK_MS, npc_tick)
+	zm_core.tick(FID, 1000, camp_tick)
 end

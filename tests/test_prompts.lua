@@ -292,3 +292,23 @@ T("every prompt string exists", function()
 	for _, w in ipairs({ "internal", "arterial", "heavy", "bleeding", "fracture", "damage" }) do need("wound_" .. w) end
 	for _, k in ipairs({ "bandage", "tourniquet", "splint", "medkit", "surgery" }) do need("no_" .. k) end
 end)
+
+T("a downed companion without a wound to treat: revive with a medkit", function()
+	boot()
+	local n = patient({ drag = true }) ; core.mark_npc_downed(7, true, {}) ; look(n._bone.bip01_spine1)
+	fx.items = { medkit = 2 } ; tick(600)
+	eq(P.get_text()[1], "[F] ui_st_zm_prompt_revive (2)") ; eq(P.get_text()[2], "[ui_st_zm_prompt_hold F] ui_st_zm_prompt_drag")
+	ok(down()) ; up() ; eq(tri.action().kind, "medkit") ; eq(tri.action().id, 7) ; eq(#fx.given, 0)
+	tick(200) ; ok(P.frame().part > 0, "progress") ; ok(down()) ; up() ; ok(tri.action(), "not restarted")
+	tri.cancel("x") ; n._drag = false ; tick(600) ; eq(P.get_text()[1], "[F] ui_st_zm_prompt_revive (2)", "without drag as well")
+	fx.items = {} ; tick(600) ; eq(P.get_text()[1], "ui_st_zm_prompt_no_medkit") ; ok(not down(), "nothing to do: the game's key")
+end)
+
+T("revive is offered when the wound has no item for it, and never to those standing or strangers", function()
+	boot()
+	local n = patient() ; wound(7, "leftarm", { fracture = true }) ; look(n._bone.bip01_l_forearm)
+	fx.items = { medkit = 1 } ; tick(600) ; eq(#P.get_text(), 2, "standing: only the splint line")
+	core.mark_npc_downed(7, true, {}) ; tick(600)
+	eq(P.get_text()[2], "ui_st_zm_prompt_no_splint") ; eq(P.get_text()[3], "[F] ui_st_zm_prompt_revive (1)")
+	n._info.npcx_is_companion = nil ; tick(600) ; eq(#P.get_text(), 2, "stranger")
+end)

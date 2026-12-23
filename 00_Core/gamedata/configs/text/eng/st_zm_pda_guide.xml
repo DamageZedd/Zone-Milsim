@@ -149,7 +149,7 @@
 		<text>
 			%c[pda_yellow]TACTICAL FIELD MEDICINE (F02 / F03 / F10)%c[ui_gray_1]
 			\n \n%c[pda_green]Treating a Companion%c[ui_gray_1]
-			\nLook at a wounded companion up close. A dot marks each limb that needs care. Tap the %c[pda_white]use key%c[ui_gray_1] to treat the one you look at. %c[pda_white]Hold%c[ui_gray_1] it to drag a downed stalker and tap it to let go.
+			\nLook at a wounded companion up close. A dot marks each limb that needs care. Tap the %c[pda_white]use key%c[ui_gray_1] to treat the one you look at. %c[pda_white]Hold%c[ui_gray_1] it to drag a downed stalker and tap it to let go. A downed companion with no wound to treat shows %c[pda_white]Revive%c[ui_gray_1]: one medkit gets them up. When you are too late, story companions fall back to the nearest friendly camp and wait for you there.
 			\n \n%c[pda_green]Treating Yourself%c[ui_gray_1]
 			\nWhile wounded, look at nothing and %c[pda_white]hold the use key%c[ui_gray_1] to open the triage screen.
 			\n \n%c[pda_green]IV Saline Bag (500 mL)%c[ui_gray_1]
