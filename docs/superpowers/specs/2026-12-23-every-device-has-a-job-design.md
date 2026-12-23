@@ -52,3 +52,26 @@ F01 downed, F02 triage, F03 medics, F04 drag, F09 friendly fire and F10 injuries
 
 Dry run at the longest range where stalkers are online, with real keys and mouse: lase, Kestrel, Nomad, dial by
 hand, fire, correct. Then without each device, showing the miss.
+
+## State on 2026-12-23, 04:35, and next steps (newer than any other note)
+
+Done:
+- **One bullet** for every gun of the player (`own_bullets` in `zm_f05_zeroing`). Checked in the game with an
+  AUG and an SV-98, hip and aimed: two bullets are made per shot, only ours hits anything.
+- `zm_f05_impacts.script` picks effects by material from 60 m on (`far_impacts`); events and counts are right.
+
+Not good yet:
+- **Impacts cannot be seen.** Played from a script (`particles_object(name):play_at_pos`), the `hit_fx\hit_*_01`
+  groups showed nothing, not even 6 m away at eye level, between 0.13 and 0.4 s. `explosions\explosion_dym` did
+  show (large smoke). Find effects that show from a script and suit each material (names are in the game's
+  `particles.xr`; look for smaller dust and smoke ones), check each by screenshot at 6 m, then at 100 to 350 m
+  through the scope. A name that does not exist ends the game. A real bullet does show the engine's own effect.
+- **Tracers**: the engine draws them when the ammo section has `tracer = on`; bullets made by script always count
+  as "every fifth". Decide by ammo type, check by screenshot.
+- Bullet holes: every bullet gets the engine's marks. Check by screenshot on wall, wood and metal.
+- Not run since this change: the dry run (all stages), shotgun pellets, suppressed guns, damage compared with
+  before, bracing by stance, contact dot, broken leg, story companion.
+
+Testing: start the game with the extra argument `-always_active`, then it goes on running in the background and the
+link stays up. Without it every test stops as soon as another window is in front. Pressing the fire key through
+`level.press_action` lets go of the aim key; press it again.
