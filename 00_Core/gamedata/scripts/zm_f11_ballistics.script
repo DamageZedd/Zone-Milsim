@@ -618,8 +618,8 @@ end
 -- different and a worn one is slower. Only the Nomad can learn it (truing).
 function rifle_factor(id, condition)
 	if not zm_core.enabled(FID) or not cfg("rifle_speed", true) then return 1 end
-	local own = ((tonumber(id) or 0) * 7919 % 1000) / 1000 * 0.06 - 0.03
-	return 1 + own - 0.06 * (1 - mmax(0, mmin(1, tonumber(condition) or 1)))
+	local own = ((tonumber(id) or 0) * 7919 % 1000) / 1000 * 0.08 - 0.04
+	return 1 + own - 0.12 * (1 - mmax(0, mmin(1, tonumber(condition) or 1)))
 end
 
 -- ----------------------------------------------------------------- devices & readouts

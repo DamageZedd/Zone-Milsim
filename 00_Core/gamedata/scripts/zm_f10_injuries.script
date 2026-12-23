@@ -33,6 +33,7 @@ local injured = {}         -- id -> remaining ms
 local last_t = nil
 local speed_on = false
 local aim_on = false
+local told = {}
 local npc_applied = {}     -- id -> true (aim params set)
 local injured_at = {}      -- id -> time_global of the last injure (session only)
 local CURE_GRACE_MS = 2000 -- the medkit that self-revived (F01) must not also cure
@@ -91,8 +92,8 @@ local function moving()
 	return false
 end
 
-local function apply_player()
-	if cfg("limp") == true then
+local function apply_player(limp, shake)
+	if cfg("limp") == true and limp then
 		local s = speed_mod()
 		if s and not speed_on then
 			pcall(s.add_speed, SPEED_RUN, num("run_mult", 0.7), false, true)
@@ -105,7 +106,7 @@ local function apply_player()
 		end
 	end
 	local power = num("aim_shake", 0.5)
-	local want_aim = power > 0 and weapon_in_hand()
+	local want_aim = shake and power > 0 and weapon_in_hand()
 	if want_aim and not aim_on then
 		try(function() if zm_core.anim_file(AIM_ANM) then level.add_cam_effector(AIM_ANM, AIM_CAM_ID, true, "", 0, true, power) end end)
 		aim_on = true
@@ -113,6 +114,30 @@ local function apply_player()
 		try(function() level.remove_cam_effector(AIM_CAM_ID) end)
 		aim_on = false
 	end
+end
+
+-- A broken leg limps and a broken arm shakes until it is splinted.
+local function broken()
+	if cfg("fractures") == false then return false, false end
+	local limbs = zm_core.get_limbs(ACTOR) or {}
+	local function b(limb)
+		local rec = limbs[limb]
+		return rec ~= nil and rec.fracture == true and not rec.splinted
+	end
+	return b("leftleg") or b("rightleg"), b("leftarm") or b("rightarm")
+end
+
+local function player_tick()
+	if not (db and db.actor) or zm_core.is_actor_downed() then return end
+	local hurt = injured[ACTOR] ~= nil
+	local leg, arm = broken()
+	local limp, shake = hurt or leg, hurt or arm
+	if told.limp and not limp or told.shake and not shake then clear_player() end
+	told.limp, told.shake = limp, shake
+	if limp or shake then apply_player(limp, shake) end
+	if leg and not told.leg then msg("ui_st_zm_f10_leg", 5) end
+	if arm and not told.arm then msg("ui_st_zm_f10_arm", 5) end
+	told.leg, told.arm = leg, arm
 end
 
 -- ----------------------------------------------------------------- companion effects
@@ -143,7 +168,12 @@ local function injure(id)
 	injured_at[id] = zm_core.now()
 	if first then
 		zm_core.log(FID, "%s injured", tostring(id))
-		if id == ACTOR then msg("ui_st_zm_f10_injured", 5) end
+		if id == ACTOR then msg("ui_st_zm_f10_injured", 5)
+		else
+			local npc = level and level.object_by_id and level.object_by_id(id)
+			local name = npc and try(function() return npc:character_name() end)
+			if name and type(actor_menu) == "table" then pcall(actor_menu.set_msg, 1, string.format(game.translate_string("ui_st_zm_f10_mate"), name), 5) end
+		end
 		zm_core.emit("f10_injured", id)
 	end
 end
@@ -170,13 +200,12 @@ local function tick(t)
 			heal(id, "time")
 		else
 			injured[id] = ms
-			if id == ACTOR then
-				if db and db.actor and not zm_core.is_actor_downed() then apply_player() end
-			elseif cfg("companions") == true and not npc_applied[id] then
+			if id ~= ACTOR and cfg("companions") == true and not npc_applied[id] then
 				apply_npc(id)
 			end
 		end
 	end
+	player_tick()
 end
 
 -- ----------------------------------------------------------------- listeners
@@ -212,6 +241,7 @@ zm_feature = {
 		return {
 			{ id = "desc", type = "desc", text = "ui_mcm_zm_f10_desc" },
 			{ id = "duration_min", type = "track", val = 2, min = 1, max = 120, step = 1, def = 20 },
+			{ id = "fractures", type = "check", val = 1, def = true },
 			{ id = "limp", type = "check", val = 1, def = true },
 			{ id = "run_mult", type = "track", val = 2, min = 0.3, max = 1, step = 0.05, def = 0.7 },
 			{ id = "sprint_mult", type = "track", val = 2, min = 0.3, max = 1, step = 0.05, def = 0.6 },

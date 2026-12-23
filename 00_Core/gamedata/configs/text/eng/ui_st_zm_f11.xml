@@ -55,7 +55,7 @@
 		<text>Every rifle shoots a little differently</text>
 	</string>
 	<string id="ui_mcm_zm_f11_rifle_speed_desc">
-		<text>A rifle's bullet speed differs from the book by up to 3 percent, and a worn barrel loses up to 6 more. The Nomad's True page learns it from an impact you or your spotter saw. The 100 m zero is always exact.</text>
+		<text>A rifle's bullet speed differs from the book by up to 4 percent, and a worn barrel loses up to 12 more. The Nomad's True page learns it from an impact you or your spotter saw. The 100 m zero is always exact.</text>
 	</string>
 	<string id="ui_mcm_zm_f11_auto_dial">
 		<text>Devices turn the scope dials</text>

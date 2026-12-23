@@ -160,7 +160,10 @@ local function aim(on)                   -- scope up / down, again if something 
 	hold("kWPN_ZOOM", on)
 	return till(function() return zoomed() == on end, 2500)
 end
-local function full(w) w:set_ammo_elapsed(w:cast_Weapon():GetAmmoMagSize()) end
+local function full(w)
+	w:set_ammo_elapsed(w:cast_Weapon():GetAmmoMagSize())
+	pcall(function() w:cast_Weapon():SetMisfire(false) end)      -- a jam would end the measuring
+end
 
 local function mean(t) local s = 0 for _, v in ipairs(t) do s = s + v end return #t > 0 and s / #t or 0 end
 
@@ -393,7 +396,7 @@ function STAGES.chain()
 	wait(2500) ; run.far = true
 	local w = slot(3) or slot(3) ; if not check("rifle in hand", w ~= nil, "a rifle", w and w:section()) then return end
 	run.rifle = w:id()
-	w:set_condition(0.55)        -- a used rifle
+	w:set_condition(0.4)        -- a worn rifle
 	Z.set_zero(run.rifle, 100) ; B.reset_weapon_truing(run.rifle)
 	local function clear(x) local e, y = Z.get_turret(x:id()) ; Z.dial_turret(x, -e, -y, true) end
 	local clock = now()
@@ -412,7 +415,7 @@ function STAGES.chain()
 	check("the impact is seen", ds.true_splash == true, "yes", ds.true_splash and fmt("%.2f mil at %d m", ds.true_obs_elev_mil, ds.true_obs_range_m) or "no")
 	slot(3) ; local on, said = nomad(5, 3)
 	local prof, book = B.detect_weapon_profile(), B.detect_weapon_profile(nil, true)
-	local real = book.mv * B.rifle_factor(run.rifle, 0.55)
+	local real = book.mv * B.rifle_factor(run.rifle, w:condition())
 	check("Nomad accepts the true speed", on and prof.trued and abs(prof.mv / real - 1) < 0.03, fmt("%.0f m/s (book %d)", real, book.mv), fmt("%d m/s: %s", prof.mv, said), "key")
 	-- 5 dials: turned until the text no longer asks for more
 	press(key("f05", "key_turrets")) ; till(function() return zm_f05_turrets.has_knobs() end, 4000) ; wait(1500)
@@ -447,6 +450,23 @@ function STAGES.chain()
 	check("without the Kestrel it misses by more", off(res[2][2]) > good + 3, "more", fmt("%.0f cm", off(res[2][2])))
 	check("without the Nomad it misses by more", off(res[3][2]) > good + 3, "more", fmt("%.0f cm", off(res[3][2])))
 	check("without the laser it misses by more", off(res[4][2]) > good + 3, "more", fmt("%.0f cm", off(res[4][2])))
+	-- a target that walks across: follow it with the Vector, the Nomad gives the lead
+	local p0, t1, V_ = run.tpos, now(), 1.5
+	local eye = device().cam_pos ; local lx, lz = p0.x - eye.x, p0.z - eye.z ; local ll = sqrt(lx * lx + lz * lz)
+	local function at(t) return { x = p0.x + lz / ll * V_ * (t - t1) / 1000, y = p0.y, z = p0.z - lx / ll * V_ * (t - t1) / 1000 } end
+	slot(5) ; hold("kWPN_ZOOM", true) ; wait(1000) ; face(chest(target()))
+	t1 = now() ; hold("kWPN_FIRE", true)
+	while now() - t1 < 2600 do
+		run.tpos = at(now()) ; pcall(function() target():set_npc_position(V(run.tpos.x, run.tpos.y, run.tpos.z)) end)
+		local c = chest(target()) ; local w_ = sub(c, device().cam_pos)
+		db.actor:set_actor_direction(math.atan2(w_.x, w_.z), -math.atan2(w_.y, sqrt(w_.x ^ 2 + w_.z ^ 2))) ; coroutine.yield()
+	end
+	hold("kWPN_FIRE", false) ; wait(200)
+	local v, line = B.get_crossing(), zm_f06_rangefinding.vector21_line() ; hold("kWPN_ZOOM", false)
+	check("following a walking target gives the speed", v ~= nil and abs(v - V_) < 0.5, fmt("%.1f m/s to the right", V_), tostring(v) .. " | " .. line, "key")
+	local pl = B.solve_programmed_target()
+	check("the Nomad says how far to aim ahead", v and pl.lead_mil > 0.5, "over 0.5 mil", fmt("%.1f mil = %.0f cm at %d m", pl.lead_mil, pl.lead_mil * ds.prog_range_m / 10, ds.prog_range_m))
+	ds.prog_target_ms = 0
 	local far = level.object_by_id(run.target) ; run.target, run.tpos, run.far = old, oldpos, nil
 	if far then pcall(function() alife_release(alife_object(far:id())) end) end
 	clear(slot(3))

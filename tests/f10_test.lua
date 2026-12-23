@@ -206,3 +206,14 @@ T("the medkit that revived you does not instantly cure (2 s grace)", function()
 	H.fire("actor_on_item_use", item("medkit"), "medkit")
 	ok(f10.is_injured(0), "still injured right after revive")
 end)
+
+T("a broken leg limps and a broken arm shakes until splinted; the option turns it off", function()
+	local core = boot() ; moving = true
+	core.set_limb(0, "leftleg", "fracture", true) ; run(2000)
+	ok(speeds["zm_f10_run"]) ; eq(cams[99351], nil, "aim is steady")
+	core.set_limb(0, "rightarm", "fracture", true) ; run(1000) ; ok(cams[99351], "arm shakes")
+	core.set_limb(0, "leftleg", "splinted", true) ; run(2000) ; eq(speeds["zm_f10_run"], nil) ; ok(cams[99351])
+	core.set_limb(0, "rightarm", "fracture", false) ; run(1000) ; eq(cams[99351], nil)
+	core = boot({ ["zm/f10/fractures"] = false }) ; moving = true
+	core.set_limb(0, "leftleg", "fracture", true) ; run(2000) ; eq(speeds["zm_f10_run"], nil)
+end)

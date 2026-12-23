@@ -38,6 +38,7 @@ local type, pairs, ipairs, tonumber, pcall, tostring = type, pairs, ipairs, tonu
 -- ----------------------------------------------------------------- state
 local medic = nil          -- claimed medic id for the downed player
 local claim_t = 0          -- when claimed
+local told_id = nil        -- medic you were told about
 local near_ms = 0          -- time the medic has spent next to the player
 local blacklist = {}       -- id -> until time_global
 local last_t = nil
@@ -132,6 +133,11 @@ local function wrap_vanilla()
 				if medic ~= id then
 					medic, claim_t, near_ms = id, zm_core.now(), 0
 					zm_core.dbg(FID, "medic %s claimed the player", tostring(id))
+					local name = try(function() return npc:character_name() end)
+					if name and told_id ~= id and type(actor_menu) == "table" then      -- once per medic and time you are down
+						told_id = id
+						pcall(function() actor_menu.set_msg(1, string.format(game.translate_string("ui_st_zm_f03_coming"), name), 5) end)
+					end
 				end
 				st.selected_id = ACTOR
 				st.vertex_id = try(function() return db.actor:level_vertex_id() end)
@@ -186,6 +192,7 @@ end
 
 local function revive_tick(dt, t)
 	if not zm_core.is_actor_downed() then
+		told_id = nil
 		if medic then release("player up") end
 		return
 	end

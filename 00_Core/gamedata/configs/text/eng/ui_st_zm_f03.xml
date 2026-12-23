@@ -51,4 +51,7 @@
 	<string id="ui_st_zm_f03_treated">
 		<text>A companion patched up your injuries.</text>
 	</string>
+	<string id="ui_st_zm_f03_coming">
+		<text>%s is coming for you.</text>
+	</string>
 </string_table>

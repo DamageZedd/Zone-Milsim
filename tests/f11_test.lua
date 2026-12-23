@@ -378,7 +378,7 @@ test("f11 rifles differ, wear slows them, the option turns it off", function()
 	setup()
 	local B, lo, hi = zm_f11_ballistics, 9, 0
 	for id = 1, 400 do local f = B.rifle_factor(id, 1) ; lo, hi = math.min(lo, f), math.max(hi, f) end
-	ok(lo >= 0.97 and lo < 0.975 and hi <= 1.03 and hi > 1.025) ; ok(math.abs(B.rifle_factor(7, 1) - B.rifle_factor(7, 0) - 0.06) < 1e-9)
+	ok(lo >= 0.96 and lo < 0.965 and hi <= 1.04 and hi > 1.035) ; ok(math.abs(B.rifle_factor(7, 1) - B.rifle_factor(7, 0) - 0.12) < 1e-9)
 	setup({ mcm = { ["zm/f11/rifle_speed"] = false } }) ; eq(zm_f11_ballistics.rifle_factor(7, 0), 1)
 	done()
 end)

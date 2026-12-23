@@ -63,4 +63,19 @@
 	<string id="ui_st_zm_f10_healed">
 		<text>Your injury is treated.</text>
 	</string>
+	<string id="ui_mcm_zm_f10_fractures">
+		<text>Broken bones hurt until splinted</text>
+	</string>
+	<string id="ui_mcm_zm_f10_fractures_desc">
+		<text>A broken leg makes you limp and a broken arm makes your aim shake until you put a splint on it or have it operated on.</text>
+	</string>
+	<string id="ui_st_zm_f10_leg">
+		<text>Your leg is broken: put a splint on it.</text>
+	</string>
+	<string id="ui_st_zm_f10_arm">
+		<text>Your arm is broken: put a splint on it.</text>
+	</string>
+	<string id="ui_st_zm_f10_mate">
+		<text>%s is up again but injured, and aims badly until treated.</text>
+	</string>
 </string_table>

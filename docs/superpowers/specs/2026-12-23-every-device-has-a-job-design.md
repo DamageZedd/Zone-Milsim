@@ -23,13 +23,14 @@ something. Under 200 m with normal ammo no device is needed. No new keybinds.
 
 ## Shooting (F05, F06, F11)
 
-- **Vector 21** only source of exact range, angle, bearing. A second ping on a moving target gives its speed.
+- **Vector 21** only source of exact range, angle, bearing. Used like binoculars: fire key lases, holding it
+  while following somebody gives their speed, use key changes the mode, bearing always shown.
 - **Kestrel** only source of wind and air. A reading is a snapshot with an age; screens show the snapshot, never
   the live weather. Its own solution uses book data.
 - **Nomad** only device that knows the rifle: true muzzle velocity, lead, targets A-D, range card. Without a
   Kestrel reading it uses standard air and no wind and says so.
-- **Range card** shows what the Nomad last worked out for this rifle and ammo; empty before that.
-- **Rifle**: true speed = book speed x (own offset within 3 %, less up to 6 % with wear). The 100 m zero stays
+- **Range card** only on the Nomad (the 2D card is gone, by the user's decision).
+- **Rifle**: true speed = book speed x (own offset within 4 %, less up to 12 % with wear). The 100 m zero stays
   exact. The metre marks beyond 100 m are cut for the book speed.
 - **Truing**: the spotter's last called splash fills the Nomad's truing page; one press accepts it.
 - **Hands turn the dials.** Devices no longer dial. The text at a dial shows "now -> needed".
