@@ -292,6 +292,6 @@ test("f05 reticle: the pictures are as wide as the script says", function()
 	local R = H.load_script("zm_f05_reticle") ; local f = assert(io.open("tools/make_reticle.py")) ; local x = f:read("*a") ; f:close()
 	for name, q in pairs(R.R) do
 		local fn = x:match('"' .. q.pic .. '": ([%w_]+)') ; ok(fn, q.pic)
-		eq(tonumber(x:match("def " .. fn .. "%(%):%s+g = Pic%((%d+)%)")), q.mil, name)
+		eq(tonumber(x:match("Pic%((%d+)%)", x:find("def " .. fn .. "():", 1, true))), q.mil, name)
 	end
 end)

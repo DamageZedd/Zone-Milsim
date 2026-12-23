@@ -275,19 +275,6 @@ def mtmr():
     return g
 
 
-def tmr():
-    g = Pic(60)
-    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-        g.line(0, 0, dx * 5, dy * 5, 0.04)
-        for i in range(1, 11):
-            q = (0.4 if i % 2 == 0 else 0.3) / 2
-            m = i / 2
-            g.line(dx * m - dy * q, dy * m - dx * q, dx * m + dy * q, dy * m + dx * q, 0.04)
-        g.line(dx * 5, dy * 5, dx * 30, dy * 30, 0.12)
-        g.line(dx * 10 - dy * .2, dy * 10 - dx * .2, dx * 10 + dy * .2, dy * 10 + dx * .2, 0.06)
-    return g
-
-
 def cmr2():
     g = Pic(44)
     g.layer("lit").dot(0, 0, 0.15)
@@ -355,7 +342,135 @@ def jm1():
     return g
 
 
-ALL = {"pso1": pso1, "1p59": giperon, "1p78": kashtan, "fml1": fml1, "fmc3": fmc3, "mtmr": mtmr, "tmr": tmr, "cmr2": cmr2,
+# ---------------------------------------------------------------- second round
+
+def pso1m21():
+    """PSO-1M2-1 of the VSS and AS, measured on a photo through a real one (12.65 pixels a mil)."""
+    g = Pic(84)
+    w = 0.16
+    for s in (-1, 1):
+        g.h(s * 12.1, s * 41.5, 0, w)
+        for m in range(1, 11): g.v(s * m, 0, 1.8 if m % 5 == 0 else 0.9, w)
+        g.text(s * 10, 4.0, "10", 2.1)
+    chevron(g, 0, 3.2, 2.8, w)
+    base = 24.2
+    at = lambda d: (d - 2.5) * 19.8                   # 1..4 hundred metres
+    g.h(at(1), at(4), base, w)
+    high = lambda d: base - 1.7 / (d * 100) * 1000
+    for i in range(0, 13):
+        d = 1 + i / 4
+        if i % 2 == 0: g.v(at(d), high(d), base + 1.8, w)
+        else: g.v(at(d), base - .9, base + .9, w)
+    for a, b in ((1, 1.25), (1.4, 1.6), (1.77, 2.23), (2.4, 2.6), (2.77, 3.23), (3.4, 3.6), (3.77, 4)):
+        g.path([(at(a + (b - a) * i / 12), high(a + (b - a) * i / 12)) for i in range(13)], w)
+    for d in range(1, 5): g.text(at(d), base + 4.0, str(d), 2.1)
+    g.text(-36.7, 16.5, "1,7", 2.1)
+    return g
+
+
+def mildot():
+    """PN23-5 with the maker's mil-dot reticle; figures of the standard mil-dot (Leupold sheet)."""
+    g = Pic(180)
+    g.line(-5, 0, 5, 0, .1); g.line(0, -5, 0, 5, .1)
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        for m in range(1, 5): g.dot(dx * m, dy * m, .25)
+        g.line(dx * 5, dy * 5, dx * 90, dy * 90, .5)
+    return g
+
+
+def ebr9():
+    g = Pic(90)
+    g.layer("lit").dot(0, 0, .2)
+    for a in (0, 90, 180, 270): g.ring(1, 1.5, a + 14, a + 76)
+    g.layer("black")
+    for s in (-1, 1):
+        g.h(s * .85, s * 8.5, 0, .05)
+        g.h(s * 8.5, s * 30, 0, .15)
+        for i in range(2, 21):
+            m = i / 2
+            if m <= 8.5 or m == 10: g.v(s * m, 0 if i % 2 else -.25, .25 if i % 2 else .25, .05)
+        for m in range(2, 11, 2): g.text(s * m, -.75, str(m), .5)
+        g.poly([(s * 30, 0), (s * 45, -2), (s * 45, 2)])
+    g.v(0, .85, 11.5, .05)
+    for i in range(2, 56):
+        y = i / 5
+        g.h(-.25 if i % 5 == 0 else -.1, .25 if i % 5 == 0 else .1, y, .04)
+    for y, n in zip(range(1, 12), (2, 2, 3, 3, 4, 4, 5, 5, 5, 5, 5)):
+        for x in range(1, n + 1):
+            for s in (-1, 1): g.dot(s * x, y, .12)
+        if y % 2 == 0:
+            for s in (-1, 1): g.text(s * (n + .9), y, str(y), .5)
+    g.v(0, 11.5, 30, .15)
+    g.poly([(0, 30), (-2, 45), (2, 45)])
+    foot = -7.6                                       # height of a man's upper body at 300 to 600 yards
+    g.h(-.5, .5, foot, .1)
+    g.v(0, foot - 3.33, foot - 1.67, .06)
+    for d in (3, 4, 5, 6):
+        y, half = foot - 10 / d, 2.5 / d
+        g.h(-half, half, y, .08)
+        g.text((1.3 if d % 2 else -1.3), y, str(d), .5)
+    return g
+
+
+def tmr10():
+    """Mark 4 3.5-10x with the TMR: the wide column of Leupold's sheet."""
+    g = Pic(110)
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        g.line(0, 0, dx * 5, dy * 5, .12)
+        for i in range(1, 11):
+            m, q = i / 2, .2 if i % 2 == 0 else .15
+            g.line(dx * m - dy * q, dy * m - dx * q, dx * m + dy * q, dy * m + dx * q, .06)
+        g.line(dx * 5, dy * 5, dx * 55, dy * 55, .4)
+        g.line(dx * 10 - dy * .36, dy * 10 - dx * .36, dx * 10 + dy * .36, dy * 10 + dx * .36, .1)
+    return g
+
+
+def pu():
+    """Posts 2 mil thick, 7 mil between the side bars (Kalinka Optics' guide to the PU)."""
+    g = Pic(170)
+    for s in (-1, 1): g.h(s * 3.5, s * 85, 0, 2)
+    g.poly([(0, -1), (1, .4), (1, 85), (-1, 85), (-1, .4)])
+    return g
+
+
+def circle_dot():
+    """Monstrum's circle dot: 2 MOA dot, 60 MOA ring (figures of its 3x sight)."""
+    g = Pic(24)
+    g.layer("lit").dot(0, 0, 2 * MOA)
+    g.ring(58 * MOA, 62 * MOA)
+    return g
+
+
+def trident():
+    k = MOA
+    g = Pic(170)
+    g.layer("lit")
+    for a, b in ((8, 82), (98, 172), (188, 262), (278, 352)):
+        lo, hi = (a, b - 13) if a == 8 else (a + 13, b) if a == 98 else (a, b)
+        g.ring(37 * k, 44.2 * k, lo, hi)
+    g.v(0, -28 * k, -18 * k, .8 * k)
+    for s in (-1, 1): g.h(s * 9.5 * k, s * 31.5 * k, 0, .8 * k)
+    g.path([(-3.2 * k, 3.6 * k), (0, .5 * k), (3.2 * k, 3.6 * k)], 1 * k)
+    g.poly([(-.6 * k, 1.2 * k), (0, 0), (.6 * k, 1.2 * k)])
+    g.v(0, .8 * k, 36 * k, 1 * k)
+    for i in range(2, 10): g.h(-(4 if i % 2 else 2) * k, (4 if i % 2 else 2) * k, i * 4 * k, .8 * k)
+    g.layer("black")
+    for s in (-1, 1): g.h(s * 31.5 * k, s * 85, 0, 1.2 * k)
+    g.v(0, 38 * k, 85, 1.2 * k)
+    return g
+
+
+def susat():
+    """The pointer: tip at the zero, lit at night, dark pillar with a clear centre. Widths estimated."""
+    g = Pic(180)
+    g.layer("lit").poly([(0, 0), (2.6, 7), (-2.6, 7)])
+    g.layer("black")
+    for s in (-1, 1): g.poly([(s * 2.6, 7), (s * 3.2, 10), (s * 11, 90), (s * 4.4, 90), (s * 1.0, 10), (0, 10), (0, 7)])
+    return g
+
+
+ALL = {"vss": pso1m21, "mildot": mildot, "ebr9": ebr9, "tmr10": tmr10, "pu": pu, "cdot": circle_dot, "trident": trident, "susat": susat,
+       "pso1": pso1, "1p59": giperon, "1p78": kashtan, "fml1": fml1, "fmc3": fmc3, "mtmr": mtmr, "cmr2": cmr2,
        "acog": acog, "bcq": ballistic_cq, "jm1": jm1}
 
 

@@ -31,6 +31,15 @@ R = {
 	["vortex"] = { pic = "jm1", mil = 170, lo = 1, hi = 6, second = true },
 	["march_fmc3"] = { pic = "fml1", mil = 70, lo = 3, hi = 24 },
 	["shorty"] = { pic = "fmc3", mil = 120, lo = 1, hi = 8 },
+	["pso1m21"] = { pic = "vss", mil = 84, lo = 4, hi = 4 },
+	["pn23"] = { pic = "mildot", mil = 180, fit = 0.907, lo = 5, hi = 5 },
+	["cortex"] = { pic = "ebr9", mil = 90, lo = 1, hi = 10 },
+	["diavari"] = { pic = "tmr10", mil = 110, lo = 3.5, hi = 10, second = true },
+	["pu"] = { pic = "pu", mil = 170, lo = 3.5, hi = 3.5 },
+	["monstrum"] = { pic = "cdot", mil = 24, lo = 2, hi = 2 },
+	["monstrum_2x32_mark"] = { pic = "cdot", mil = 24, lo = 2, hi = 2 },
+	["trihawk"] = { pic = "trident", mil = 170, lo = 3, hi = 3 },
+	["susat_lum"] = { pic = "susat", mil = 180, lo = 4, hi = 4 },
 	["march_fml1"] = { pic = "fml1", mil = 70, lo = 5, hi = 40 },
 }
 

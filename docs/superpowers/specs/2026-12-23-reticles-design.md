@@ -46,14 +46,27 @@ View height for M times: 2 atan(tan(30 deg) / M); engine value = that / 0.75.
 
 ## State
 
-Done, 427 of the 607 gun models with dials: the scopes in the table. Checked in the game: SV-98 with the 1P59 at 10x, five holes at logged
-angles over 16.12 mil read 16.08 mil on the glass. Measured the same way: ACOG 0.1 %, M-TMR 0.8 %, PSO-1 and
-Kashtan 2 to 2.5 % small. Seen, not measured: FML-1, FMC-3, Ballistic CQ, JM-1. Not seen: CM-R2, POSP. Fixed scopes bend the view
-less than zoom scopes (BEND_FIXED). The range ring
-replaces "not possible" above: the shader's type 5 turns it (16, 85, 149, 180 degrees at 3, 5, 7.5, 10x).
-The wheel is ours on these scopes (`on_mouse_wheel`); the engine puts its limits back at every aiming.
+Done, 558 of the 607 gun models with dials. Second round:
 
-Open: PN-23 (43 guns), PSO-1M2-1 (30), Razor Gen III EBR-9 (21), Monstrum (20), 1PN93 (10), Remington 700 scopes (10), SUSAT (6), BRAVO4 (5),
-M24 / M98B (4), Trihawk (4; drawing found), PU, Elcan, Dedal and single ones. They keep their original reticle, which does not fit the dials.
+| Game scope (original picture) | Real reticle | Source |
+|---|---|---|
+| PSO-1M2-1 (pso1m21) | its own, for the VSS and AS, range curve to 400 m | photo through a real one, line-f.ru; 12.65 pixels a mil; the curve fits 1.7 m to 4 % |
+| Razor HD Gen III 1-10 (cortex) | EBR-9 MRAD | Vortex EBR-9 MRAD reticle manual, pages 4 to 7 |
+| PN-23 (pn23) | PN23-5 with the maker's mil-dot option, 5x | NPZ news and shops name the option; figures of the standard mil-dot from Leupold's sheet |
+| M24, M98B (diavari) | Mark 4 3.5-10x with TMR, second focal plane | Leupold TMR sheet; which scope the model shows is our choice |
+| PU (pu) | posts 2 mil, gap 7 mil | Kalinka Optics PU guide |
+| Trihawk (trihawk) | Trident MOA | Swampfox reticle guide, read from a small picture |
+| Monstrum 2x32 (monstrum) | circle dot, 2 MOA and 60 MOA | Monstrum support names the type for the 2x32; figures of their 3x |
+| SUSAT (susat_lum) | the pointer | shape from the user manual; widths estimated |
+
+Measured against holes at logged angles, marks against the view: 1P59 +0.3 %, ACOG 0.1, M-TMR 0.8, CM-R2 -0.9, PN-23 -0.7, PSO-1M2-1 -1.3,
+M24 -1.6, FMC-3 -1.8, EBR-9 -2.1, PSO-1 and 1P78 -2 to -2.5, Ballistic CQ -3.4. Not measured: FML-1, JM-1, PU, Trihawk, Monstrum, SUSAT, POSP.
+
+Electric sights (1PN93, Echo1 and other thermals) are dark without a battery: in tests put one in first, `batteries_dead` with cond 1 dropped on
+the gun through `ActorMenu_on_item_drag_drop`. The user, 2026-12-23: "Scopes that are electric need a battery in them for in-game testing".
+
+Left as they are, with nothing to mismatch: magnifiers without a reticle (14), 1PN93 (10, chevron and bars, no mil scale), the plain cross of the
+Remington 700 and TRG (10). Left without a source: BRAVO4 (5; not in SIG's reticle sheets), SpecterDR (2), K98 with a thermal clip-on (2), Dedal (2),
+PO4x34, ACOG 9 mm, Steyr Scout's Schmidt & Bender.
 Estimates: 1P59 chevrons use the PSO-1's drops; the POSP 6x24 uses the PSO-1 picture; line widths of the Russian ones by eye from photos.
 Limits: at the lowest zoom of the March and the Mark 8 the outer posts end before the rim (the picture is not wide enough).
