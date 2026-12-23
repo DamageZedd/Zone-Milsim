@@ -305,7 +305,7 @@ local function replaces(wpn)
 end
 
 local function arm_swap(wpn)
-	if not zm_core.enabled(FID) or not (is_gun(wpn) or is_zero_eligible(wpn)) then return end
+	if not zm_core.enabled(FID) or not (cfg("own_bullets", true) and is_gun(wpn) or is_zero_eligible(wpn)) then return end
 	local id = safe(wpn, "id")
 	if not id then return end
 	if swap and swap.id == id then return end

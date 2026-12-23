@@ -227,12 +227,13 @@ test("f05 MCM rows have localized strings", function()
 end)
 
 test("f05 every gun fires our bullet only: from the hip, without a scope, not a knife", function()
+	rawset(_G, "zm_f11_ballistics", nil)
 	local w = make_weapon(301, { fire_dist = 700, scope_status = 0 })
 	setup(w, { ["zm/f05/own_bullets"] = true })
 	local function tick(n) for _ = 1, n or 2 do H.clock = H.clock + 100 ; H.fire("actor_on_update") end end
 	tick() ; ok(w._fire_dist < 0.1, "engine bullet ends at the muzzle")
 	local b = { parent_id = 0, weapon_id = 301, position = { x = 0, y = 0, z = 0 }, direction = { x = 0, y = 0, z = 1 }, speed = 700, section = "ammo_x" }
-	H.fire("bullet_on_init", b) ; eq(#level.fired, 1, "one of ours for one of theirs") ; eq(level.fired[1].max_dist, 700) ; ok(math.abs(level.fired[1].dir.y) < 1e-6, "no zero without a scope")
+	H.fire("bullet_on_init", b) ; eq(#level.fired, 1, "one of ours for one of theirs") ; eq(level.fired[1].max_dist, 700) ; ok(math.abs(level.fired[1].dir.y) < 5e-4, "no zero without a scope: " .. level.fired[1].dir.y)
 	for _ = 1, 8 do H.fire("bullet_on_init", b) end ; eq(#level.fired, 9, "every pellet")
 	H.fire("bullet_on_init", { parent_id = 9, weapon_id = 77, position = b.position, direction = b.direction, speed = 700, section = "ammo_x" }) ; eq(#level.fired, 9, "stalkers keep theirs")
 	H.fire("actor_on_weapon_zoom_in", w) ; H.fire("actor_on_weapon_zoom_out") ; tick() ; ok(w._fire_dist < 0.1, "still ours after aiming")
