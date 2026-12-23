@@ -467,6 +467,19 @@ function get_companions()
 			if not ok2 then dbg("core", "squad_members failed") end
 		end
 	end
+	-- Taken on one by one: marked as companion, but their squad is not in the list above.
+	local online = db and db.OnlineStalkers
+	if type(online) == "table" and level and level.object_by_id then
+		for _, id in ipairs(online) do
+			if not set[id] then
+				local ok3, has = pcall(function() return level.object_by_id(id):has_info("npcx_is_companion") end)
+				if ok3 and has == true then
+					set[id] = true
+					tinsert(list, id)
+				end
+			end
+		end
+	end
 	comp_cache, comp_set, comp_time = list, set, t
 	return list
 end
