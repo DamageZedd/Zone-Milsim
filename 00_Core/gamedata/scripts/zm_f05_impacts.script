@@ -13,7 +13,7 @@ local FID = "f05"
 local PUFF_FROM_M = 12
 -- Width of the whole mark in m for a rifle bullet, the same at every distance: it only looks smaller
 -- farther away. The chipped rim is about half of it, the hole a quarter.
-local HOLE_M = { concrete = 0.22, brick = 0.22, asphalt = 0.2, ground = 0.28, wood = 0.15, metal = 0.12, glass = 0.2 }
+local HOLE_M = { concrete = 0.3, brick = 0.3, asphalt = 0.28, ground = 0.36, wood = 0.18, metal = 0.16, glass = 0.2 }
 local RIFLE_WM = 0.076      -- wm_size of rifle ammo; other calibres go by theirs
 local HOLE_TTL_S, PUFF_MS, PER_S, FULL_PER_S = 900, 220, 14, 2
 
@@ -112,6 +112,16 @@ local function drift()
 	return -math.sin(a) * v, -math.cos(a) * v
 end
 
+-- The engine does not draw marks that take up too little of the screen, about 2 mm of width per metre
+-- of distance. So farther away the hole, still of its real size, sits in a wider empty sheet.
+local SHEET_PER_M = 0.0044
+function sheet(kind, size, dist_m)
+	if kind == "glass" then return "zm_hole_glass", math.max(size, dist_m * SHEET_PER_M) end      -- the game's own texture
+	for _, k in ipairs({ 1, 4, 16 }) do
+		if k == 16 or size * k >= dist_m * SHEET_PER_M then return "zm_hole_" .. kind .. (k > 1 and "_x" .. k or ""), size * k end
+	end
+end
+
 function play(name, x, y, z)
 	local o = particles_object(name)
 	o:play_at_pos(vector():set(x, y, z))
@@ -147,7 +157,10 @@ local function on_bullet_impact(b)
 	if window_n >= PER_S then return end
 	window_n = window_n + 1
 	local ok, err = pcall(function()
-		if solid and look.hole then hole("zm_hole_" .. look.hole, p, d, hole_size(look.hole, b.section)) end
+		if solid and look.hole then
+			local sec, wide = sheet(look.hole, hole_size(look.hole, b.section), dist)
+			hole(sec, p, d, wide)
+		end
 		if dist < PUFF_FROM_M then return end
 		-- in front of the surface: effects fade out where they touch it
 		local back = dist >= FAR_M and 0.5 or 0.15

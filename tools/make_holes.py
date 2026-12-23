@@ -61,24 +61,45 @@ def draw(kind, seed):
     return np.dstack([col, alpha * 255]).astype(np.float32)
 
 
-def save_dds(path, img):
+def save_dds(path, img, small=True):
+    """small=False: full size only. The exe picks the detail by the size on the screen and would show
+    the wide sheets as an even grey."""
     mips, m = [], img
     while True:
         mips.append(np.clip(m, 0, 255).astype(np.uint8)[..., [2, 1, 0, 3]].tobytes())
-        if m.shape[0] == 1:
+        if m.shape[0] == 1 or not small:
             break
         p = m.copy()
         w = p[..., 3:4] / 255 + 1e-4       # colours weighted by alpha, else the edge turns grey
         s = lambda q: q[0::2, 0::2] + q[1::2, 0::2] + q[0::2, 1::2] + q[1::2, 1::2]
         m = np.dstack([s(p[..., :3] * w) / s(w), s(p[..., 3:4]) / 4])
-    head = struct.pack("<7I44x", 124, 0x2100F, N, N, N * 4, 0, len(mips))
+    size = img.shape[0]
+    head = struct.pack("<7I44x", 124, 0x2100F, size, size, size * 4, 0, len(mips))
     head += struct.pack("<8I", 32, 0x41, 0, 32, 0xFF0000, 0xFF00, 0xFF, 0xFF000000)
     head += struct.pack("<5I", 0x401008, 0, 0, 0, 0)
     with open(path, "wb") as f:
         f.write(b"DDS " + head + b"".join(mips))
 
 
+def pad(img, times, size):
+    """The same hole in the middle of an empty sheet `times` as wide, scaled to size pixels."""
+    n = size // times
+    while img.shape[0] > n:
+        img = (img[0::2, 0::2] + img[1::2, 0::2] + img[0::2, 1::2] + img[1::2, 1::2]) / 4
+    out = np.zeros((size, size, 4), np.float32)
+    out[..., :3] = 128
+    o = (size - n) // 2
+    out[o:o + n, o:o + n] = img
+    return out
+
+
 if __name__ == "__main__":
+    # The engine leaves out marks that are small on the screen: farther away the hole sits in an
+    # empty sheet 4 or 16 times as wide.
     for i, kind in enumerate(KINDS):
         for n in (1, 2, 3):
-            save_dds(OUT + "zm_hole_%s_%d.dds" % (kind, n), draw(kind, 100 * i + n))
+            img = draw(kind, 100 * i + n)
+            save_dds(OUT + "zm_hole_%s_%d.dds" % (kind, n), img)
+            if n < 3:
+                save_dds(OUT + "zm_hole_%s_x4_%d.dds" % (kind, n), pad(img, 4, 256), False)
+        save_dds(OUT + "zm_hole_%s_x16_1.dds" % kind, pad(draw(kind, 100 * i + 1), 16, 512), False)

@@ -247,9 +247,9 @@ test("f05 impacts: hole and effect by material at any distance, larger farther a
 	local played, holes = {}, {} ; I.play = function(n) played[#played + 1] = n end ; I.hole = function(s, _, _, z) holes[#holes + 1] = { s, z } end
 	rawset(_G, "device", function() return { cam_pos = { x = 0, y = 0, z = 0 } } end) ; rawset(_G, "IsStalker", function() return true end) ; rawset(_G, "IsMonster", function() return false end)
 	local function hit(m, d, target) H.clock = H.clock + 3000 ; I.tick(H.clock) ; played, holes = {}, {} ; H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 5, target_id = target or 65535, material = "materials\\" .. m, position = { x = 0, y = 0, z = d }, direction = { x = 0, y = 0, z = 1 } }) ; return #played, holes[1] end
-	eq(hit("earth", 10), 0, "the engine's own is enough") ; local _, close = hit("bricks", 5) ; eq(#played, 0) ; local n, h = hit("earth", 60) ; ok(n >= 1) ; eq(h[1], "zm_hole_ground")
-	n, h = hit("bricks", 200) ; ok(n >= 1) ; eq(h[1], "zm_hole_brick") ; local _, far = hit("bricks", 900) ; eq(h[2], close[2], "one real size") ; eq(far[2], h[2], "also far away")
-	for m, s in pairs({ concrete = "concrete", wooden_board = "wood", metal_plate = "metal", asphalt = "asphalt", tree_trunk = "wood", sand = "ground" }) do local _, x = hit(m, 300) ; eq(x[1], "zm_hole_" .. s) ; ok(#played >= 1, m) end
+	eq(hit("earth", 10), 0, "the engine's own is enough") ; local _, close = hit("bricks", 5) ; eq(#played, 0) ; local n, h = hit("earth", 60) ; ok(n >= 1) ; eq((h[1]:gsub("_x%d+$", "")), "zm_hole_ground")
+	n, h = hit("bricks", 150) ; ok(n >= 1) ; eq(h[1], "zm_hole_brick_x4") ; eq(h[2], close[2] * 4, "real size in a wider sheet") ; local _, far = hit("bricks", 700) ; eq(far[1], "zm_hole_brick_x16") ; eq(far[2], close[2] * 16)
+	for m, s in pairs({ concrete = "concrete", wooden_board = "wood", metal_plate = "metal", asphalt = "asphalt", tree_trunk = "wood", sand = "ground" }) do local _, x = hit(m, 300) ; eq((x[1]:gsub("_x%d+$", "")), "zm_hole_" .. s) ; ok(#played >= 1, m) end
 	local near_n, far_n = (hit("sand", 80)), (hit("sand", 400)) ; eq(near_n, 4, "laid over each other") ; eq(far_n, 17, "a taller one and a dense heap")
 	hit("sand", 80) ; local first = #played ; for _ = 1, 40 do H.clock = H.clock + 100 ; I.tick(H.clock) end ; eq(#played, first + 18, "hangs until the recoil is over, then ends")
 	H.clock = H.clock + 2000 ; I.tick(H.clock) ; played = {} ; for i = 1, 40 do H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 100 + i, target_id = 65535, material = "materials\\sand", position = { x = i, y = 0, z = 80 }, direction = { x = 0, y = 0, z = 1 } }) end ; ok(#played <= 2 * 7 + 12 * 3, "long bursts stay cheap: " .. #played)
@@ -266,5 +266,5 @@ end)
 test("f05 impacts: every hole texture named in the config is in the mod", function()
 	local f = assert(io.open("00_Core/gamedata/configs/mod_system_zm_f05.ltx")) ; local x = f:read("*a") ; f:close() ; local n = 0
 	for name in x:gmatch("wm\\(zm_hole_[%w_]+)") do n = n + 1 ; local t = io.open("00_Core/gamedata/textures/wm/" .. name .. ".dds", "rb") ; ok(t, name) ; t:close() end
-	eq(n, 18)
+	eq(n, 36)
 end)
