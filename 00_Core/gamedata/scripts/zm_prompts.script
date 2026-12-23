@@ -5,6 +5,7 @@
 	crosshair says what is wrong and what a tap of the use key will do about it.
 	  tap use    treat that limb (zm_f02_triage)
 	  hold use   drag a downed stalker (zm_f04_drag); a tap lets go again
+	  tap use    a downed companion with no limb it can help: revive, with a medkit
 	  hold use   looking at nothing while wounded: the triage screen for yourself
 	Also short key hints when a scope, sight or device is taken up.
 
@@ -204,7 +205,14 @@ local function candidates(t, target)
 	return list
 end
 
-local body = nil      -- { id, list, sel, drag }: the wounded one being looked at
+-- A companion who is down gets up from one medkit, whichever limb it is used on.
+local function can_revive(o, d, reach)
+	local C = mod("zm_f01_camp")
+	if C and C.left_to_other(o) then return false end          -- another mod revives them its own way
+	return d <= reach and zm_core.enabled("f02") and zm_core.is_npc_downed(o) and zm_core.is_companion(o) and not E.is_enemy(o)
+end
+
+local body = nil      -- { id, list, sel, drag, revive }: the wounded one being looked at
 local act = nil       -- what the use key does now: { kind = body | drag | self, ... }
 local text = nil      -- lines beside the chosen dot
 
@@ -217,14 +225,15 @@ local function look_at(id, target_id, cam, dir, here)
 	local list = {}
 	if d <= reach and zm_core.enabled("f02") and zm_core.cfg("f02", "limb_dots") ~= false and not E.is_enemy(o) then list = care_of(id) end
 	local drag = zm_core.enabled("f04") and D().can_drag(o) == true
-	if #list == 0 and not drag then return nil end
+	local revive = can_revive(o, d, reach)
+	if #list == 0 and not drag and not revive then return nil end
 	local bones, best = {}, id == target_id and 0 or 999
 	for limb, name in pairs(BONES) do
 		bones[limb] = E.bone(o, name)
 		if bones[limb] then best = math.min(best, angle_to(cam, dir, bones[limb])) end
 	end
 	if best > LOOK_DEG then return nil end
-	return { id = id, list = list, bones = bones, drag = drag, angle = best }
+	return { id = id, list = list, bones = bones, drag = drag, revive = revive, angle = best }
 end
 
 local function find_body(t, target)
@@ -373,8 +382,18 @@ local function describe(t)
 			end
 			o[2] = s
 		end
+	elseif job and job.id == body.id then
+		act.busy, o.job = true, true
+		o[1] = game.translate_string("ui_st_zm_f02_kind_" .. job.kind)
+	end
+	local medkits = body.revive and not act.busy and not act.treat and item_counts(t).medkit or 0
+	if medkits > 0 then
+		act.limb, act.treat = e and e.limb or "torso", "medkit"
+		local s = tap_text(gt("revive") .. " (" .. medkits .. ")")
+		if e then o[2] = o[2] and o[2] .. "  " .. s or s else o[1] = s end      -- three lines fit
 	end
 	if body.drag then o[#o + 1] = hold_text(gt("drag")) end
+	if body.revive and not e and not act.treat and not act.busy then o[#o + 1] = gt("no_medkit") end
 	if not (act.treat or act.drag or act.busy) then act = nil end   -- nothing to offer: the key stays the game's
 	text = o
 end

@@ -90,4 +90,7 @@
 	<string id="ui_st_zm_prompt_mode">
 		<text>Mode</text>
 	</string>
+	<string id="ui_st_zm_prompt_revive">
+		<text>Revive</text>
+	</string>
 </string_table>

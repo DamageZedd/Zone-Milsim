@@ -140,6 +140,8 @@ Both devices are ready as soon as you draw them. You only program them to change
 
 **Treating a companion.** Look at a wounded companion from within 3 m. Each limb that needs care gets a dot: yellow is serious, red is critical. The dot nearest your crosshair grows and says what is wrong and what helps, for example "Left leg - arterial bleeding" and "[F] Tourniquet (2)". Tap your use key to do it. The bar beside the dot shows how far you are. You can look away, but moving away or getting hit cancels it. If the right item is missing it says so and offers the next useful one.
 
+**A companion is down.** Companions, story characters such as Hip and Fanatic included, go down instead of dying. They call out how much time they have left. Enemies leave them alone. Treat their wounds, or tap your use key on **"[F] Revive"** when there is nothing to treat: one medkit gets them up. Time stands still while you treat or drag them. If you are too late, story companions fall back to the nearest friendly camp and wait there; walk up to them and they join you again. Other companions die. **MCM > Zone Milsim > F01 > When a companion is not helped in time** changes that. Beyond earshot you only hear them with a **Tactical Radio**.
+
 **Dragging.** A downed stalker also shows "[Hold F] Drag" within 2 m. Hold the use key to grab them, tap it to let go.
 
 **Treating yourself.** When you are wounded, look at nothing and hold the use key. This opens the Limb Triage screen. A hint reminds you when a wound appears and when your health drops.

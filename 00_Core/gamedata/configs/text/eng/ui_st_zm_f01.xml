@@ -66,4 +66,139 @@
 	<string id="ui_st_zm_f01_need_medic">
 		<text>You cannot treat yourself while downed. You need a medic.</text>
 	</string>
+	<string id="ui_mcm_zm_f01_companion_timeout">
+		<text>When a companion is not helped in time</text>
+	</string>
+	<string id="ui_mcm_zm_f01_companion_timeout_desc">
+		<text>What happens when nobody treats a downed companion before the time runs out. Those who fall back wait at the nearest friendly camp until you come to fetch them. Story companions are characters such as Hip and Fanatic.</text>
+	</string>
+	<string id="zm_f01_companion_timeout_lst_story">
+		<text>Story companions fall back, others die</text>
+	</string>
+	<string id="zm_f01_companion_timeout_lst_all">
+		<text>Everybody falls back</text>
+	</string>
+	<string id="zm_f01_companion_timeout_lst_none">
+		<text>Everybody dies</text>
+	</string>
+	<string id="ui_st_zm_f01_time_min">
+		<text>a minute</text>
+	</string>
+	<string id="ui_st_zm_f01_time_mins">
+		<text>%d minutes</text>
+	</string>
+	<string id="ui_st_zm_f01_time_s">
+		<text>%d seconds</text>
+	</string>
+	<string id="ui_st_zm_f01_down_1">
+		<text>I'm hit, I can't get up! I've got %s, no more.</text>
+	</string>
+	<string id="ui_st_zm_f01_down_2">
+		<text>I'm down! Get over here, I'll last %s!</text>
+	</string>
+	<string id="ui_st_zm_f01_down_3">
+		<text>Took a bad one. Need a medkit within %s.</text>
+	</string>
+	<string id="ui_st_zm_f01_down_4">
+		<text>Can't move my legs... give it %s, then I'm done.</text>
+	</string>
+	<string id="ui_st_zm_f01_half_1">
+		<text>Still bleeding here, %s left.</text>
+	</string>
+	<string id="ui_st_zm_f01_half_2">
+		<text>Where are you? I've got %s left in me.</text>
+	</string>
+	<string id="ui_st_zm_f01_half_3">
+		<text>I'm holding on, but in %s it's over.</text>
+	</string>
+	<string id="ui_st_zm_f01_late_1">
+		<text>Hurry! %s!</text>
+	</string>
+	<string id="ui_st_zm_f01_late_2">
+		<text>I'm fading. %s, maybe.</text>
+	</string>
+	<string id="ui_st_zm_f01_late_3">
+		<text>Need you now! %s!</text>
+	</string>
+	<string id="ui_st_zm_f01_last_1">
+		<text>Everything's going dark...</text>
+	</string>
+	<string id="ui_st_zm_f01_last_2">
+		<text>It's no use... I can't...</text>
+	</string>
+	<string id="ui_st_zm_f01_last_3">
+		<text>Last chance... please...</text>
+	</string>
+	<string id="ui_st_zm_f01_retreat_1">
+		<text>Patched myself up. I'm pulling back to %s, come and get me.</text>
+	</string>
+	<string id="ui_st_zm_f01_retreat_2">
+		<text>I'm no good like this. Find me at %s.</text>
+	</string>
+	<string id="ui_st_zm_f01_retreat_3">
+		<text>Dragging myself out of here. Meet me at %s.</text>
+	</string>
+	<string id="ui_st_zm_f01_stay_1">
+		<text>Stopped the bleeding myself. I can walk, barely.</text>
+	</string>
+	<string id="ui_st_zm_f01_stay_2">
+		<text>Nowhere safe to go. I'll grit my teeth and stay with you.</text>
+	</string>
+	<string id="ui_st_zm_f01_rejoin_1">
+		<text>Good to see you. I'm fit to move, let's go.</text>
+	</string>
+	<string id="ui_st_zm_f01_rejoin_2">
+		<text>Took you long enough. I'm with you again.</text>
+	</string>
+	<string id="ui_st_zm_f01_rejoin_3">
+		<text>I'm rested up. Lead the way.</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_esc_smart_terrain_2_12">
+		<text>the rookie village</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_esc_smart_terrain_3_16">
+		<text>the army outpost in Cordon</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_mar_smart_terrain_base">
+		<text>the Clear Sky base</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_gar_smart_terrain_3_5">
+		<text>the hangar in Garbage</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_agr_smart_terrain_1_6">
+		<text>the army base in Agroprom</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_val_smart_terrain_7_3">
+		<text>the bandit base in Dark Valley</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_bar_visitors">
+		<text>the bar at Rostok</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_bar_dolg_general">
+		<text>Duty HQ at Rostok</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_yan_smart_terrain_6_4">
+		<text>the bunker at Yantar</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_mil_smart_terrain_7_7">
+		<text>the Freedom base</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_cit_killers">
+		<text>the merc base in Dead City</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_red_smart_terrain_3_2">
+		<text>the Sin camp in Red Forest</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_zat_stalker_base_smart">
+		<text>the Skadovsk</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_jup_a6">
+		<text>Yanov station</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_jup_b41">
+		<text>the science bunker at Jupiter</text>
+	</string>
+	<string id="ui_st_zm_f01_camp_pri_monolith">
+		<text>the Monolith base in Pripyat</text>
+	</string>
 </string_table>

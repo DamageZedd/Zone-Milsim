@@ -1,0 +1,385 @@
+--[[
+	Zone Milsim - F01: companions who are not helped in time fall back to a camp (zm_f01_camp)
+
+	Who falls back is the option companion_timeout: story companions, everybody or nobody.
+	The whole squad goes to the nearest camp that is not hostile to it, the same level first,
+	and waits there until the player comes to fetch it.
+
+	A record in `away` goes: sent -> arrived -> fetched. tick() drives it once a second from
+	what is saved, so a save or level change at any point only makes it carry on.
+	Also here: what companions say (portrait and name, as F07 does) and the wrap that keeps
+	GAMMA's storyline protection from making companions untouchable.
+
+	zm_f01_downed calls in here; nothing is registered in this file.
+	Events: npc_retreated(id, camp), npc_rejoined(id); camp = smart terrain name
+--]]
+
+local FID = "f01"
+local FETCH_M, CAMP_M = 15, 60             -- player this near fetches them; this near the camp counts as there
+local SETTLE_MS = 500                      -- on their feet and waiting before they are moved
+local MOVE_AGAIN_MS, MOVE_TRIES = 5000, 5
+local STAY = "companion_cannot_teleport"   -- the game's own mark: does not come along on a level change
+local WAIT = "npcx_beh_wait"
+
+-- by = who holds the place: nobody hostile to one of them is sent there.
+CAMPS = {
+	{ smart = "esc_smart_terrain_2_12", by = { "stalker" } },
+	{ smart = "esc_smart_terrain_3_16", by = { "army" } },
+	{ smart = "mar_smart_terrain_base", by = { "csky" } },
+	{ smart = "gar_smart_terrain_3_5",  by = { "stalker" } },
+	{ smart = "agr_smart_terrain_1_6",  by = { "army" } },
+	{ smart = "val_smart_terrain_7_3",  by = { "bandit" } },
+	{ smart = "bar_visitors",           by = { "stalker", "dolg" } },
+	{ smart = "bar_dolg_general",       by = { "dolg" } },
+	{ smart = "yan_smart_terrain_6_4",  by = { "ecolog" } },
+	{ smart = "mil_smart_terrain_7_7",  by = { "freedom" } },
+	{ smart = "cit_killers",            by = { "killer" } },
+	{ smart = "red_smart_terrain_3_2",  by = { "greh" } },
+	{ smart = "zat_stalker_base_smart", by = { "stalker" } },
+	{ smart = "jup_a6",                 by = { "stalker", "freedom" } },
+	{ smart = "jup_b41",                by = { "ecolog" } },
+	{ smart = "pri_monolith",           by = { "monolith" } },
+}
+
+local away = {}          -- id -> { smart, squad, had_stay, arrived, tries, next_t }
+local logged = {}
+
+local function try(fn, ...)
+	local ok, r = pcall(fn, ...)
+	if ok then return r end
+	zm_core.dbg(FID, "engine call failed: %s", tostring(r))
+	return nil
+end
+
+local function log_once(key, fmt, ...)
+	if logged[key] then return end
+	logged[key] = true
+	zm_core.log(FID, fmt, ...)
+end
+
+local function online(id) return level and level.object_by_id and level.object_by_id(id) or nil end
+local function server(id) return try(function() return alife():object(id) end) end
+local function alive(o) return o ~= nil and try(function() return o:alive() end) == true end
+
+-- ----------------------------------------------------------------- who
+function is_story(npc)
+	local id = try(function() return npc:id() end)
+	if id and try(function() return get_object_story_id(id) end) then return true end
+	local sec = try(function() return npc:section() end)
+	if not sec then return false end
+	if try(function() return ini_sys:r_string_ex(sec, "story_id") end) then return true end
+	return try(function() return grok_additional_storyline_npc_invincible.ads_npcs[sec] end) == 1
+end
+
+function falls_back(npc)
+	local who = zm_core.cfg(FID, "companion_timeout")
+	if who == "all" then return true end
+	if who == "none" then return false end
+	return is_story(npc)
+end
+
+-- companion_dbno looks after companions with a story id itself; those are left to it.
+function left_to_other(npc)
+	if rawget(_G, "companion_dbno") == nil then return false end
+	log_once("other", "companion_dbno is active: story companions are left to it")
+	if try(function() return npc:has_info("npcx_downed") end) then return true end
+	local id = npc:id()
+	if try(function() return get_object_story_id(id) end) then return true end
+	return try(function() return ini_sys:r_string_ex(npc:section(), "story_id") end) ~= nil
+end
+
+-- Being treated or dragged by the player right now. Soft lookups: either feature may be missing.
+function in_hands(id)
+	local T, D = rawget(_G, "zm_f02_triage"), rawget(_G, "zm_f04_drag")
+	local job = T and T.action and T.action()
+	if job and job.id == id then return true end
+	return D ~= nil and D.target_id ~= nil and D.target_id() == id
+end
+
+-- Health up to which the game keeps them lying down (0..1), 0 when not known.
+function lies_below(npc)
+	local top = 0
+	try(function()
+		for _, v in pairs(db.storage[npc:id()].wounded.hp_state) do
+			if tonumber(v.dist) and v.dist > top then top = v.dist end
+		end
+	end)
+	return top / 100
+end
+
+-- ----------------------------------------------------------------- talking
+local LINES = { down = 4, half = 3, late = 3, last = 3, retreat = 3, stay = 2, rejoin = 3 }
+
+local function text(id, ...)
+	local s = try(game.translate_string, id) or id
+	local ok, r = pcall(string.format, s, ...)
+	return ok and r or s
+end
+
+function time_text(ms)
+	local s = math.max(1, math.floor(ms / 1000 + 0.5))
+	if s > 20 then s = math.floor(s / 5 + 0.5) * 5 end
+	if s == 60 then return text("ui_st_zm_f01_time_min") end
+	if s % 60 == 0 then return text("ui_st_zm_f01_time_mins", s / 60) end
+	return text("ui_st_zm_f01_time_s", s)
+end
+
+-- Heard by voice when near, by radio when the player carries one; false when out of earshot.
+function say(npc, what, arg)
+	local a = db.actor
+	if not (a and npc) then return false end
+	local d = zm_core.dist(try(function() return npc:position() end), try(function() return a:position() end))
+	local voice = tonumber(zm_core.cfg("f07", "voice_m")) or 60
+	if not d then return false end
+	local s = text("ui_st_zm_f01_" .. what .. "_" .. math.random(LINES[what]), arg)
+	if d > voice then
+		if d > (tonumber(zm_core.cfg("f07", "radio_m")) or 1000) then return false end
+		if not try(function() return a:object("zm_f07_radio") end) then return false end
+		s = text("ui_st_zm_f07_radio") .. s
+	end
+	local name = try(function() return npc:character_name() end) or "?"
+	if zm_core.cfg("f07", "center_text") == true then
+		try(function() actor_menu.set_msg(1, name .. ": " .. s, 5) end)
+	else
+		local icon = try(function() return npc:character_icon() end) or "ui_iconsTotal_grouping"
+		try(function() a:give_game_news(name, s, icon, 0, 6000) end)
+	end
+	return true
+end
+
+-- ----------------------------------------------------------------- camps
+local function level_and_point(gvid)
+	local gg = game_graph()
+	if not gvid or not gg:valid_vertex_id(gvid) then return nil end
+	local v = gg:vertex(gvid)
+	return v:level_id(), v:game_point()
+end
+
+local function smart_of(name)
+	local s = try(function() return SIMBOARD.smarts_by_names[name] end)
+	if s and s.position and s.m_game_vertex_id and s.m_level_vertex_id then return s end
+	log_once(name, "camp %s is not in this game", name)
+	return nil
+end
+
+local function hostile(comm, camp, smart)
+	local function enemies(f) return f ~= comm and game_relations.is_factions_enemies(comm, f) == true end
+	for _, f in ipairs(camp.by) do if enemies(f) then return true end end
+	local owner = smart.owning_faction                     -- warfare: whoever took it
+	return type(owner) == "string" and owner ~= "none" and enemies(owner)
+end
+
+-- Nearest camp that takes them, the same level before any other. nil when there is none.
+function find_camp(npc)
+	local comm = try(function() return npc:character_community() end)
+	local here = try(function() return npc:position() end)
+	local ok, lev, point = pcall(level_and_point, try(function() return npc:game_vertex_id() end))
+	if not (ok and lev and comm) then return nil end
+	local best, best_same, best_d
+	for _, camp in ipairs(CAMPS) do
+		local smart = smart_of(camp.smart)
+		local good, sl, sp = pcall(level_and_point, smart and smart.m_game_vertex_id)
+		if smart and good and sl and try(hostile, comm, camp, smart) == false then
+			local same = sl == lev
+			local d = same and zm_core.dist(here, smart.position) or zm_core.dist(point, sp)
+			if d and (not best or (same and not best_same) or (same == best_same and d < best_d)) then
+				best, best_same, best_d = camp, same, d
+			end
+		end
+	end
+	return best
+end
+
+function camp_name(smart) return text("ui_st_zm_f01_camp_" .. smart) end
+
+-- ----------------------------------------------------------------- going, waiting, coming back
+local function stay_mark(id, value)
+	try(function() se_save_var(id, server(id):name(), STAY, value) end)
+end
+
+local function squad_of(npc)
+	local s = try(get_object_squad, npc)
+	return s and s.squad_members and s or nil
+end
+
+-- Ids of the living squad, them included.
+function squad_ids(npc)
+	local ids, seen = { npc:id() }, { [npc:id()] = true }
+	local squad = squad_of(npc)
+	if squad then
+		try(function()
+			for m in squad:squad_members() do
+				if m.id and not seen[m.id] and alive(server(m.id)) then seen[m.id] = true ; ids[#ids + 1] = m.id end
+			end
+		end)
+	end
+	return ids, squad and squad.id
+end
+
+local function keep_waiting(npc)
+	if not npc:has_info(WAIT) then npc:give_info_portion(WAIT) end
+end
+
+-- Sends the squad off. Returns the ids that go and the camp, nil when no camp takes them.
+function retreat(npc)
+	local camp = find_camp(npc)
+	if not camp then return nil end
+	local ids, squad = squad_ids(npc)
+	for _, id in ipairs(ids) do
+		local old = away[id]
+		local had
+		if old then had = old.had_stay
+		else had = try(function() return se_load_var(id, server(id):name(), STAY) end) and true or false end
+		away[id] = { smart = camp.smart, squad = squad, had_stay = had, tries = 0,
+			next_t = zm_core.now() + SETTLE_MS }
+		stay_mark(id, true)
+		local o = online(id)
+		if o then
+			try(keep_waiting, o)
+			try(function() save_var(o, "fight_from_point", nil) end)   -- where they fell
+		end
+	end
+	return ids, camp.smart
+end
+
+function is_away(id) return away[id] ~= nil end
+
+-- Ends the stay without a word.
+local function let_go(id, follow)
+	local rec = away[id]
+	if not rec then return end
+	away[id] = nil
+	if not rec.had_stay then stay_mark(id, nil) end
+	if not follow then return end
+	local o = online(id)
+	if o then try(function() axr_companions.set_companion_to_follow_state(o) end)
+	else try(function() alife():disable_info(id, WAIT) end) end
+end
+
+function release_all()
+	local ids = {}
+	for id in pairs(away) do ids[#ids + 1] = id end
+	for _, id in ipairs(ids) do let_go(id, true) end
+end
+
+local function at_camp(id, smart)
+	local o, se = online(id), server(id)
+	local lev = level_and_point(se.m_game_vertex_id)
+	if lev == nil or lev ~= level_and_point(smart.m_game_vertex_id) then return false end
+	local d = zm_core.dist(o and o:position() or se.position, smart.position)
+	return d ~= nil and d <= CAMP_M
+end
+
+local function move(id, rec, smart)
+	local squad = rec.squad and server(rec.squad)
+	if squad and squad.squad_members then
+		TeleportSquad(squad, smart.position, smart.m_level_vertex_id, smart.m_game_vertex_id)
+	else
+		TeleportObject(id, smart.position, smart.m_level_vertex_id, smart.m_game_vertex_id)
+	end
+end
+
+local function travel(t, id, rec, moved)
+	local smart = smart_of(rec.smart)
+	-- Somebody who fell beside the camp is moved into it like everybody else.
+	if smart and rec.tries > 0 and try(at_camp, id, smart) then rec.arrived = true return end
+	if rec.next_t and t < rec.next_t then return end
+	if not smart or rec.tries >= MOVE_TRIES then         -- never leave them stuck: they wait where they are
+		rec.arrived = true
+		zm_core.log(FID, "companion %s could not be moved to %s", tostring(id), tostring(rec.smart))
+		return
+	end
+	rec.next_t, rec.tries = t + MOVE_AGAIN_MS, rec.tries + 1
+	if rec.squad and moved[rec.squad] then return end
+	if rec.squad then moved[rec.squad] = true end
+	try(move, id, rec, smart)
+end
+
+-- Once a second. down = ids that are lying down: they stay on the list but are not fetched.
+function tick(t, down)
+	if next(away) == nil then return end
+	local moved, back = {}, {}
+	for id, rec in pairs(away) do
+		local o = online(id)
+		if not alive(server(id)) then away[id] = nil
+		elseif o and not o:has_info("npcx_is_companion") then back[#back + 1] = { id }     -- dismissed
+		elseif not down[id] then
+			if o then try(keep_waiting, o) end           -- also when told to follow from afar
+			if not rec.arrived then travel(t, id, rec, moved)
+			elseif o and db.actor then
+				if not rec.posted then                   -- hold this spot in a fight, not the one they fell on
+					rec.posted = true
+					try(function() axr_companions.set_companion_to_wait_state(o) end)
+				end
+				local d = zm_core.dist(o:position(), db.actor:position())
+				if d and d <= FETCH_M then back[#back + 1] = { id, o } end
+			end
+		end
+	end
+	for _, b in ipairs(back) do
+		let_go(b[1], b[2] ~= nil)
+		if b[2] then
+			say(b[2], "rejoin")
+			zm_core.log(FID, "companion %s rejoined", tostring(b[1]))
+			zm_core.emit("npc_rejoined", b[1])
+		end
+	end
+end
+
+function save()
+	local out = {}
+	for id, r in pairs(away) do
+		out[id] = { smart = r.smart, squad = r.squad, had_stay = r.had_stay, arrived = r.arrived == true }
+	end
+	return out
+end
+
+function load(t)
+	away = {}
+	if type(t) ~= "table" then return end
+	for id, r in pairs(t) do
+		id = tonumber(id)
+		if id and type(r) == "table" and type(r.smart) == "string" then
+			away[id] = { smart = r.smart, squad = tonumber(r.squad), had_stay = r.had_stay == true,
+				arrived = r.arrived == true, tries = 0 }
+		end
+	end
+end
+
+-- ----------------------------------------------------------------- wraps
+-- GAMMA's storyline script takes all power from hits on story characters. A companion hit by
+-- anyone but the player skips it. The function in its table is replaced too, so it does not
+-- matter which of the two scripts registers first.
+function wrap_protection()
+	local m = grok_additional_storyline_npc_invincible
+	if type(m) ~= "table" or type(m.npc_on_before_hit) ~= "function" then return end
+	local protect = m.npc_on_before_hit
+	local function others_only(npc, shit, ...)
+		if npc and zm_core.enabled(FID) and zm_core.cfg(FID, "companions_downed") == true and zm_core.is_companion(npc)
+			and try(function() return shit.draftsman:id() end) ~= zm_core.ACTOR_ID then return end
+		return protect(npc, shit, ...)
+	end
+	UnregisterScriptCallback("npc_on_before_hit", protect)
+	m.npc_on_before_hit = others_only
+	RegisterScriptCallback("npc_on_before_hit", others_only)
+end
+
+-- Fast travel moves every companion squad, waiting or not: hide those at camp while it runs.
+local travel_wrapped = false
+function wrap_fast_travel()
+	local m = game_fast_travel
+	if travel_wrapped or type(m) ~= "table" or type(m.bring_companions_to_actor) ~= "function" then return end
+	travel_wrapped = true
+	local bring = m.bring_companions_to_actor
+	m.bring_companions_to_actor = function(...)
+		local squads, hidden = axr_companions.companion_squads, {}
+		for _, r in pairs(away) do
+			if r.squad and squads[r.squad] then hidden[r.squad] = squads[r.squad] end
+		end
+		for id in pairs(hidden) do squads[id] = nil end
+		local ok, r = pcall(bring, ...)
+		for id, s in pairs(hidden) do squads[id] = s end
+		if ok then return r end
+		zm_core.log(FID, "fast travel: %s", tostring(r))
+	end
+end
