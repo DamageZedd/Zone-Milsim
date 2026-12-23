@@ -437,3 +437,16 @@ T("F02 lethal wound bypasses downed state", function()
 	eq(death(), true, "lethal wound lets death through")
 	ok(not core.is_actor_downed(), "player not downed")
 end)
+
+T("a companion the ballistics mod would kill goes down instead", function()
+	local core = boot()
+	H.add_companion_squad(100, { 21 })
+	local c = make_comp(21) ; c.health = 1
+	function c:set_health_ex(v) self.health = v end
+	-- GAMMA's grok_bo: runs after F01's check and takes the health off itself
+	RegisterScriptCallback("npc_on_before_hit", function(npc, shit) npc:set_health_ex(0) ; shit.power = 0.0001 end)
+	H.fire("actor_on_first_update")
+	npc_hit(c, 0.3)
+	ok(core.downed_npcs()[21], "registered downed") ; ok(c.health > 0, "alive")
+	npc_hit(c, 0.3) ; ok(c.health > 0, "a second hit only costs time")
+end)

@@ -207,8 +207,13 @@ function STAGES.target()
 	run.lane = l[floor(#l / 2) + 1]
 	local o = spawn_target(run.lane)
 	if not check("target spawned", o ~= nil, "online", o and o:character_name()) then return false end
+	-- unarmed: it may turn hostile later and must not join in
+	local arms = {}
+	o:iterate_inventory(function(_, i) if IsWeapon(i) or IsGrenade(i) then arms[#arms + 1] = i end end, o)
+	for _, i in ipairs(arms) do alife_release(i) end
 	wait(2500)
 	local a = T3(target():position()) ; wait(3000) ; local b = T3(target():position())
+	local rc = recruit() ; check("an ordinary companion joins", rc ~= nil, "a stalker", rc and rc:character_name() .. " (" .. rc:section() .. ")" or "nobody")
 	check("target stands still", len(sub(a, b)) < 0.05, "0 m in 3 s", fmt("%.3f m", len(sub(a, b))))
 	check("target is visible", seen(T3(device().cam_pos), chest(target()), db.actor) ~= nil, "in sight", fmt("%.1f m away, azimuth %d", len(sub(chest(target()), device().cam_pos)), run.lane.az))
 end
@@ -348,8 +353,37 @@ function well()
 	end
 	zm_f02_triage.set_blood_volume(100) ; db.actor:change_health(1) ; pcall(function() db.actor.bleeding = 1 end)
 end
-local function friend()
-	for _, id in ipairs(zm_core.get_companions()) do local o = level.object_by_id(id) if o and o:alive() and len(sub(T3(o:position()), T3(db.actor:position()))) < 40 then return o end end
+-- An ordinary companion within 40 m: story characters cannot be shot by NPCs in GAMMA.
+function friend(any)
+	local spare
+	for _, id in ipairs(zm_core.get_companions()) do
+		local o = level.object_by_id(id)
+		if o and o:alive() and len(sub(T3(o:position()), T3(db.actor:position()))) < 40 then
+			if o:section():find("^sim_default") then return o end
+			spare = spare or o
+		end
+	end
+	return any ~= false and spare or nil
+end
+-- Takes on a stalker from the neighbourhood when there is none.
+function recruit()
+	local f = friend(false)
+	if f then return f end
+	local best, bd
+	for _, id in ipairs(db.OnlineStalkers) do
+		local o = level.object_by_id(id)
+		if o and o:alive() and id ~= run.target and o:section():find("^sim_default") and not IsWounded(o) and o:relation(db.actor) ~= game_object.enemy and get_object_squad(o) then
+			local d = len(sub(T3(o:position()), T3(db.actor:position()))) ; if not bd or d < bd then best, bd = o, d end
+		end
+	end
+	if not best then return nil end
+	local p, spot = T3(db.actor:position()), nil
+	for r = 3, 6 do for a = 0, 330, 30 do if not spot then
+		local lv = level.vertex_id(V(p.x + math.sin(rad(a)) * r, p.y, p.z + math.cos(rad(a)) * r)) ; local vp = lv < 4294967295 and level.vertex_position(lv)
+		if vp and abs(vp.y - p.y) < 1 and len(sub(T3(vp), p)) > 2 then spot = vp end
+	end end end
+	best:force_set_goodwill(1000, db.actor) ; axr_companions.add_to_actor_squad(best) ; best:set_npc_position(spot)
+	return till(function() return friend(false) end, 6000)
 end
 local function god(on) get_console():execute("g_god " .. (on and "on" or "off")) end
 -- A free line to our own bone p from somewhere 6-14 m away.
@@ -496,7 +530,6 @@ function STAGES.downed()
 	if not check("a medic is near", f ~= nil, "a companion", f and f:character_name() or "nobody") then return end
 	alife_create_item("medkit", f) ; alife_create_item("medkit", f) ; wait(700)
 	well()
-	if run.target then local o = alife():object(run.target) ; if o then alife_release(o) end ; run.target = nil ; wait(500) end      -- it would keep shooting at you
 	god(false) ; local t0 = now() ; db.actor:change_health(1) ; wait(200)
 	local e
 	for _ = 1, 25 do local p = my_bone("bip01_pelvis") ; local a = gun_spot(p) ; if a then incoming(a, p, 0.45) end ; if till(function() return zm_core.is_actor_downed() or not db.actor:alive() end, 700) then break end end

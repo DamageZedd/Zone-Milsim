@@ -378,6 +378,26 @@ local function npc_on_before_hit(npc, shit, bone_id, flags)
 	end
 end
 
+-- GAMMA's ballistics (grok_bo) works out the player's hits itself and takes the health off
+-- directly, after the check above. This runs last, still in the same frame: a companion it
+-- would kill goes down instead.
+local function npc_after_hit(npc, shit)
+	if not zm_core.enabled(FID) or cfg("companions_downed") ~= true or not npc or not zm_core.is_companion(npc) then return end
+	local h = get_health(npc)
+	if not h or h > NPC_LETHAL_HP then return end
+	local id = npc:id()
+	try(function() npc:set_health_ex(NPC_DOWNED_HP) end)
+	if comp[id] then
+		comp[id] = comp[id] - num("hit_drain_s", 60) * 1000 * 0.25
+	else
+		down_npc(npc, shit and shit.draftsman)
+	end
+end
+local function run_last()
+	pcall(UnregisterScriptCallback, "npc_on_before_hit", npc_after_hit)
+	RegisterScriptCallback("npc_on_before_hit", npc_after_hit)
+end
+
 local function npc_tick(t)
 	local dt = comp_last and (t - comp_last) or 0
 	comp_last = t
@@ -499,6 +519,7 @@ function on_game_start()
 	RegisterScriptCallback("actor_on_item_use", actor_on_item_use)
 	RegisterScriptCallback("on_before_key_press", on_before_key_press)
 	RegisterScriptCallback("npc_on_before_hit", npc_on_before_hit)
+	RegisterScriptCallback("actor_on_first_update", run_last)
 	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
 	zm_core.on("actor_revived", on_actor_revived, FID)
 	zm_core.on("f02_wound", on_f02_wound, FID)
