@@ -10,6 +10,7 @@ All notable changes to **Zone Milsim** are documented in this file.
 - **Vector 21** works like binoculars: fire key lases, holding it while you follow somebody gives their speed, the use key changes the mode, the bearing is always shown, the display dims with night vision. The Home, End and Insert keys are no longer needed. It measures only while you look through it.
 - **Your hands turn the dials.** The text at a dial shows what the devices ask for, for example `U 0.0 > U 0.9`. MCM option **Devices turn the scope dials** (off) brings the old way back.
 - **Suppressive fire** works: companions learn about the enemies near the mark and engage, and those keep their heads down.
+- **The spotter calls your hits:** "Target down" for a kill, "Hit! Still up" for a wound, from 40 m on.
 - **Contact reports by radio** put a dot on the reported place for 8 seconds.
 - **Ringing ears** drown out shouted reports; radio reports need the ComTac.
 - **A hot barrel** opens the group. **Bracing** lowers recoil.

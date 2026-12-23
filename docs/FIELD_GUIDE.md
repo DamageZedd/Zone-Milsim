@@ -80,20 +80,14 @@ Both devices are ready as soon as you draw them. You only program them to change
 ### 3.1 Kestrel 5700X Elite Ballistics (`zm_kestrel`)
 **Slot:** **Detector Slot (`Slot 8`)** — held in your **left hand** while keeping your rifle or pistol ready in your right hand (`lh_lead_gun = true`). Drawing powers it on with a thumb press on the Power button; stowing powers it off.
 
-* **Quick-Read / Cycle 3D LCD:** Press **`[J]`** (configurable in MCM → F11) to read live wind & atmospherics or cycle the handheld 3D LCD pages.
+* **What it is for:** the only source of wind and air. It measures while you hold it; the last reading stays and gets old. Measure again when the wind changes.
+* **Quick read:** **`[J]`** shows the last reading and its age.
 * **Interactive PDA-Style Programming:** Press **`[H]`** while holding the Kestrel (or **Right-Click → Program Kestrel 5700X** in inventory) with the Kestrel in the detector slot. Your weapon is put away, your right hand comes up, and **the mouse moves your index finger over the real keypad; click to press the key under it**. There is no pointer. The keyboard works too (W/S/A/D, Space, 1-5, Esc to exit). Needs the Modded Exes; turn it off or change the finger speed in MCM → F11:
   * **Main Screen:** Shows Elevation (`E <val>U/D MIL/MOA`), Active Target Slot (`[A]`–`[J]`), Windage Gust Bracket (`W <W1>/<W2>L/R`), Target Azimuth/Range (`Tgt...`), and live Wind clock/speed (`Wind...`).
-  * **Gear Button (top-left):** Opens/exits the real Applied Ballistics menu tree:
-    1. `Target Card (A–J)` — Manage up to 10 pre-ranged engagement targets.
-    2. `Range Card` — Full 100 m – 1000 m DOPE elevation/windage table.
-    3. `Gun Profile` — Inspect/edit Muzzle Velocity, Ballistic Coefficient (G7/G1), Sight Height, and Zero Range.
-    4. `Cal MV` & `Cal DSF` — True muzzle velocity (supersonic) and Drop Scale Factor (transonic) from observed impacts.
-    5. `Environment` — Live Temperature, Station Pressure, Humidity, ISA Density Altitude, and Speed of Sound.
-    6. `LiNK Vector 21` — Pull the latest laser range, inclination, and azimuth from your Vector 21 Nite.
-    7. `System` — Toggle `MIL / MOA` and `Metric (m/m/s/°C) / Imperial (yd/mph/°F)`.
-  * **Red Dash Button (top-center):** Returns wind, direction, temperature and pressure to live automatic values.
+  * **Gear Button (top-left):** `Environment`, `Target`, `LiNK Vector 21` (pull the last ping), `System & Units`.
+  * **Red Dash Button (top-center):** Takes a reading and drops values you entered by hand.
   * **Bulb Button (top-right):** Cycles screen backlight **OFF → White → Red NV-Safe** (synced live to the 3D hand glow).
-  * **D-Pad & Enter:** Navigate menus, switch Target Slots `A–J`, adjust values, or press **Enter** on the Main Screen to auto-dial your F05 0.1-MIL scope turrets.
+  * **D-Pad & Enter:** Navigate menus, switch Target Slots `A–J` and adjust values. **Enter** on the main screen tells what to dial.
   * **`5700X` Badge (bottom-right):** Auto-detects your right-hand rifle, loaded ammo, suppressor velocity factor, barrel wear, optic bore height, and current F05 zero.
 
 ---
@@ -101,6 +95,7 @@ Both devices are ready as soon as you draw them. You only program them to change
 ### 3.2 Trimble Nomad — Horus ATragMX v4 (`zm_ballistic_calc`)
 **Slot:** **Detector Slot (`Slot 8`)** — left-hand rugged ballistic computer compatible with right-hand weapons.
 
+* **What it is for:** the only device that knows *your* rifle. Every barrel shoots a little faster or slower than the book and a worn one slower still. Fire at 150 m or more, watch the impact, open the `True` tab and accept the speed. It also gives the lead for moving targets and the range card for the rifle and ammo you carry.
 * **Quick-Solve:** Press **`[U]`** to compute an instant firing solution for your last ranged target.
 * **Interactive ATragMX Programming:** Press **`[H]`** while holding the Nomad (or **Right-Click → Program Trimble Nomad**) with the Nomad in the detector slot. As with the Kestrel, the mouse moves your index finger over the physical keypad and a click presses the key:
   * **5 Top Tabs:** `Gun` (weapon/ammo profile) | `Atmos` (temperature, pressure, humidity) | `Tgt` (Target `A–D`, latitude, azimuth, `WS1/WS2` wind speeds, `WD` wind clock, `IA` inclination, `TS` target speed, `TR` target range) | `RCard` (range card) | `True` (`Cal MV` / `Cal DSF` drop truing).
@@ -108,9 +103,9 @@ Both devices are ready as soon as you draw them. You only program them to change
   * **Keys under your finger:** 8/2 select a line, 4/6 change it, the two soft keys switch tabs, `ok`/`Enter` accept, 5 solves, 7/9 change target range by 100 m, 1/3 by 10 m, `Start` detects your rifle, the double arrow syncs the Kestrel, the pen arrow syncs the Vector 21, backspace zeroes wind and lead, power stops programming.
   * **Physical Keypad Shortcuts:**
     * **Yellow `Fn`:** Toggles ×5 coarse stepping for rapid range/wind entry.
-    * **Kestrel BT Sync / Vector 21 RS-232 Sync:** Pulls live weather from your Kestrel and live range/inclination/azimuth from your Vector 21.
+    * **Kestrel BT Sync / Vector 21 RS-232 Sync:** Uses the last reading of your Kestrel and the live range/inclination/azimuth from your Vector 21.
     * **Auto-Detect Rifle:** Syncs your equipped right-hand firearm and loaded ammo.
-    * **Enter:** Applies the computed elevation & windage clicks directly to your F05 scope turrets.
+    * **Enter:** Tells what to dial.
 
 ---
 
@@ -118,10 +113,11 @@ Both devices are ready as soon as you draw them. You only program them to change
 **Slot:** **Binocular Slot (`Slot 4`)** — two-handed military Class 1M eye-safe laser rangefinder binocular with internal red-LED reticle HUD.
 
 1. Equip in **Slot 4**, draw (`5` by default), and **Right-Click (Aim)** to look through the optics and activate the glowing red-LED reticle `( + )`.
-2. **Authentic Dual-Button Controls:**
-   * **`[Home]` (Right Index — `Dist` Button):** Fires the laser to measure **Slope Distance**, **H/V (Horizontal distance + Height delta)**, or **P2P (`1 -> 2`)** 3D distance & bearing between two separate targets.
-   * **`[End]` (Left Index — `Azi` Button):** Reads instant digital magnetic compass **Azimuth (degrees & 6400 NATO MIL)** + **Inclination angle**.
-   * **`[Insert]` (`Dist + Azi` Mode):** Cycles operating modes (`DIST → H/V → AZI+INCL → P2P 1->2`) and toggles **`niGT`** dimmed night-vision-safe LED brightness.
+2. **Controls while you look through:** the bearing is always shown.
+   * **Fire key:** distance and angle of what the circle is on.
+   * **Hold the fire key**, follow somebody, let go: their speed. The Nomad turns it into the lead.
+   * **Use key:** next mode (range, horizontal and height, point to point).
+   * With night vision on, the display dims by itself.
 3. **RS-232 Auto-Link:** Every laser ping automatically pushes exact Range, Inclination, and Azimuth straight into your **Kestrel 5700X** and **Trimble Nomad ATragMX**.
 
 ---
@@ -172,6 +168,9 @@ All 5 physical milsim devices feature custom 44.1 kHz mono tactile `.ogg` audio 
 ---
 
 ### 3.8 Squad Radio Net & Buddy Lasing (F06 / F07)
+* **Your spotter** calls your hits from 40 m on: *"Target down"* or *"Hit! Still up"*. For a miss they call the correction.
+* **Suppressive fire order:** companions go for the enemies at the place you look at, at any distance, and those keep their heads down.
+* **Contact reports by radio** put a dot on the reported place for 8 seconds. With ringing ears you miss shouted reports, and radio ones too without the ComTac.
 * **Buddy Lasing (Target Handoff):** When you lase a target with the **Vector 21 Nite** (`zm_f06_lrf_pro`), your nearest alive companion carrying a **Tactical Radio** (`zm_f07_radio`) automatically acknowledges on the squad net with the lased range and magnetic bearing (cooldown-gated to prevent radio spam).
 * **Bearing-Enhanced Contact Callouts:** When you carry a **Vector 21 Nite** or **Kestrel 5700X**, companion Tactical Radio contact callouts include an exact 3-digit magnetic bearing (`BRG 045`) alongside cardinal/clock direction.
 
@@ -179,9 +178,9 @@ All 5 physical milsim devices feature custom 44.1 kHz mono tactile `.ogg` audio 
 
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
-1. **Recon & Lase:** Equip your **Vector 21 Nite** (Slot 4), aim at the target, and press **`[Home]`** (`Dist`) + **`[End]`** (`Azi`). Range, inclination, and azimuth automatically sync via RS-232—and any radio-equipped companion acknowledges the **Buddy Lasing** handoff on the squad net.
-2. **Capture Atmospherics:** Switch to your sniper rifle in your right hand and draw your **Kestrel 5700X** (Slot 8) in your left hand. Press **`[H]`**, and check the rifle, ammo and wind it filled in. If you changed a value earlier, click **Red Capture** (top-center) to return to live weather.
-3. **Compute & Dial:** Review your `E` (Elevation MIL) and `W1/W2` (Wind gust bracket) on the Kestrel—or pull into your **Trimble Nomad ATragMX** for moving-target `Lead` and transonic `Mach` checks—then press **Enter** to dial your **F05 0.1-MIL scope turrets** (or dial manually click-by-click).
+1. **Range it:** look through the **Vector 21** and press the **fire key**. If it moves, hold the key and follow it. The range goes to the Kestrel and the Nomad.
+2. **Measure the wind:** hold up the **Kestrel** for a moment.
+3. **Dial:** press **Delete**. The text at the dials shows what is needed, for example `U 0.0 > U 1.4`. Turn them until nothing more is asked for.
 4. **Brace & Engage:** Rest your weapon against cover (`Weapon braced` indicator), read **Scoped Mirage Drift** and field wind cues through your optic, hold windage on your reticle, and send it. If you have a companion spotter, listen for their **splash correction** (*"Impact 0.4 mil low, 0.2 mil left"*) and refine on the fly.
 
 ---
@@ -197,10 +196,9 @@ When you take up a scoped weapon, a red dot, the Kestrel / Nomad or the Vector 2
 | Program Kestrel 5700X / Trimble Nomad | **`H`** | F11 |
 | Quick-Read Kestrel / Cycle 3D LCD | **`J`** | F11 |
 | Quick-Solve Ballistic Solution | **`U`** | F11 |
-| Wrist DOPE Card | MCM configurable | F11 |
-| Vector 21 — `Dist` Laser Fire | **`Home`** | F06 |
-| Vector 21 — `Azi` Compass + Inclinometer | **`End`** | F06 |
-| Vector 21 — Cycle Mode (`DIST / H/V / AZI / P2P / niGT`) | **`Insert`** | F06 |
+| Vector 21, looking through: range, hold to follow for speed | **Fire** | F06 |
+| Vector 21, looking through: next mode | **Use** | F06 |
+| Range estimate without the Vector 21 | **`Home`** | F06 |
 | Scope Zeroing (0.1-MIL Turrets) | MCM configurable | F05 |
 | Scope dials / red dot controls | Delete | F05 |
 | Treat the limb you look at (companion) | Tap **Use** (`F`) | F02 |

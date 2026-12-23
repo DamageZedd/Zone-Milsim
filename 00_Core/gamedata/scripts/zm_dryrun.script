@@ -152,8 +152,11 @@ end
 local function trace_near(d) local t = zm_f06_rangefinding.trace_range(1000) return t ~= nil and abs(t - d) < 2 end
 
 local function slot(n)
-	db.actor:activate_slot(n)
-	return till(function() local i = db.actor:active_item() return i and db.actor:active_slot() == n and i:get_state() == 0 and i end, 5000)
+	for _ = 1, 3 do                         -- the order is lost while the hands are busy
+		if db.actor:active_slot() ~= n then db.actor:activate_slot(n) end
+		local i = till(function() local i = db.actor:active_item() return i and db.actor:active_slot() == n and i:get_state() == 0 and i end, 4000)
+		if i then return i end
+	end
 end
 
 local function zoomed() local w = db.actor:active_item() ; w = w and w:cast_Weapon() ; return w and w:IsZoomed() == true end
