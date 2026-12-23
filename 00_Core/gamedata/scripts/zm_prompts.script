@@ -372,7 +372,8 @@ local function describe(t)
 	local medkits = body.revive and not act.busy and not act.treat and item_counts(t).medkit or 0
 	if medkits > 0 then
 		act.limb, act.treat = e and e.limb or "torso", "medkit"
-		o[#o + 1] = tap_text(gt("revive") .. " (" .. medkits .. ")")
+		local s = tap_text(gt("revive") .. " (" .. medkits .. ")")
+		if e then o[2] = o[2] and o[2] .. "  " .. s or s else o[1] = s end      -- three lines fit
 	end
 	if body.drag then o[#o + 1] = hold_text(gt("drag")) end
 	if body.revive and not e and not act.treat and not act.busy then o[#o + 1] = gt("no_medkit") end

@@ -309,6 +309,6 @@ T("revive is offered when the wound has no item for it, and never to those stand
 	local n = patient() ; wound(7, "leftarm", { fracture = true }) ; look(n._bone.bip01_l_forearm)
 	fx.items = { medkit = 1 } ; tick(600) ; eq(#P.get_text(), 2, "standing: only the splint line")
 	core.mark_npc_downed(7, true, {}) ; tick(600)
-	eq(P.get_text()[2], "ui_st_zm_prompt_no_splint") ; eq(P.get_text()[3], "[F] ui_st_zm_prompt_revive (1)")
+	eq(P.get_text()[2], "ui_st_zm_prompt_no_splint  [F] ui_st_zm_prompt_revive (1)")
 	n._info.npcx_is_companion = nil ; tick(600) ; eq(#P.get_text(), 2, "stranger")
 end)
