@@ -108,17 +108,18 @@ def blades():
 
 
 def game_plants(path):
-    """The plants of a level.details as they are, sorted by what the level uses them for: (raw data, short, tall, rare)."""
+    """The plants of a level.details as they are, sorted by what the level uses them for: (raw data, short, tall, rare, low)."""
     d = open(path, "rb").read(); C, q = {}, 0
     while q + 8 <= len(d): t, n = struct.unpack_from("<II", d, q); C[t] = d[q + 8:q + 8 + n]; q += 8 + n
     use, P, q = np.zeros(64), [], 0; s = np.frombuffer(C[2], np.dtype([("a", "<u4"), ("b", "<u4"), ("p", "<u2", 4)]))
     for l, i in enumerate((s["a"] >> 20 & 63, s["a"] >> 26 & 63, s["b"] & 63, s["b"] >> 6 & 63)): np.add.at(use, i, ((s["p"] >> 4 * l) & 15).sum(1) / 15)
     while q + 8 <= len(C[1]):
         t, n = struct.unpack_from("<II", C[1], q); m = C[1][q + 8:q + 8 + n]; q += 8 + n; e = m.index(b"\0", m.index(b"\0") + 1) + 1; _, a, b, k, _ = struct.unpack_from("<IffII", m, e)
-        P.append((t, max(struct.unpack_from("<5f", m, e + 20 + 20 * i)[1] for i in range(k)) * (a + b) / 2, use[t]))
+        P.append((t, max(struct.unpack_from("<5f", m, e + 20 + 20 * i)[1] for i in range(k)) * (a + b) / 2, use[t], max(struct.unpack_from("<5f", m, e + 20 + 20 * i)[1] for i in range(k)) * b))
     P.sort(key=lambda p: -p[2]); top = P[0][2]
     short = [p[0] for p in P if p[1] < .8 and p[2] > top * .1][:4]; tall = [p[0] for p in P if .8 <= p[1] < 1.6 and p[2] > top * .02][:4]; rare = [p[0] for p in P if p[1] < 1.3 and top * .001 < p[2] <= top * .1][:8]
-    print("plants of the game: short", short, "tall", tall, "rare", rare); return C[1], short, tall or short, rare or short
+    low = [p[0] for p in P if p[3] <= .65 and p[2] > top * .001][:8]                          # never above the knee, for the range
+    print("plants of the game: short", short, "tall", tall, "rare", rare, "low", low); return C[1], short, tall or short, rare or short, low or short
 
 
 def grass_file(grass, earth, asphalt, road, n1, n2):
@@ -131,8 +132,8 @@ def grass_file(grass, earth, asphalt, road, n1, n2):
             c, s = math.cos(a) * w / 2, math.sin(a) * w / 2; b = len(V)
             V += [(-c, 0, -s, u, v + .5), (c, 0, s, u + .5, v + .5), (c * 1.06, h, s * 1.06, u + .5, v + .002), (-c * 1.06, h, -s * 1.06, u, v + .002)]; I += [b, b + 1, b + 2, b, b + 2, b + 3]
         q = b"details\\blend\0build_details\0" + struct.pack("<IffII", 0, s0, s1, len(V), len(I)) + b"".join(struct.pack("<5f", *x) for x in V) + struct.pack("<%dH" % len(I), *I); M += struct.pack("<II", i, len(q)) + q
-    kinds = ([0], [1], [2], [3])
-    if GAME: M, a, b, c = game_plants(GAME); kinds = (a, b, a[1:] + a[:1], c)
+    kinds = ([0], [1], [2], [3]); cut = ([0], [0], [3], [3])
+    if GAME: M, a, b, c, l = game_plants(GAME); kinds = (a, b, a[1:] + a[:1], c); cut = (l[:1], l[1:4], l[:2], l[3:] or l)
     pick = np.random.default_rng(21).integers(0, 1 << 16, (200, 400, 4)); count = struct.unpack_from("<I", M, 0)[0] * 0 + sum(1 for _ in walk_chunks(M))
     nx, nz = (X1 - X0) // 2, (Y1 - Y0) // 2; block = np.zeros((nz * 2 + 1, nx * 2 + 1), bool)                             # 1 m grid of places without grass
     for x0, y0, x1, y1 in T: block[max(0, int(y0 - Y0 - .3)):max(0, int(y1 - Y0 + 1.4)), max(0, int(x0 - X0 - .3)):max(0, int(x1 - X0 + 1.4))] = True
@@ -141,14 +142,15 @@ def grass_file(grass, earth, asphalt, road, n1, n2):
     for j in range(nz):
         for i in range(nx):
             x, y = X0 + i * 2, Y0 + j * 2; hh = hg[j * 2:j * 2 + 3, i * 2:i * 2 + 3]; lo, hi = float(hh.min()), float(hh.max())
-            yb = int((lo + 200) / .2) - 1; yh = min(255, int((hi - (yb * .2 - 200)) / .1) + 4); near = -200 < x < 1030 and abs(y) < 170; al = [[0] * 4 for _ in range(4)]; any_ = False
+            yb = int((lo + 200) / .2) - 1; yh = min(255, int((hi - (yb * .2 - 200)) / .1) + 4); near = -200 < x < 1030 and abs(y) < 170; lane = 4 < x < 1010 and abs(y) < 82; al = [[0] * 4 for _ in range(4)]; any_ = False
             for k, (a, b) in enumerate(((.5, .5), (1.5, .5), (.5, 1.5), (1.5, 1.5))):
                 X, Y = x + a, y + b
                 if block[int(Y - Y0), int(X - X0)]: continue
                 g = float(at(grass, X, Y)); e = float(at(earth, X, Y)); f = float(at(n2, X, Y)); q = float(at(n1, X, Y)); mown = 14 < X < 1010 and abs(Y) < 78 or X > -178 and X < -14 and abs(Y) < 114
                 if g < .3: al[3][k] = int(4 * max(0, .5 + q)) if e > .4 and g > .08 else 0; any_ |= al[3][k] > 0; continue
                 t = min(1, (g - .25) * 1.5); al[0][k] = int((13 if mown else 9) * t); al[1][k] = 0 if mown else int(12 * t * max(0, min(1, .55 + f * 2))); al[2][k] = int((2 if mown else 10) * t * max(0, min(1, .4 - f * 2 + q))); al[3][k] = int(6 * t * max(0, .4 + q)); any_ = True
-            ids = [kinds[k][pick[j // 3 % 200, i // 3 % 400, k] % len(kinds[k])] for k in range(4)] if any_ else (63,) * 4; s = int(np.clip(float(sky[min(sky.shape[0] - 1, j), min(sky.shape[1] - 1, i)]) * 13, 2, 14))
+                if lane: al[1][k] = int(6 * t * max(0, .5 + f)); al[2][k] = int(8 * t * max(0, min(1, .5 + q)))      # mown short: nothing between the shooter and the plates
+            K = cut if lane else kinds; ids = [K[k][pick[j // 3 % 200, i // 3 % 400, k] % len(K[k])] for k in range(4)] if any_ else (63,) * 4; s = int(np.clip(float(sky[min(sky.shape[0] - 1, j), min(sky.shape[1] - 1, i)]) * 13, 2, 14))
             out += struct.pack("<II4H", yb & 4095 | yh << 12 | ids[0] << 20 | ids[1] << 26, ids[2] | ids[3] << 6 | 13 << 12 | s << 16, *[a[0] | a[1] << 4 | a[2] << 8 | a[3] << 12 for a in al])
     ck = lambda t, b: struct.pack("<II", t, len(b)) + b
     open(os.path.join(LEVEL, "level.details"), "wb").write(ck(1, M) + ck(2, bytes(out)) + ck(0, struct.pack("<2I2i2I", 3, count, -X0 // 2, -Y0 // 2, nx, nz)))
