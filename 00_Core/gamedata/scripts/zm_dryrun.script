@@ -127,7 +127,7 @@ local function chest(o) return T3(o:bone_position("bip01_spine1")) end
 local function freeze()
 	if zm_core.is_actor_downed() and zm_f01_downed.remaining_ms() < 6000 then write("      (time almost up: helped up by the test)") ; M(zm_core.set_actor_downed, false) ; db.actor:change_health(1) end
 	local o = target()
-	if not (o and o:alive()) then return end
+	if not (o and o:alive()) or run.loose then return end
 	pcall(function() o:set_movement_hold(true) end)
 	if len(sub(T3(o:position()), run.tpos)) > 0.4 then pcall(function() o:set_npc_position(V(run.tpos.x, run.tpos.y, run.tpos.z)) end) end
 end
@@ -476,6 +476,7 @@ function STAGES.chain()
 	slot(5) ; hold("kWPN_ZOOM", true) ; wait(1000) ; face(chest(target()))
 	local t1, b1 = now(), bearing() ; hold("kWPN_FIRE", true) ; wait(300)
 	run.tpos = { x = p0.x + lz / ll * 4, y = p0.y, z = p0.z - lx / ll * 4 }
+	run.loose = true ; M(function() target():set_movement_hold(false) end) ; wait(100)
 	M(function() target():set_npc_position(V(run.tpos.x, run.tpos.y, run.tpos.z)) end) ; wait(400)
 	face(chest(target()))
 	local V_ = math.sin(bearing() - b1) * ll / ((now() - t1) / 1000)
@@ -485,7 +486,7 @@ function STAGES.chain()
 	local pl = B.solve_programmed_target()
 	check("the Nomad says how far to aim ahead", v and pl.lead_mil > 0.3, "over 0.3 mil", fmt("%.1f mil = %.0f cm at %d m", pl.lead_mil, pl.lead_mil * ds.prog_range_m / 10, ds.prog_range_m))
 	ds.prog_target_ms = 0
-	local far = level.object_by_id(run.target) ; run.target, run.tpos, run.far = old, oldpos, nil
+	local far = level.object_by_id(run.target) ; run.target, run.tpos, run.far, run.loose = old, oldpos, nil, nil
 	if far then pcall(function() alife_release(alife_object(far:id())) end) end
 	clear(slot(3))
 	B.rifle_factor, factor = factor, nil
