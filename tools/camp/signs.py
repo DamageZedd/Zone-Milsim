@@ -4,7 +4,7 @@ import io, random, struct, sys
 SIZE = 2048
 NUMBERS = [str(i) for i in range(1, 25)] + [str(i) for i in (25, 50)] + [str(i) for i in range(100, 1001, 100)]
 NAMES = ["BARRACKS", "1 SCOPES", "2 FIRING RANGE", "3 DEVICES", "4 SPOTTER", "5 MOVING TARGETS", "6 SQUAD LANE", "7 KILL HOUSE", "8 AID POST",
-         "MILSIM BOOT CAMP", "EYES AND EARS", "RANGE HOT"]
+         "MILSIM BOOT CAMP", "EYES AND EARS", "OBSTACLE COURSE"]
 
 
 def cell(name):
@@ -20,7 +20,7 @@ if __name__ == "__main__":
     im = Image.new("RGB", (SIZE, SIZE), (205, 200, 185)); d = ImageDraw.Draw(im); random.seed(3)
     for n in NUMBERS + NAMES:
         u0, v0, u1, v1 = cell(n); x0, y0, x1, y1 = u0 * SIZE, (1 - v1) * SIZE, u1 * SIZE, (1 - v0) * SIZE
-        num = n in NUMBERS; warn = n in ("EYES AND EARS", "RANGE HOT")
+        num = n in NUMBERS; warn = n == "EYES AND EARS"
         bg, fg = ((214, 208, 190), (28, 28, 26)) if num else ((150, 28, 22), (232, 226, 210)) if warn else ((62, 70, 48), (226, 218, 190))
         d.rectangle([x0, y0, x1, y1], fill=bg); d.rectangle([x0 + 9, y0 + 9, x1 - 9, y1 - 9], outline=fg, width=5)
         s = int((y1 - y0) * (.62 if num else .5)); f = ImageFont.truetype("arialbd.ttf", s)

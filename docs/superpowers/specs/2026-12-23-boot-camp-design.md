@@ -104,6 +104,19 @@ a walk map for two spots only, so no walking companions, medics or enemies; ever
 
 Recommended: A now, with every position in one data file, so the same lessons can move to an own map (B) later if a prototype of B holds up in GAMMA.
 
+## Art pass (done 2026-12-23)
+
+Rule of the user: vanilla Anomaly textures only, by name, own ones only where absolutely necessary; the game's own grass. 50 of the camp's 52
+textures were found in the vanilla archives. Own: the signs (our text) and the ground picture with its mask (this map's roads and paths).
+
+- Models that are not part of the level are vanilla too and are placed by `zm_bootcamp.script`: BTR, GAZ-66, ZIL-131, two UAZ, KAMAZ, and the parked
+  Mi-24 `veh_mi24_u_02` (the other Mi-24 models need their animation, without it their parts lie in the ground).
+- Lights: the game's DX11 and DX12 renderers ignore lamps stored in a level, so the script lights them, only near the camera; masts from 20:00 to 6:00.
+- `land.py` halves each colour channel by itself: Pillow multiplies colours with alpha, which is data in the mask, and the ground turned black.
+- A mesh may have 65,535 vertices at most, hence parts of 8,000 faces.
+- Seen in game, day and night, 60 to 80 frames per second: gate, square, firing line, barracks, motor pool, helipad, street, kill house, tents.
+- Not done: grass for release. The local build takes the plants from the installed grass mod's file, which must not be shipped.
+
 ## Getting in and out
 
 - Main menu: a "Boot Camp" entry starts the training game.
