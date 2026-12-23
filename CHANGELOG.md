@@ -9,11 +9,13 @@ All notable changes to **Zone Milsim** are documented in this file.
 - **Nomad** is the only device that knows your rifle. Rifles differ by up to 4 % in bullet speed and lose up to 12 % when worn; the 100 m zero stays exact. One impact seen by you or your spotter fills the True page. It also gives the lead for moving targets and the range card.
 - **Vector 21** works like binoculars: fire key lases, holding it while you follow somebody gives their speed, the use key changes the mode, the bearing is always shown, the display dims with night vision. The Home, End and Insert keys are no longer needed. It measures only while you look through it.
 - **Your hands turn the dials.** The text at a dial shows what the devices ask for, for example `U 0.0 > U 0.9`. MCM option **Devices turn the scope dials** (off) brings the old way back.
+- **One bullet:** every shot you fire, aimed or from the hip, with or without a scope, is now this mod's bullet with its wind, drag and drop; the engine's own ends at the muzzle. Option **Own ballistics for every gun**.
+- **Impacts you can see at any distance:** the engine leaves out bullet holes beyond 100 m and its effects are too small to see from there. Each impact now gets a hole and a puff of dust, chips or sparks for the material, sized for the distance. Option **Visible impacts at a distance**.
 - **Suppressive fire** works: companions learn about the enemies near the mark and engage, and those keep their heads down.
 - **The spotter calls your hits:** "Target down" for a kill, "Hit! Still up" for a wound, from 40 m on.
 - **Contact reports by radio** put a dot on the reported place for 8 seconds.
 - **Ringing ears** drown out shouted reports; radio reports need the ComTac.
-- **A hot barrel** opens the group. **Bracing** the weapon on cover or the ground lowers recoil and tightens the group to about a third.
+- **A hot barrel** opens the group. **Bracing** the weapon (crouched low, or with the barrel over a wall or rock) lowers recoil and tightens the group to about a third.
 - **Broken bones** make you limp or shake until splinted. You are told when a medic is coming and when a companion stays injured.
 - Dry run: new stages for the Nomad and for a long shot with every device and with each one missing.
 
