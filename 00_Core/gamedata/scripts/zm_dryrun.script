@@ -671,7 +671,23 @@ local function track(b)
 		return s
 	end end
 end
-local function on_bullet_impact(b) local s = track(b) ; if s then s.over = true ; if b.target_id and b.target_id ~= 65535 then s.hit = b.target_id end ; s.raw = b end end
+-- The impact is reported a frame late: points behind it already belong to the glancing bullet.
+local function on_bullet_impact(b)
+	if not run or b.parent_id ~= 0 or not b.position then return end
+	for i = #shots, 1, -1 do
+		local s = shots[i]
+		if s.id == b.bullet_id then
+			if not s.over then
+				s.over = true
+				local at = len(sub(T3(b.position), s.pos))
+				while #s.way > 1 and len(sub(s.way[#s.way], s.pos)) >= at do s.way[#s.way] = nil end
+				s.way[#s.way + 1] = T3(b.position)
+			end
+			if b.target_id and b.target_id ~= 65535 then s.hit = s.hit or b.target_id end
+			return
+		end
+	end
+end
 local function npc_on_before_hit(npc, shit, bone, flags)
 	if run and run.target == npc:id() and not run.mortal then
 		shit.power = 0 ; flags.ret_value = false
