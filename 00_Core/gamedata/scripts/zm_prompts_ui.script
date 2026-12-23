@@ -6,7 +6,7 @@
 
 local HUD, SHOWN, failed = nil, false, false
 local DOT, DOT_SEL, LINE_H = 9, 15, 17
-local BOTTOM_X, BOTTOM_Y = 512, 640
+local BOTTOM_X, BOTTOM_Y = 512, 618      -- above the game's own message line
 local RGB = { serious = { 240, 200, 70 }, critical = { 235, 70, 60 }, none = { 215, 215, 210 } }
 
 class "ZmPrompts" (CUIScriptWnd)

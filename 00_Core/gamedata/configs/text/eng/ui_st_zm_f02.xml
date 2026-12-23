@@ -52,10 +52,10 @@
 	<string id="ui_mcm_zm_f02_npc_bleed_desc">
 		<text>Wounded companions lose health until treated. Bleeding never takes them below 5 percent; at that point they go down.</text>
 	</string>
-	<string id="ui_mcm_zm_f02_npc_pen_dmg">
+	<string id="ui_mcm_zm_f02_npc_pen">
 		<text>Companion penetration threshold</text>
 	</string>
-	<string id="ui_mcm_zm_f02_npc_pen_dmg_desc">
+	<string id="ui_mcm_zm_f02_npc_pen_desc">
 		<text>A companion hit doing at least this much damage (after armor) counts as a penetrating wound.</text>
 	</string>
 	<string id="ui_mcm_zm_f02_lethal_wounds">

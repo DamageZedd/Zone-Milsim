@@ -670,9 +670,11 @@ local function check_shots()
 		end
 	end
 end
+-- The engine reports an NPC's damage in percent of the health; everything here uses 0..1.
 local function on_npc_hit(npc, amount, dir, who, bone_id)
+	amount = (tonumber(amount) or 0) / 100
 	local s = next(shot) and shot[to_id(npc) or -1]
-	if s and tonumber(amount) then s.told = s.told + amount end
+	if s then s.told = s.told + amount end
 	npc_on_hit_callback(npc, amount, dir, who, bone_id)
 end
 

@@ -441,7 +441,7 @@ local function on_limb_damaged(id, limb, amount, bone_id)
 	local obj = obj_of(id)
 	local w = wounds()
 	local zone, zlimb = w.zone_from_bone(obj, bone_id)
-	local pen = (tonumber(amount) or 0) >= (tonumber(cfg("npc_pen_dmg", 0.1)) or 0.1)
+	local pen = (tonumber(amount) or 0) >= (tonumber(cfg("npc_pen", 0.06)) or 0.06)
 	local wd = w.classify(zone, zlimb or limb, { penetrated = pen, dmg = amount, kind = "bullet" })
 	w.apply(id, wd)
 	zm_core.emit("f02_wound", id, wd)
@@ -629,7 +629,7 @@ zm_feature = {
 			{ id = "bleed_mult", type = "track", val = 2, min = 0, max = 3, step = 0.1, def = 1 },
 			{ id = "blood_volume", type = "check", val = 1, def = true },
 			{ id = "npc_bleed", type = "check", val = 1, def = true },
-			{ id = "npc_pen_dmg", type = "track", val = 2, min = 0.02, max = 0.5, step = 0.02, def = 0.1 },
+			{ id = "npc_pen", type = "track", val = 2, min = 0.02, max = 0.5, step = 0.02, def = 0.06 },
 			{ id = "line_lethal", type = "line" },
 			{ id = "lethal_wounds", type = "check", val = 1, def = true },
 			{ id = "lethal_head", type = "track", val = 2, min = 0, max = 1, step = 0.05, def = 0.9 },

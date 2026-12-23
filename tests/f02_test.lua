@@ -302,7 +302,7 @@ test("f02 companion hit via core limb_damaged adds wound; floor marks downed", f
 	tri.set_rng(function() return 0.1 end)
 	local n = make_npc_ext(9, { bones = { [3] = "bip01_l_thigh" } })
 	H.add_companion_squad(1, { 9 })
-	H.fire("npc_on_hit_callback", n, 0.4, nil, nil, 3)
+	H.fire("npc_on_hit_callback", n, 40, nil, nil, 3)
 	local rec = core.get_limbs(9).leftleg
 	ok(rec.bleed > 0 and rec.arterial, "arterial on companion")
 	n.health = 0.06

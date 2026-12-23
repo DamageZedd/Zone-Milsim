@@ -222,9 +222,9 @@ test("npc hit on companion records limb damage when a casualty feature is on", f
 	local core = boot()
 	H.add_companion_squad(100, { 21 })
 	local npc = H.make_npc(21, { bones = { [4] = "bip01_r_thigh" } })
-	H.fire("npc_on_hit_callback", npc, 0.3, nil, nil, 4)
+	H.fire("npc_on_hit_callback", npc, 30, nil, nil, 4)
 	eq(core.get_limbs(21).rightleg.dmg, 0.3)
-	H.fire("npc_on_hit_callback", H.make_npc(22), 0.3, nil, nil, 4)
+	H.fire("npc_on_hit_callback", H.make_npc(22), 30, nil, nil, 4)
 	eq(core.get_limbs(22), nil, "non-companion ignored")
 end)
 

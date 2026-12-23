@@ -472,6 +472,10 @@ function STAGES.chain()
 	check("without the laser it misses by more", off(res[4][2]) > good + 3, "more", fmt("%.0f cm", off(res[4][2])))
 	-- a target that walks across: follow it with the Vector, the Nomad gives the lead
 	local p0 = run.tpos
+	if not (target() and target():alive()) then      -- a hit from before may have killed it, and a body does not walk
+		o = spawn_target(best) ; if not check("a living target to follow", o ~= nil, "online", o and o:character_name()) then return end
+		wait(2500) ; p0 = run.tpos
+	end
 	local eye = device().cam_pos ; local lx, lz = p0.x - eye.x, p0.z - eye.z ; local ll = sqrt(lx * lx + lz * lz)
 	local function bearing() local d = sub(chest(target()), device().cam_pos) return math.atan2(d.x, d.z) end
 	slot(5) ; hold("kWPN_ZOOM", true) ; wait(1000) ; face(chest(target()))
@@ -499,11 +503,17 @@ function gun_id()
 	return g and g:id() or run.target
 end
 
+-- Who the test bullets come from: the target, else any stranger. Without one they would be the player's.
+function shooter()
+	if target() then return run.target end
+	for _, id in ipairs(db.OnlineStalkers) do local o = level.object_by_id(id) if o and o:alive() and not zm_core.is_companion(id) then return id end end
+end
+
 -- A bullet from the target's side: path from a to b.
 local function incoming(a, b, power, speed)
 	local d = sub(b, a) ; local l = len(d)
 	M(level.add_bullet, { pos = V(a.x, a.y, a.z), dir = V(d.x / l, d.y / l, d.z / l), speed = speed or 700, power = power, impulse = 1,
-		sender = run.target, senderweapon = gun_id(), hit_type = hit.fire_wound, max_dist = 400, ammo_sect = "ammo_7.62x54_7h1", air_resistance = 0.1 })
+		sender = shooter(), senderweapon = gun_id(), hit_type = hit.fire_wound, max_dist = 400, ammo_sect = "ammo_7.62x54_7h1", air_resistance = 0.1 })
 end
 local function my_bone(n) return T3(db.actor:bone_position(n)) end
 -- Up, healthy and without wounds.
@@ -642,7 +652,11 @@ end
 -- Two of your bullets: one wounds, one kills. The spotter says which.
 function STAGES.kill()
 	stage("kill", "the spotter calls a hit and a kill")
-	if not (target() and target():alive()) then spawn_target(run.lane) ; wait(2500) end
+	if not (target() and target():alive()) then
+		run.lane = run.lane or lanes(200)[1]
+		if not check("a target", run.lane ~= nil and spawn_target(run.lane) ~= nil, "online", run.lane and "spawned" or "no free line of sight") then return end
+		wait(2500)
+	end
 	local f = friend() ; if not check("a spotter is near", f ~= nil and zm_f06_rangefinding.find_spotter() ~= nil, "within 40 m", f and f:character_name() or "nobody") then return end
 	local function at(bone, power)
 		local a, b = T3(device().cam_pos), T3(target():bone_position(bone)) ; local d = sub(b, a) ; local l = len(d) ; d = { x = d.x / l, y = d.y / l, z = d.z / l }
@@ -792,6 +806,9 @@ function STAGES.story()
 	if not check("a story companion is near", f and true or nil, "one", f and f:character_name() or "nobody") then return end
 	local id, t0, e = f:id(), now(), nil
 	f:set_health_ex(0.4)
+	local cfg_ = zm_core.cfg      -- the full two minutes prove nothing more
+	zm_core.cfg = function(a, b) if a == "f01" and b == "companion_bleedout_s" then return 30 end return cfg_(a, b) end
+	run.undo = function() zm_core.cfg = cfg_ end
 	for _ = 1, 20 do
 		local p = T3(f:bone_position("bip01_spine")) ; local a = { x = p.x + 2, y = p.y + 0.2, z = p.z }
 		if not seen(a, p, f) then a.x = p.x - 2 end
@@ -875,6 +892,7 @@ local function finish(why)
 	local r = run
 	if not r then return end
 	pcall(well_now)
+	if r.undo then pcall(r.undo) end
 	pcall(get_console().execute, get_console(), "g_god " .. (r.god or "off"))
 	if factor then zm_f11_ballistics.rifle_factor, factor = factor, nil end
 	for _, b in ipairs({ "kWPN_ZOOM", "kWPN_FIRE", "kBACK" }) do pcall(hold, b, false) end
@@ -924,7 +942,8 @@ function start(only, keep)
 		wait(1200)
 		if not only then get_console():execute("save " .. SAVE) ; wait(3000) end
 		for _, n in ipairs(names) do
-			if STAGES[n]() == false then write("stage " .. n .. " could not go on") break end
+			local go = STAGES[n]() ; if run.undo then run.undo() ; run.undo = nil end
+			if go == false then write("stage " .. n .. " could not go on") break end
 			kept = { target = run.target, tpos = run.tpos, rifle = run.rifle }
 		end
 	end)
