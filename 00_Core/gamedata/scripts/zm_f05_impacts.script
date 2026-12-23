@@ -1,93 +1,119 @@
 --[[
-	Zone Milsim - F05 Impacts you can read at a distance (zm_f05_impacts)
+	Zone Milsim - F05 Impacts you can see at any distance (zm_f05_impacts)
 
-	The engine marks every impact with the hole, sound and effect of the material that was hit.
-	Beyond some 60 m that is too small to see. The same effects are stacked there, more and
-	higher the farther away: dust from earth, splinters from wood, chips from brick, sparks
-	from metal. Only effects of the vanilla game are used; a missing one would end the game.
+	The engine marks an impact with the hole, sound and effect of the material, but it leaves out
+	every hole farther than 100 m away, and its effects are too small to see from there. So each
+	impact of the player's bullet gets a hole and a puff of ours at the point it hit, just as
+	large as needed to be seen: nothing extra up close, a little larger the farther away.
+	Only textures and effects of the vanilla game; a missing one would end the game.
 --]]
 
 local FID = "f05"
-local NEAR_M, MAX_PLUMES, PLUMES_PER_S = 60, 5, 24
+local ENGINE_HOLES_M, PUFF_FROM_M = 95, 25
+local HOLE_M, HOLE_PER_M, HOLE_MAX = 0.07, 0.0009, 0.5
+local HOLE_TTL_S, PUFF_MS, PER_S = 300, 90, 24
 
--- First match in the material's name wins: { part of the name, effects }
-local EFFECTS = {
-	{ "water", { "hit_fx\\hit_water_01", "hit_fx\\hit_water_00" } },
-	{ "glass", { "hit_fx\\hit_glass_01" } },
-	{ "bush", { "hit_fx\\hit_leaves_01" } },
-	{ "tree", { "hit_fx\\hit_wood_01", "hit_fx\\hit_wood_01a" } },
-	{ "wood", { "hit_fx\\hit_wood_01", "hit_fx\\hit_wood_01a" } },
-	{ "furniture", { "hit_fx\\hit_wood_01" } },
-	{ "brick", { "hit_fx\\hit_bricks_01" } },
-	{ "asphalt", { "hit_fx\\hit_asphalt_01" } },
-	{ "concrete", { "hit_fx\\hit_concrete_01" } },
-	{ "stucco", { "hit_fx\\hit_stucco_01" } },
-	{ "shifer", { "hit_fx\\hit_stucco_01" } },
-	{ "tile", { "hit_fx\\hit_stucco_01" } },
-	{ "metal", { "hit_fx\\hit_metal_01", "hit_fx\\hit_metal_02" } },
-	{ "tin", { "hit_fx\\hit_metal_01" } },
-	{ "car", { "hit_fx\\hit_metal_01" } },
-	{ "barrel", { "hit_fx\\hit_metal_01" } },
-	{ "rabica", { "hit_fx\\hit_metal_01" } },
-	{ "earth", { "hit_fx\\hit_ground_01" } },
-	{ "dirt", { "hit_fx\\hit_ground_01" } },
-	{ "sand", { "hit_fx\\hit_ground_01" } },
-	{ "grass", { "hit_fx\\hit_ground_01" } },
-	{ "gravel", { "hit_fx\\hit_ground_01" } },
+local DUST, SMOKE, SPARKS = "explosions\\effects\\expl_wall_dust_00", "explosions\\effects\\expl_concrete_box_smoke", "explosions\\effects\\expl_sparks_grenade"
+local LEAVES, CHIPS, WATER, GLASS = "hit_fx\\hit_leaves_01", "hit_fx\\hit_wood_01", "hit_fx\\hit_water_01", "hit_fx\\hit_glass_01"
+
+-- First match in the material's name wins: { part of the name, hole, effects }
+local MATERIALS = {
+	{ "water", nil, { WATER, DUST } },
+	{ "glass", "glass", { GLASS } },
+	{ "bush", nil, { LEAVES } },
+	{ "tree", "wood", { CHIPS, DUST } },
+	{ "wood", "wood", { CHIPS, DUST } },
+	{ "furniture", "wood", { CHIPS, DUST } },
+	{ "brick", "brick", { DUST } },
+	{ "asphalt", "asphalt", { DUST } },
+	{ "concrete", "concrete", { DUST } },
+	{ "stucco", "concrete", { DUST } },
+	{ "shifer", "concrete", { DUST } },
+	{ "tile", "concrete", { DUST } },
+	{ "metal", "metal", { SPARKS } },
+	{ "tin", "metal", { SPARKS } },
+	{ "car", "metal", { SPARKS } },
+	{ "barrel", "metal", { SPARKS } },
+	{ "rabica", nil, { SPARKS } },
+	{ "earth", "ground", { DUST } },
+	{ "dirt", "ground", { DUST } },
+	{ "sand", "ground", { DUST } },
+	{ "grass", "ground", { DUST } },
+	{ "gravel", "ground", { DUST } },
 }
 local by_name = {}
 local window_t, window_n = 0, 0
 local last_bush = nil      -- bullet that already went through leaves
+local playing = {}         -- { effect, t_end }
 
-function effects_for(material)
+function look_of(material)
 	if type(material) ~= "string" then return nil end
 	local e = by_name[material]
 	if e == nil then
 		e = false
-		for _, x in ipairs(EFFECTS) do
-			if material:find(x[1], 1, true) then e = x[2] break end
+		for _, x in ipairs(MATERIALS) do
+			if material:find(x[1], 1, true) then e = { hole = x[2], effects = x[3] } break end
 		end
 		by_name[material] = e
 	end
 	return e or nil
 end
 
-function plumes(dist_m)
-	if dist_m < NEAR_M then return 0 end
-	return math.min(MAX_PLUMES, 1 + math.floor((dist_m - NEAR_M) / 70))
+function hole_size(dist_m) return math.min(HOLE_MAX, math.max(HOLE_M, dist_m * HOLE_PER_M)) end
+
+function play(name, x, y, z)
+	local o = particles_object(name)
+	o:play_at_pos(vector():set(x, y, z))
+	playing[#playing + 1] = { o, zm_core.now() + PUFF_MS }      -- held, else it may be collected at once
 end
 
-function play(name, x, y, z) particles_object(name):play_at_pos(vector():set(x, y, z)) end
+function hole(section, pos, dir, size)
+	wallmarks_manager():place(vector():set(dir.x, dir.y, dir.z), vector():set(pos.x - dir.x * 0.3, pos.y - dir.y * 0.3, pos.z - dir.z * 0.3), 0.8, size, section, db.actor, HOLE_TTL_S)
+end
 
 local function on_bullet_impact(b)
 	if not b or b.parent_id ~= zm_core.ACTOR_ID or not b.position then return end
 	if not zm_core.enabled(FID) or zm_core.cfg(FID, "far_impacts") == false then return end
-	if b.target_id and b.target_id < 65535 then      -- people and mutants have the engine's own effect
+	local solid = not b.target_id or b.target_id >= 65535
+	if not solid then      -- people and mutants have the engine's own effect
 		local o = level.object_by_id(b.target_id)
 		if o and (IsStalker(o) or IsMonster(o)) then return end
 	end
-	local cam = device().cam_pos
-	local p = b.position
-	local n = plumes(zm_core.dist(p, cam) or 0)
-	if n > 0 and tostring(b.material):find("bush", 1, true) then      -- a shot through leaves: one puff, once
+	local p, d = b.position, b.direction or { x = 0, y = -1, z = 0 }
+	local dist = zm_core.dist(p, device().cam_pos) or 0
+	local look = look_of(b.material)
+	if not look or dist < PUFF_FROM_M then return end
+	if not look.hole and tostring(b.material):find("bush", 1, true) then
 		if last_bush == b.bullet_id then return end
-		last_bush, n = b.bullet_id, 1
+		last_bush = b.bullet_id
 	end
-	local e = n > 0 and effects_for(b.material)
-	if not e then return end
 	local t = zm_core.now()
 	if t - window_t >= 1000 then window_t, window_n = t, 0 end
-	-- a little towards the shooter, so that nothing starts inside the wall
-	local d = b.direction or { x = 0, y = 0, z = 0 }
-	for i = 1, n do
-		if window_n >= PLUMES_PER_S then return end
-		window_n = window_n + 1
-		local ok, err = pcall(play, e[(i - 1) % #e + 1], p.x - d.x * 0.1, p.y - d.y * 0.1 + (i - 1) * 0.22, p.z - d.z * 0.1)
-		if not ok then zm_core.dbg(FID, "impact effect failed: %s", tostring(err)) return end
+	if window_n >= PER_S then return end
+	window_n = window_n + 1
+	local ok, err = pcall(function()
+		if solid and look.hole and dist > ENGINE_HOLES_M then hole("zm_hole_" .. look.hole, p, d, hole_size(dist)) end
+		for _, name in ipairs(look.effects) do play(name, p.x - d.x * 0.15, p.y - d.y * 0.15, p.z - d.z * 0.15) end
+	end)
+	if not ok then zm_core.dbg(FID, "impact effect failed: %s", tostring(err)) end
+	zm_core.emit("f05_impact", b.material, dist)
+end
+
+-- The effects are made for explosions and go on and on: one short breath is a bullet's worth.
+function tick(now)
+	for i = #playing, 1, -1 do
+		local e = playing[i]
+		if now >= e[2] then
+			if not e[3] then
+				e[3] = true ; e[2] = now + 4000
+				pcall(function() e[1]:stop_deffered() end)
+			else table.remove(playing, i) end
+		end
 	end
-	zm_core.emit("f05_impact", b.material, n)
 end
 
 function on_game_start()
 	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
+	RegisterScriptCallback("actor_on_net_destroy", function() playing = {} end)
+	zm_core.tick(FID, 50, tick)
 end

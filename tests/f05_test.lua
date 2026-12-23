@@ -242,14 +242,15 @@ test("f05 every gun fires our bullet only: from the hip, without a scope, not a 
 	done()
 end)
 
-test("f05 impacts: an effect for each material, more of it farther away, never for people", function()
+test("f05 impacts: hole and effect by material at any distance, larger farther away, never for people", function()
 	setup(nil) ; local I = H.load_script("zm_f05_impacts") ; I.on_game_start()
-	local played = {} ; I.play = function(n) played[#played + 1] = n end
+	local played, holes = {}, {} ; I.play = function(n) played[#played + 1] = n end ; I.hole = function(s, _, _, z) holes[#holes + 1] = { s, z } end
 	rawset(_G, "device", function() return { cam_pos = { x = 0, y = 0, z = 0 } } end) ; rawset(_G, "IsStalker", function() return true end) ; rawset(_G, "IsMonster", function() return false end)
-	local function hit(m, d, target) played = {} ; H.clock = H.clock + 1000 ; H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 5, target_id = target or 65535, material = m, position = { x = 0, y = 0, z = d } }) ; return #played, played[1] end
-	eq(hit("materials\\earth", 20), 0) ; local a = hit("materials\\earth", 100) ; local b, n = hit("materials\\earth", 350) ; ok(a >= 1 and b > a) ; eq(n, "hit_fx\\hit_ground_01")
-	eq(select(2, hit("materials\\bricks", 200)), "hit_fx\\hit_bricks_01") ; eq(select(2, hit("materials\\wooden_board", 200)), "hit_fx\\hit_wood_01") ; eq(select(2, hit("materials\\metal_plate", 200)), "hit_fx\\hit_metal_01")
-	eq(hit("materials\\bush", 300), 1) ; eq(hit("materials\\bush", 302), 0, "leaves once per bullet")
-	H.objects[8] = {} ; eq(hit("creatures\\human", 200, 8), 0) ; eq(hit("materials\\unknown", 200), 0)
+	local function hit(m, d, target) played, holes = {}, {} ; H.clock = H.clock + 1000 ; H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 5, target_id = target or 65535, material = "materials\\" .. m, position = { x = 0, y = 0, z = d }, direction = { x = 0, y = 0, z = 1 } }) ; return #played, holes[1] end
+	eq(hit("earth", 10), 0, "the engine's own is enough") ; local n, h = hit("earth", 60) ; ok(n >= 1) ; eq(h, nil, "the engine still makes this hole")
+	n, h = hit("bricks", 200) ; ok(n >= 1) ; eq(h[1], "zm_hole_brick") ; ok(h[2] > 0.1 and h[2] < 0.3, h[2]) ; local _, far = hit("bricks", 900) ; ok(far[2] > h[2] and far[2] <= 0.5)
+	for m, s in pairs({ concrete = "concrete", wooden_board = "wood", metal_plate = "metal", asphalt = "asphalt", tree_trunk = "wood", sand = "ground" }) do local _, x = hit(m, 300) ; eq(x[1], "zm_hole_" .. s) ; ok(#played >= 1, m) end
+	n, h = hit("bush", 300) ; eq(n, 1) ; eq(h, nil) ; eq(hit("bush", 302), 0, "leaves once per bullet")
+	H.objects[8] = {} ; eq(hit("human", 200, 8), 0) ; eq(hit("unknown", 200), 0)
 	for _, k in ipairs({ "device", "IsStalker", "IsMonster" }) do rawset(_G, k, nil) end ; done()
 end)
