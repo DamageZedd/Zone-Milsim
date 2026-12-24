@@ -4,8 +4,14 @@ All notable changes to **Zone Milsim** are documented in this file.
 
 ## [Unreleased]
 
+### Added: fire support, smoke, after-action report
+- **Call for fire (F14):** lase a target with the Vector 21 and press the order key: a mortar crew fires one round. Lase the strike, send the correction, then six rounds for effect. 60 to 500 m, 15,000 RU, then 12 hours without rounds.
+- **Smoke that hides (F15):** the game's smoke grenade now hides what is behind it, from enemies and companions. It lies along the wind for 40 s. Some traders sell it.
+- **After-action report (F16):** when a fight is over a page shows rounds and hits, longest hit, enemies down, time spent bleeding, hits on friends, who saved you, and what to train.
+
 ### Added: Milsim Boot Camp
-- A training camp on a map of its own, reached from the main menu and the pause menu, with ten lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol. The map is part of the download (about 60 MB unpacked).
+- Lesson 11 Fire and smoke, lesson 12 Final exercise: one run through the camp against the clock, with a report of its parts. Five soldiers now live in the camp.
+- A training camp on a map of its own, reached from the main menu and the pause menu, with twelve lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol, fire and smoke, final exercise. The map is part of the download (about 60 MB unpacked).
 
 ### Changed: every device has a job
 - **Kestrel** is the only source of wind and air. It measures while you hold it; the last reading stays and gets old. Its own solution uses the rifle's book speed.

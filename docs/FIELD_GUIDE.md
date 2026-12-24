@@ -49,6 +49,8 @@ Press **Milsim Boot Camp** in the main menu or the pause menu. Walk to a board a
 | 8 Aid post | treat, drag, revive |
 | 9 Eyes and ears | magazine feel, earplugs, headset, hot barrel |
 | 10 Night patrol | night vision, infrared strobe, friend or foe |
+| 11 Fire and smoke | mortar fire by laser and radio, hiding behind smoke |
+| 12 Final exercise | everything in one run |
 
 The last step of each lesson is a timed drill; your best time is kept.
 
@@ -195,6 +197,21 @@ All 5 physical milsim devices feature custom 44.1 kHz mono tactile `.ogg` audio 
 * **Bearing-Enhanced Contact Callouts:** When you carry a **Vector 21 Nite** or **Kestrel 5700X**, companion Tactical Radio contact callouts include an exact 3-digit magnetic bearing (`BRG 045`) alongside cardinal/clock direction.
 
 ---
+
+### 3.9 Calling mortar fire (F14)
+
+You need the Vector 21 and the Tactical Radio, and 15,000 RU.
+
+1. Look through the Vector 21 and lase the target, 60 to 500 m away.
+2. Press the suppressive fire key (default `;`). One round comes after about 18 s, 40 to 80 m off.
+3. Lase its dust and press the key again: that sends the correction.
+4. When a strike lies within 25 m of the target, the key orders six rounds.
+
+The crew refuses when friends are near the target. After a mission it needs 12 hours for new rounds.
+
+### 3.10 Smoke (F15)
+
+Throw the smoke grenade between you and them, upwind. After four seconds nobody sees through it for about 40 s. They still know where you were: move.
 
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 

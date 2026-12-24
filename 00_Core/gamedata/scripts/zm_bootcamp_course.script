@@ -550,7 +550,7 @@ STATIONS = {
 				return id ~= nil and E.night_vision() and there(-91, -47, 6)
 			end },
 		NIGHT,
-		CASUALTY("x_casualty", true, true, function() E.night(false) ; E.training(false) end),
+		CASUALTY("x_casualty", true, true, function() E.night(false) end),      -- weapons still only mark: the last foes are just leaving
 		step("x_shot", 1, knock({ 500 })),
 		SHELLS("x_fires", 2, function() return 400 end),
 		{ text = "x_gate", start = function() E.only(nil) end, test = function() return there(-176, 0, 6) end },

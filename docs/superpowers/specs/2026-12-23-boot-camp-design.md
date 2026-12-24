@@ -136,7 +136,7 @@ textures were found in the vanilla archives. Own: the signs (our text) and the g
 
 The level, its spawn file and `mod_game_zm_bootcamp.ltx` are part of the repository.
 
-**Open:** the loading picture; nobody lives in the camp outside the lessons; the obstacle course has a board but no lesson.
+**Open:** the loading picture; the obstacle course has a board but no lesson.
 
 ## Lessons 4 to 9 (built and played 2026-12-23)
 
@@ -193,3 +193,11 @@ switching saving off; how far away targets and people are still drawn.
   - Foes without a squad take each other for enemies and fought among themselves, in lesson 6 too: `band_together`. Marks count only from the player and his partner.
   - Goodwill does not keep a companion out of a fight; `set_companion_to_ignore_combat_state` does.
   - With GAMMA's goggles a short press of the night vision key changes the brightness; holding it switches them.
+
+## Lessons 11 and 12, the staff (built and played 2026-12-23)
+
+- **11 Fire and smoke** (firing line): lase, call, correct, six rounds, smoke against an enemy who has seen you; drill on a row between 300 and 500 m. Played but for the drill.
+- **12 Final exercise** (by the road): night street, casualty, a hit at 500 m, a fire mission, back to the gate. One clock, penalties add up, a report of the parts. Played whole;
+  in it treating and dragging the casualty and the hit at 500 m were set by script. Weapons only mark all the time: with live fire the casualty step once began anew.
+- **Staff:** five soldiers at their posts. They are blind (`enable_vision(false)`) and take no harm, so no exercise alarms them.
+- Mortar rounds knock down every plate within 11 m.
