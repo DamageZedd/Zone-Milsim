@@ -62,6 +62,7 @@ Install via Mod Organizer 2 using the FOMOD installer or add `00_Core` directly 
 ## Development & Tests
 - Architecture & core API: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Per-feature documentation: `docs/features/`
+- What could come next: [docs/IDEAS.md](docs/IDEAS.md)
 - Run unit test suite (Lua 5.1):
   ```bash
   lua tests/run_tests.lua
