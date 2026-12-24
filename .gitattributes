@@ -6,3 +6,5 @@
 *.jpg binary
 *.blend binary
 *.7z binary
+*.spawn binary
+00_Core/gamedata/levels/** -text

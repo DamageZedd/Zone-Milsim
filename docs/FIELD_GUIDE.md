@@ -33,6 +33,24 @@ If you want to try the gear right away (with Debug Mode enabled in Anomaly Launc
 
 ---
 
+### Learn it in the Boot Camp
+
+Press **Milsim Boot Camp** in the main menu or the pause menu. Walk to a board and tap your use key to begin its lesson. Everything you need is handed to you and taken back afterwards.
+
+| Lesson | You learn |
+|---|---|
+| 1 Scopes | dials, clicks, marks |
+| 2 Firing range | zero, read a miss, correct it |
+| 3 Devices | laser, wind meter, ballistic computer |
+| 4 Spotter | shoot by the calls of your partner |
+| 5 Moving targets | measure the speed, aim ahead |
+| 6 Squad lane | contact calls, suppressive fire, moving under fire |
+| 7 Kill house | clear rooms; white is a foe, green a friend |
+| 8 Aid post | treat, drag, revive |
+| 9 Eyes and ears | magazine feel, earplugs, headset |
+
+The last step of each lesson is a timed drill; your best time is kept.
+
 ## 2. Where to Buy Devices in the Zone
 
 All devices are injected via safe DLTX trader profiles (`@[supplies_1..3]`) and unlock progressively with faction goodwill:

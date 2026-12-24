@@ -1,14 +1,11 @@
-"""Ground pictures and grass of the Boot Camp. Run after camp.py: python land.py <work folder> <level folder> <gamedata of the mod> [level.details]
-The last one is a level.details the player's game uses (any level): its plants are then taken instead of the own ones, so that the camp
-has the same grass as the rest of the game. For local builds only: such a file is somebody else's work and must not be shipped.
-Own drawings. Writes the ground colour (sky light in alpha), sun map, material mask (R grass, G asphalt, B earth, A mud), grass picture, grass."""
+"""Ground pictures and grass of the Boot Camp. Run after camp.py: python land.py <work folder> <level folder> <gamedata of the mod>
+Own drawings. Writes the ground colour (sky light in alpha), sun map, material mask (R grass, G asphalt, B earth, A mud), grass (vanilla pictures by name)."""
 import io, json, math, os, struct, sys
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plan import *
 WORK, LEVEL, MOD = sys.argv[1:4]
-GAME = sys.argv[4] if len(sys.argv) > 4 else None
 W, H = 4096, round(4096 * (Y1 - Y0) / (X1 - X0))           # the picture is square in the world; the part above the ground is filler
 R = np.random.default_rng(11)
 px, py = (X1 - X0) / W, (Y1 - Y0) / H
@@ -84,56 +81,30 @@ def dds(path, a, fmt="DXT5", most=2048):
     open(path, "wb").write(b"DDS " + struct.pack("<7I44x", 124, 0xA1007, h, w, w * h, 0, n) + struct.pack("<2I4s5I", 32, 4, fmt.encode(), 0, 0, 0, 0, 0) + struct.pack("<5I", 0x401008, 0, 0, 0, 0) + body)
 
 
-def blades():
-    """Four tufts side by side: short grass, tall grass, dry grass with ears, low weed."""
-    S = 2048; col = Image.new("RGB", (S, S), (70, 74, 40)); al = Image.new("L", (S, S), 0); c, m = ImageDraw.Draw(col), ImageDraw.Draw(al); r = np.random.default_rng(4)
-    def blade(x, y, h, w, lean, a, b):
-        L, Q = [], []
-        for i in range(9): t = i / 8; q = x + lean * t ** 2 * h; k = w * (1 - t) ** .7 / 2 + .6; L.append((q - k, y - h * t)); Q.append((q + k, y - h * t))
-        for i in range(8): t = i / 8; f = tuple(int(a[j] + (b[j] - a[j]) * t) for j in range(3)); s = [L[i], Q[i], Q[i + 1], L[i + 1]]; c.polygon(s, fill=f); m.polygon(s, fill=255)
-        c.line([((p[0] + q[0]) / 2, p[1]) for p, q in zip(L, Q)], fill=tuple(int(v * .82) for v in a), width=2)
-    for k, (n, h0, h1, w, d, p) in enumerate(((95, 330, 760, 17, .45, ((44, 50, 24), (112, 122, 60))), (80, 560, 990, 15, .35, ((48, 50, 26), (132, 130, 74))), (60, 520, 985, 11, .3, ((86, 72, 42), (176, 154, 100))))):
-        ox, oy = k % 2 * 1024, (k // 2 + 1) * 1024
-        for i in range(n):
-            x = ox + 512 + r.normal(0, 150); l = r.normal(0, d) + (x - ox - 512) / 900; h = r.uniform(h0, h1); g = r.uniform(.8, 1.2); a, b = [tuple(int(min(255, v * g)) for v in q) for q in p]
-            x = min(max(x, ox + 90), ox + 934); l = min(max(l, (ox + 60 - x) / h), (ox + 964 - x) / h); blade(x, oy - 2, h, w * r.uniform(.7, 1.3), l, a, b)
-            if k == 2 and i % 3 == 0:
-                for j in range(14): e = (x + l * h * .97 + r.normal(0, 7), oy - h * (.86 + .009 * j)); c.ellipse([e[0] - 6, e[1] - 11, e[0] + 6, e[1] + 11], fill=(170, 146, 96)); m.ellipse([e[0] - 6, e[1] - 11, e[0] + 6, e[1] + 11], fill=255)
-    for i in range(26):                                                                    # weed: leaves on short stalks
-        x, y = 1536 + r.normal(0, 60), 2046; a = r.uniform(-1.2, 1.2); l = r.uniform(260, 620); tip = (min(max(x + math.sin(a) * l, 1090), 1990), y - math.cos(a) * l * .8); w = r.uniform(40, 75); g = r.uniform(.8, 1.15)
-        n = np.array([-(tip[1] - y), tip[0] - x]) / l; P = [(x + (tip[0] - x) * t + s * n[0] * w * math.sin(math.pi * t ** .8), y + (tip[1] - y) * t + s * n[1] * w * math.sin(math.pi * t ** .8)) for s, T in ((1, np.linspace(0, 1, 12)), (-1, np.linspace(1, 0, 12))) for t in T]
-        c.polygon(P, fill=(int(66 * g), int(80 * g), int(38 * g))); m.polygon(P, fill=255); c.line([(x, y), tip], fill=(104, 112, 64), width=5)
-    sp = col.filter(ImageFilter.GaussianBlur(3)); k = al.filter(ImageFilter.MaxFilter(7)); base = Image.composite(col, sp, al)      # colour runs past the edge: no dark rim
-    return np.dstack([np.asarray(base), np.asarray(al)])
+# Vanilla plant pictures by name, and the part of each that is used: picture, left, top, right, bottom, width, height, smallest and largest scale, cards.
+REED, REED2, SEDGE = "lfo\\lftrees_kamish_big_01", "lfo\\lftrees_kamish_big_02", "lfo\\lftrees_osoka_sux"
+PLANTS = [(REED, .02, .24, .40, .80, .44, .34, .75, 1.3, 6), (REED2, .40, .24, .56, .80, .34, .32, .75, 1.3, 6), (SEDGE, .06, .52, .94, .99, .62, .26, .7, 1.4, 5),          # short
+          (REED, .02, .02, .42, .985, .50, .84, .75, 1.3, 3), (REED2, .04, .02, .60, .985, .62, .78, .75, 1.3, 3),                                                     # tall
+          (SEDGE, .04, .03, .96, .99, .70, .62, .7, 1.35, 3), (SEDGE, .04, .30, .96, .99, .66, .44, .7, 1.35, 3)]                                                      # dry
+KINDS = ([0, 1], [3, 4], [5, 6], [2, 6]); CUT = ([0], [1, 0], [2], [2])                                                                                                # CUT: the mown range, never above the knee
 
 
-def game_plants(path):
-    """The plants of a level.details as they are, sorted by what the level uses them for: (raw data, short, tall, rare, low)."""
-    d = open(path, "rb").read(); C, q = {}, 0
-    while q + 8 <= len(d): t, n = struct.unpack_from("<II", d, q); C[t] = d[q + 8:q + 8 + n]; q += 8 + n
-    use, P, q = np.zeros(64), [], 0; s = np.frombuffer(C[2], np.dtype([("a", "<u4"), ("b", "<u4"), ("p", "<u2", 4)]))
-    for l, i in enumerate((s["a"] >> 20 & 63, s["a"] >> 26 & 63, s["b"] & 63, s["b"] >> 6 & 63)): np.add.at(use, i, ((s["p"] >> 4 * l) & 15).sum(1) / 15)
-    while q + 8 <= len(C[1]):
-        t, n = struct.unpack_from("<II", C[1], q); m = C[1][q + 8:q + 8 + n]; q += 8 + n; e = m.index(b"\0", m.index(b"\0") + 1) + 1; _, a, b, k, _ = struct.unpack_from("<IffII", m, e)
-        P.append((t, max(struct.unpack_from("<5f", m, e + 20 + 20 * i)[1] for i in range(k)) * (a + b) / 2, use[t], max(struct.unpack_from("<5f", m, e + 20 + 20 * i)[1] for i in range(k)) * b))
-    P.sort(key=lambda p: -p[2]); top = P[0][2]
-    short = [p[0] for p in P if p[1] < .8 and p[2] > top * .1][:4]; tall = [p[0] for p in P if .8 <= p[1] < 1.6 and p[2] > top * .02][:4]; rare = [p[0] for p in P if p[1] < 1.3 and top * .001 < p[2] <= top * .1][:8]
-    low = [p[0] for p in P if p[3] <= .65 and p[2] > top * .001][:8]                          # never above the knee, for the range
-    print("plants of the game: short", short, "tall", tall, "rare", rare, "low", low); return C[1], short, tall or short, rare or short, low or short
+def plants():
+    """The plant models: cards standing across each other, each leaning a little outward; the short ones are spread out, so that they close the ground."""
+    M = b""
+    for i, (tex, u0, v0, u1, v1, w, h, s0, s1, n) in enumerate(PLANTS):
+        V, I = [], []; r = np.random.default_rng(i)
+        for k in range(n):
+            px, pz = r.uniform(-.24, .24, 2) if n > 4 else (0, 0); a = math.pi * k / n + .3 * i; c, s = math.cos(a) * w / 2, math.sin(a) * w / 2; lean = .16 * h * (-1) ** k; ox, oz = -s / w * 2 * lean, c / w * 2 * lean; b = len(V); l, q = (u0, u1) if k % 2 else (u1, u0)
+            V += [(px - c, 0, pz - s, l, v1), (px + c, 0, pz + s, q, v1), (px + c + ox, h, pz + s + oz, q, v0), (px - c + ox, h, pz - s + oz, l, v0)]; I += [b, b + 1, b + 2, b, b + 2, b + 3]
+        q = b"details\\blend\0" + tex.encode() + b"\0" + struct.pack("<IffII", 0, s0, s1, len(V), len(I)) + b"".join(struct.pack("<5f", *x) for x in V) + struct.pack("<%dH" % len(I), *I); M += struct.pack("<II", i, len(q)) + q
+    return M
 
 
 def grass_file(grass, earth, asphalt, road, n1, n2):
     """level.details: slots of 2 m, four kinds, thickness at the four corners of each."""
     hg = np.load(os.path.join(WORK, "h.npy")); sky = np.load(os.path.join(WORK, "sky.npy")); T = np.loadtxt(os.path.join(WORK, "keepout.txt"), ndmin=2)
-    M = b""
-    for i, (u, v, w, h, s0, s1) in enumerate(((0, 0, .42, .34, .8, 1.35), (.5, 0, .5, .62, .75, 1.3), (0, .5, .46, .66, .8, 1.35), (.5, .5, .36, .28, .7, 1.3))):
-        V, I = [], []
-        for a in (0, 1.05, 2.1):
-            c, s = math.cos(a) * w / 2, math.sin(a) * w / 2; b = len(V)
-            V += [(-c, 0, -s, u, v + .5), (c, 0, s, u + .5, v + .5), (c * 1.06, h, s * 1.06, u + .5, v + .002), (-c * 1.06, h, -s * 1.06, u, v + .002)]; I += [b, b + 1, b + 2, b, b + 2, b + 3]
-        q = b"details\\blend\0build_details\0" + struct.pack("<IffII", 0, s0, s1, len(V), len(I)) + b"".join(struct.pack("<5f", *x) for x in V) + struct.pack("<%dH" % len(I), *I); M += struct.pack("<II", i, len(q)) + q
-    kinds = ([0], [1], [2], [3]); cut = ([0], [0], [3], [3])
-    if GAME: M, a, b, c, l = game_plants(GAME); kinds = (a, b, a[1:] + a[:1], c); cut = (l[:1], l[1:4], l[:2], l[3:] or l)
+    M, kinds, cut = plants(), KINDS, CUT
     pick = np.random.default_rng(21).integers(0, 1 << 16, (200, 400, 4)); count = struct.unpack_from("<I", M, 0)[0] * 0 + sum(1 for _ in walk_chunks(M))
     nx, nz = (X1 - X0) // 2, (Y1 - Y0) // 2; block = np.zeros((nz * 2 + 1, nx * 2 + 1), bool)                             # 1 m grid of places without grass
     for x0, y0, x1, y1 in T: block[max(0, int(y0 - Y0 - .3)):max(0, int(y1 - Y0 + 1.4)), max(0, int(x0 - X0 - .3)):max(0, int(x1 - X0 + 1.4))] = True
@@ -166,6 +137,6 @@ if __name__ == "__main__":
     dds(lv("zm_camp.dds"), square(np.dstack([col, np.clip(S * 118, 14, 125)]))); [dds(f, np.dstack([np.zeros((256, 256, 3)), np.full((256, 256), 128)])) for f in (lv("zm_camp_lm.dds"), os.path.join(LEVEL, "zm_camp_lm.dds"))]
     dds(os.path.join(MOD, "textures", "terrain", "zm_camp_mask.dds"), 255 * square(np.dstack([grass, asphalt, earth, mud])))
     tx = lambda f: os.path.join(MOD, "textures", "terrain", f); thm(tx("zm_camp.thm"), "detail\\ground_grass_01", (X1 - X0) / 9, 0, 2048); thm(tx("zm_camp_mask.thm"), "", 1, 0, 2048, True)
-    b = blades(); dds(os.path.join(LEVEL, "build_details.dds"), b); grass_file(grass, earth, asphalt, road, n1, n2)
+    grass_file(grass, earth, asphalt, road, n1, n2)
     pv = np.dstack([grass * 70 + asphalt * 130 + earth * 120 + mud * 60, grass * 95 + asphalt * 130 + earth * 95 + mud * 46, grass * 45 + asphalt * 128 + earth * 62 + mud * 34])[150:1450, 380:1500] * np.clip(S[150:1450, 380:1500, None] * 1.1, .3, 1)
-    p = Image.fromarray(pv.clip(0, 255).astype(np.uint8)); g = Image.new("RGB", (p.size[0] + 700, max(p.size[1], 700)), (120, 140, 170)); g.paste(p, (0, 0)); t = Image.fromarray(b.astype(np.uint8), "RGBA").resize((700, 700)); g.paste(t, (p.size[0], 0), t); g.save(os.path.join(WORK, "land.png"))
+    Image.fromarray(pv.clip(0, 255).astype(np.uint8)).save(os.path.join(WORK, "land.png"))

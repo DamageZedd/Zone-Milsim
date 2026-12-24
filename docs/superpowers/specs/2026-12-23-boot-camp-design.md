@@ -115,7 +115,8 @@ textures were found in the vanilla archives. Own: the signs (our text) and the g
 - `land.py` halves each colour channel by itself: Pillow multiplies colours with alpha, which is data in the mask, and the ground turned black.
 - A mesh may have 65,535 vertices at most, hence parts of 8,000 faces.
 - Seen in game, day and night, 60 to 80 frames per second: gate, square, firing line, barracks, motor pool, helipad, street, kill house, tents.
-- Not done: grass for release. The local build takes the plants from the installed grass mod's file, which must not be shipped.
+- Grass: the plant models are made by `land.py` and use three vanilla pictures by name (two reeds, one sedge), so a seasonal grass mod of the player recolours them too.
+  The build no longer reads any other mod's file.
 
 ## Lessons, targets and menus (built and played 2026-12-23)
 
@@ -133,8 +134,9 @@ textures were found in the vanilla archives. Own: the signs (our text) and the g
   - The option file drops spaces from values.
 - `pack.py` writes everything itself now, the player's entry included; nothing is taken from the game's files.
 
-**Open:** grass for release (see above), so the level is not in the repository yet and the button stays hidden without it; the loading
-picture; strobe and night vision (F09) and the hot barrel have no lesson yet.
+The level, its spawn file and `mod_game_zm_bootcamp.ltx` are part of the repository.
+
+**Open:** the loading picture; strobe and night vision (F09) and the hot barrel have no lesson yet.
 
 ## Lessons 4 to 9 (built and played 2026-12-23)
 
