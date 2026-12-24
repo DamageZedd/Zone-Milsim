@@ -163,7 +163,7 @@
 		<text>Stop bleeding, splint a break, drag a casualty to the tents and get him up.</text>
 	</string>
 	<string id="ui_st_zm_camp_about_senses">
-		<text>Judge a magazine by its weight and protect your hearing.</text>
+		<text>Judge a magazine by its weight, protect your hearing, know a hot barrel.</text>
 	</string>
 	<string id="ui_st_zm_camp_again">
 		<text>Once more from the start of this step.</text>
@@ -275,5 +275,26 @@
 	</string>
 	<string id="ui_st_zm_camp_do_mag">
 		<text>feel the magazine.</text>
+	</string>
+	<string id="ui_st_zm_camp_st_night">
+		<text>10  Night patrol</text>
+	</string>
+	<string id="ui_st_zm_camp_about_night">
+		<text>Night vision and the infrared strobe: tell a friend from a foe in the dark. Weapons only mark: nobody is harmed.</text>
+	</string>
+	<string id="ui_st_zm_camp_night_on">
+		<text>It is 23:00 and the floodlights are off. Open the inventory and put on the night vision goggles.\nThey run on their battery; a spare one is with you. To switch them on, hold [%s] for a moment.</text>
+	</string>
+	<string id="ui_st_zm_camp_night_strobe">
+		<text>A comrade stands in the street ahead. An infrared strobe on him blinks once a second.\nOnly night vision shows it. Find him and keep looking at him.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_night">
+		<text>Drill: three enemies are in the street, and your comrade is somewhere between them.\nLook for the blinking before you fire. Mark the three; hitting him costs 10 s.</text>
+	</string>
+	<string id="ui_st_zm_camp_barrel">
+		<text>Take the short rifle and fire long bursts down the range until the barrel is hot: %.0f of 80.</text>
+	</string>
+	<string id="ui_st_zm_camp_barrel_cool">
+		<text>Hot barrel: shots spread up to twice as wide, and the air shimmers when you aim.\nHold your fire until it has cooled to 45. Now: %.0f.</text>
 	</string>
 </string_table>

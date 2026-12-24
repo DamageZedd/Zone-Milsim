@@ -5,7 +5,7 @@ All notable changes to **Zone Milsim** are documented in this file.
 ## [Unreleased]
 
 ### Added: Milsim Boot Camp
-- A training camp on a map of its own, reached from the main menu and the pause menu, with nine lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears. The map is part of the download (about 60 MB unpacked).
+- A training camp on a map of its own, reached from the main menu and the pause menu, with ten lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol. The map is part of the download (about 60 MB unpacked).
 
 ### Changed: every device has a job
 - **Kestrel** is the only source of wind and air. It measures while you hold it; the last reading stays and gets old. Its own solution uses the rifle's book speed.

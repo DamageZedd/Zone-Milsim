@@ -47,7 +47,8 @@ Press **Milsim Boot Camp** in the main menu or the pause menu. Walk to a board a
 | 6 Squad lane | contact calls, suppressive fire, moving under fire |
 | 7 Kill house | clear rooms; white is a foe, green a friend |
 | 8 Aid post | treat, drag, revive |
-| 9 Eyes and ears | magazine feel, earplugs, headset |
+| 9 Eyes and ears | magazine feel, earplugs, headset, hot barrel |
+| 10 Night patrol | night vision, infrared strobe, friend or foe |
 
 The last step of each lesson is a timed drill; your best time is kept.
 

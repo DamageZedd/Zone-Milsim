@@ -224,16 +224,26 @@ function dark()
 	return h >= 20 or h < 6
 end
 
+-- The night lesson: 23:00 with the masts off, afterwards the hour it was before.
+local hour_before = nil
+function night(on)
+	if (on == true) == (hour_before ~= nil) then return end
+	local h = level.get_time_hours()
+	level.change_game_time(0, ((on and 23 or hour_before) - h) % 24, 0)
+	hour_before = on and h or nil
+	next_look = 0
+end
+
 function lamps()
 	local now = time_global()
 	if now < next_look then return end
 	next_look = now + 500
-	local eye, night = device().cam_pos, dark()
+	local eye, lit = device().cam_pos, dark() and not hour_before
 	for i, q in ipairs(LAMPS) do
 		switch(i, (q[1] - eye.x) ^ 2 + (q[3] - eye.z) ^ 2 < LAMP_NEAR ^ 2, q, q[7], LAMP_POWER)
 	end
 	for i, m in ipairs(MASTS) do
-		switch("mast" .. i, night and (m[1] - eye.x) ^ 2 + (m[2] - eye.z) ^ 2 < MAST_NEAR ^ 2, { m[1], 10.2, m[2], 1, .82, .55 }, 48, MAST_POWER)
+		switch("mast" .. i, lit and (m[1] - eye.x) ^ 2 + (m[2] - eye.z) ^ 2 < MAST_NEAR ^ 2, { m[1], 10.2, m[2], 1, .82, .55 }, 48, MAST_POWER)
 	end
 end
 

@@ -136,7 +136,7 @@ textures were found in the vanilla archives. Own: the signs (our text) and the g
 
 The level, its spawn file and `mod_game_zm_bootcamp.ltx` are part of the repository.
 
-**Open:** the loading picture; strobe and night vision (F09) and the hot barrel have no lesson yet.
+**Open:** the loading picture; nobody lives in the camp outside the lessons; the obstacle course has a board but no lesson.
 
 ## Lessons 4 to 9 (built and played 2026-12-23)
 
@@ -183,3 +183,13 @@ switching saving off; how far away targets and people are still drawn.
 
 1. A first, or straight to an own map (B)?
 2. Can lessons be skipped freely, or does each open the next? (Suggested: guided once, everything open in free practice.)
+
+## Lesson 10 and the hot barrel (built and played 2026-12-23)
+
+- **10 Night patrol** (board at the street): 23:00, floodlights off, goggles with their battery and a spare. Find the comrade by his infrared strobe, then mark three
+  enemies while he stands between them; hitting him costs 10 s. Played whole with real shots in 31.5 s. The clock goes back afterwards.
+- **9 Eyes and ears** has two more steps: heat the barrel to 80, let it cool to 45. Heated with real shots.
+- Learned the hard way:
+  - Foes without a squad take each other for enemies and fought among themselves, in lesson 6 too: `band_together`. Marks count only from the player and his partner.
+  - Goodwill does not keep a companion out of a fight; `set_companion_to_ignore_combat_state` does.
+  - With GAMMA's goggles a short press of the night vision key changes the brightness; holding it switches them.

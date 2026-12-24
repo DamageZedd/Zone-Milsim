@@ -75,22 +75,34 @@ local function join(id, p, o)
 	p.ready = true
 end
 
--- hold: he stays on the spot
-function foe(x, z, hold)
+-- hold: he stays on the spot; peace: he and the partner leave each other alone
+function foe(x, z, hold, peace)
 	local p, v = spot(x, z)
 	if not p then return nil end
 	local o = alife_create(FOE, p, v, db.actor:game_vertex_id())
-	if o then people[o.id] = { role = "foe", hold = hold } end
+	if o then people[o.id] = { role = "foe", hold = hold, peace = peace } end
 	return o and o.id
 end
 
-local function set_hostile(o, amount)
+local function set_hostile(o, amount, peace)
 	o:force_set_goodwill(amount, db.actor)
 	local mate = partner_object()
 	if mate then
+		if peace then amount = 5000 end
 		o:force_set_goodwill(amount, mate)
 		mate:force_set_goodwill(amount, o)
 	end
+end
+
+-- Foes without a squad take each other for enemies: make them one side.
+local function band_together(id, o)
+	each("foe", function(other)
+		local q = other ~= id and object(other)
+		if q then
+			o:force_set_goodwill(5000, q)
+			q:force_set_goodwill(5000, o)
+		end
+	end)
 end
 
 function let_go()
@@ -114,6 +126,12 @@ function wait_here(on)
 	local o = partner_object()
 	if not o then return end
 	if on then axr_companions.set_companion_to_wait_state(o) else axr_companions.set_companion_to_follow_state(o) end
+end
+
+-- He leaves the fighting to the player.
+function hold_fire()
+	local o = partner_object()
+	if o then axr_companions.set_companion_to_ignore_combat_state(o) end
 end
 
 -- The partner looks down the street, where the foe is. Again and again, or his own habits turn him away.
@@ -185,7 +203,7 @@ function tick(now)
 		local o = object(id)
 		if o and o:alive() then
 			if not p.ready then
-				if p.role == "partner" then join(id, p, o) else set_hostile(o, -5000) ; p.ready = true ; if p.hold then o:set_movement_hold(true) end end
+				if p.role == "partner" then join(id, p, o) else set_hostile(o, -5000, p.peace) ; band_together(id, o) ; p.ready = true ; if p.hold then o:set_movement_hold(true) end end
 			elseif p.out and now >= p.out then
 				dismiss(id)
 				return                                         -- the list has changed
@@ -197,7 +215,7 @@ end
 local function tag(id, p, o, by)
 	if p.role == "partner" and by ~= me then return end
 	if p.role == "foe" then
-		if p.out then return end
+		if p.out or by ~= me and by ~= partner_id() then return end
 		p.out = zm_core.now() + OUT_MS
 		set_hostile(o, 5000)
 		pcall(state_mgr.set_state, o, "hands_up")

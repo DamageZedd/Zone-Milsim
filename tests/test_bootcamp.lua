@@ -23,7 +23,8 @@ do
 	E.near_miss = function() W.miss = W.miss + 1 end ; E.pressure = function() return W.pressure end ; E.crossing = function() return W.crossing end ; E.lead = function() return -1.4 end ; E.load = function() end
 	E.plugs = function() return W.plugs end ; E.headset = function() return W.headset end ; E.quiet = function() W.plugs, W.headset = false, false end ; E.hurt = function(id, limb, what) W.hurt = id .. limb .. what end
 	E.drop = function(id) W.dropped = id end ; E.down = function(on) W.down = on end ; E.is_down = function() return W.down end ; E.time_left = function() return W.left end ; E.heal = function() end ; E.injured = function() return W.injured end
-	E.tidy = function() W.tidy = W.tidy + 1 ; W.mate, W.foes = nil, 0 end
+	E.night = function(on) W.night = on end ; E.hold_fire = function() W.calm = true end ; E.night_vision = function() return W.eyes end ; E.looks_at = function(id) return W.looks == id end ; E.heat = function() return W.heat or 0 end
+	E.tidy = function() W.night = false ; W.tidy = W.tidy + 1 ; W.mate, W.foes = nil, 0 end
 	local function go(ms) for _ = 1, ms / 100 do now = now + 100 ; C.tick(now) end end
 	local function near(id) local s = C.station(id) ; at = { s.x, s.z } ; go(1000) end
 	local function text() local f = C.frame() return f and (f.title .. "|" .. table.concat(f.lines, "|")) or "" end
@@ -114,12 +115,23 @@ do
 	end)
 	T.test("camp: eyes and ears: the orders follow what you wear", function()
 		item = gun ; begin("senses") ; go(1800) ; on_step(2) ; C.event("f12_mag_checked") ; go(1800) ; W.plugs = true ; go(1800) ; W.headset = true ; go(1800) ; on_step(5) ; C.event("f13_comtac_vol_changed", 2) ; go(1800) ; on_step(6)
+		go(1800) ; on_step(6) ; item = { section = function() return "wpn_ak74u" end, id = function() return 6 end } ; W.heat = 60 ; go(1800) ; on_step(6) ; W.heat = 84 ; go(1800) ; on_step(7)
+		go(1800) ; on_step(7) ; W.heat = 44 ; go(1800) ; on_step(8) ; item = gun
 		for _ = 1, 6 do
 			local o = C.current().ctx.order
 			if o == "plugs_in" then assert(not W.plugs) ; W.plugs = true elseif o == "plugs_out" then assert(W.plugs) ; W.plugs = false elseif o == "headset_on" then W.headset = true elseif o == "headset_off" then W.headset = false else C.event("f12_mag_checked") end
 			go(100)
 		end
 		go(2000) ; assert(best.senses)
+	end)
+	T.test("camp: night lesson: strobe seen, three foes marked, a hit on the comrade costs time", function()
+		W.foes = 0 ; begin("night") ; go(1800) ; on_step(1) ; assert(W.night == true and W.training == true) ; assert(given.device_torch_nv_2 and given.batteries_dead, "goggles and a spare battery")
+		W.eyes = true ; go(1800) ; on_step(2) ; W.looks = 9 ; go(2000) ; on_step(2) ; W.looks = nil ; go(300) ; W.looks = 9 ; go(2400) ; on_step(2) ; go(2000) ; on_step(3)
+		go(500) ; assert(W.foes == 3, "three foes, but " .. W.foes)
+		C.event("camp_tag", "foe", false) ; assert(C.current().ctx.n == 0, "marked by somebody else")
+		C.event("camp_tag", "partner", true) ; assert(C.current().ctx.penalty == 10)
+		for _ = 1, 3 do C.event("camp_tag", "foe", true) ; W.foes = W.foes - 1 end ; go(200) ; assert(W.foes == 0, "no foe too many: " .. W.foes)
+		go(2000) ; assert(best.night and best.night > 10, tostring(best.night)) ; assert(W.night == false, "day again") ; W.eyes = nil
 	end)
 	T.test("camp: way in saves first, way back disconnects first", function()
 		local M = H.load_script("zm_bootcamp_menu") ; local E, cmd, back, files = M.E, {}, nil, { ["zm_bootcamp\\level"] = true, ["zm_camp\\zm_bootcamp.spawn"] = true }

@@ -77,7 +77,7 @@ function E.place(id)
 end
 function E.move(id, x, z) zm_bootcamp_people.move(id, x, z) end
 function E.stay(on) zm_bootcamp_people.wait_here(on) end
-function E.foe(x, z, hold) return zm_bootcamp_people.foe(x, z, hold) end
+function E.foe(x, z, hold, peace) return zm_bootcamp_people.foe(x, z, hold, peace) end
 function E.watch() zm_bootcamp_people.watch() end
 function E.let_go() zm_bootcamp_people.let_go() end
 function E.foes() return zm_bootcamp_people.foes() end
@@ -121,7 +121,24 @@ function E.heal()
 	if zm_core.is_actor_downed() then zm_core.set_actor_downed(false) end
 	db.actor:change_health(1)
 end
-function E.tidy() zm_bootcamp_people.clear() ; E.heal() end
+function E.hold_fire() zm_bootcamp_people.hold_fire() end
+function E.night(on)
+	zm_bootcamp.night(on)
+	local eyes = db.actor:item_in_slot(10)
+	if not on and eyes and item_device.is_nv_active() then item_device.set_nightvision(eyes:section(), false) end      -- they would blind him by day
+end
+function E.night_vision() return item_device.is_nv_active() == true end
+function E.looks_at(id)               -- within 3 degrees of his chest
+	local o = level.object_by_id(id)
+	if not o then return false end
+	local p, c, d = o:position(), device().cam_pos, device().cam_dir
+	local x, y, z = p.x - c.x, p.y + 1.3 - c.y, p.z - c.z
+	local l = sqrt(x * x + y * y + z * z)
+	if (x * d.x + y * d.y + z * d.z) / l < 0.9986 then return false end
+	return not ray_pick(vector():set(c), vector():set(x / l, y / l, z / l), l, rq_target.rqtStatic, db.actor):query()      -- nothing in between
+end
+function E.heat(id) return zm_f12_weapons.get_heat(id) end
+function E.tidy() zm_bootcamp_people.clear() ; E.night(false) ; E.heal() end
 
 -- ----------------------------------------------------------------- helpers for the lessons
 local function gear(ctx, more)
@@ -135,6 +152,16 @@ local function gear(ctx, more)
 	end
 	for _, s in ipairs(more or {}) do if E.exists(s) and not E.has(s) then E.give(s) end end
 	return true
+end
+-- A short, loud gun with three magazines; its section, or nil.
+local function short_gun()
+	local gun
+	for _, g in ipairs(GUNS) do if not gun and E.exists(g) then gun = g end end
+	if not gun then return nil end
+	if not E.has(gun) then E.give(gun) end
+	local a = E.first_ammo(gun)
+	for _ = E.rounds(a) + 1, 90, 30 do E.give(a, 30) end
+	return gun
 end
 -- count of each: things that get used up
 local function supply(list, count)
@@ -235,6 +262,12 @@ local function CASUALTY(text, up, new)
 end
 
 local POST = { -91, -42.5 }
+local NIGHT_EYES = { "device_torch_nv_2", "device_torch_nv_1", "device_torch_nv_3" }
+local STREET = { { -118, -39 }, { -109, -47 }, { -130, -51 }, { -124, -41 }, { -142, -51 }, { -136, -39 } }      -- places for the night lesson
+local function street_place(ctx)      -- one nobody stands on yet
+	if #ctx.free == 0 then for i = 1, #STREET do if i ~= ctx.mine then ctx.free[#ctx.free + 1] = i end end end
+	return table.remove(ctx.free, E.random(1, #ctx.free))
+end
 
 -- ----------------------------------------------------------------- the stations
 STATIONS = {
@@ -344,12 +377,46 @@ STATIONS = {
 				end,
 			} },
 	} },
-	{ id = "house", x = -101, z = -84, gear = function(ctx)
-			for _, g in ipairs(GUNS) do if not ctx.rifle and E.exists(g) then ctx.rifle = g end end
+	{ id = "night", x = -88, z = -53, gear = function(ctx)
+			ctx.rifle = short_gun()
 			if not ctx.rifle then return false end
-			if not E.has(ctx.rifle) then E.give(ctx.rifle) end
-			local a = E.first_ammo(ctx.rifle)
-			for _ = E.rounds(a) + 1, 90, 30 do E.give(a, 30) end
+			for _, s in ipairs(NIGHT_EYES) do if not ctx.eyes and E.exists(s) then ctx.eyes = s end end
+			if not ctx.eyes then return false end
+			if not E.has(ctx.eyes) then E.give(ctx.eyes) ; supply({ "batteries_dead" }) end
+			return true
+		end, steps = {
+		{ text = "night_on", args = function() return E.bind("kNIGHT_VISION") end, start = function() E.training(true) ; E.night(true) ; E.partner(-90, -46) end, test = function() return E.night_vision() end },
+		{ text = "night_strobe",
+			start = function(ctx) ctx.since, ctx.stands = nil, false end,
+			test = function(ctx)
+				local id, now = E.mate(), E.now()
+				if not id then return false end
+				if not ctx.stands then ctx.stands = true ; E.stay(true) ; E.hold_fire() ; E.move(id, -108, -41) end
+				if not (E.night_vision() and E.looks_at(id)) then ctx.since = nil return false end
+				ctx.since = ctx.since or now
+				return now - ctx.since >= 2500
+			end },
+		{ text = "drill_night", need = 3,
+			start = function(ctx)
+				ctx.n, ctx.free = 0, {}
+				ctx.mine = E.random(1, #STREET)
+				E.move(E.mate(), STREET[ctx.mine][1], STREET[ctx.mine][2])
+			end,
+			test = function(ctx)
+				if E.foes() + ctx.n < 3 then
+					local q = STREET[street_place(ctx)]
+					E.foe(q[1], q[2], true, true)
+				end
+				return ctx.n
+			end,
+			on = { camp_tag = function(ctx, role, by_me)
+				if role == "foe" and by_me then ctx.n = ctx.n + 1 ; ctx.say = E.gt("foe_out")
+				elseif role == "partner" and by_me then ctx.penalty = ctx.penalty + 10 ; ctx.say = fmt(E.gt("friend_hit"), 10) end
+			end } },
+	} },
+	{ id = "house", x = -101, z = -84, gear = function(ctx)
+			ctx.rifle = short_gun()
+			if not ctx.rifle then return false end
 			for _, q in ipairs(EARS) do if E.exists(q) and not E.has(q) then E.give(q) end end
 			return true
 		end, steps = {
@@ -405,6 +472,14 @@ STATIONS = {
 		{ text = "plugs", args = function() return E.key("f13", "key_earplugs") end, start = function() E.quiet() end, test = function() return E.plugs() end },
 		{ text = "headset", test = function() return E.headset() end },
 		{ text = "gain", start = function(ctx) ctx.done = false end, test = function(ctx) return ctx.done end, on = { f13_comtac_vol_changed = function(ctx) ctx.done = true end } },
+		{ text = "barrel", args = function(ctx) return ctx.hot and E.heat(ctx.hot) or 0 end, start = function(ctx) ctx.hot = nil ; ctx.short = short_gun() end,
+			test = function(ctx)
+				local w = E.weapon()
+				if not ctx.short then return true end
+				if w and w:section() == ctx.short then ctx.hot = w:id() end
+				return ctx.hot ~= nil and E.heat(ctx.hot) >= 80
+			end },
+		{ text = "barrel_cool", args = function(ctx) return ctx.hot and E.heat(ctx.hot) or 0 end, test = function(ctx) return not ctx.hot or E.heat(ctx.hot) <= 45 end },
 		{ text = "drill_senses", need = 6,
 			args = function(ctx) return E.gt("do_" .. ctx.order) end,
 			start = function(ctx) ctx.n, ctx.checked = 0, false ; E.quiet() ; ctx.order = "plugs_in" end,
