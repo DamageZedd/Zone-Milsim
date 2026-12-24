@@ -1,0 +1,131 @@
+--[[
+	Zone Milsim - F18 Data book (zm_f18_databook)
+	A notebook for the rifle. While you carry it, every shot whose impact was seen, by you through the scope or by
+	your spotter, is written down: rifle, ammo, distance and the elevation it really took. Use it to read the page
+	of the rifle in your hands. It needs no battery and no computer, and it knows only what you have shot.
+	Design: docs/features/f18.md
+--]]
+
+local FID = "f18"
+local BOOK = "zm_f18_databook"
+local STEP_M, MAX_GUNS, MAX_ROWS, PAGE_MS = 25, 12, 40, 12000
+local COLUMNS, LINES = 3, 7
+
+local floor, fmt = math.floor, string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f18_" .. id) end
+function E.carried() return db.actor:object(BOOK) ~= nil end
+function E.gun()                      -- id, name, ammo section of the firearm in hand, or of the one in slot 3 or 2
+	local w = db.actor:active_item()
+	local slot = db.actor:active_slot()
+	if not w or slot ~= 2 and slot ~= 3 then w = db.actor:item_in_slot(3) or db.actor:item_in_slot(2) end
+	if not (w and IsWeapon(w)) then return nil end
+	local list = utils_item.get_ammo(w:section(), w:id()) or {}
+	return w:id(), ui_item.get_sec_name(w:section()), list[w:get_ammo_type() + 1] or list[1] or "?"
+end
+function E.ammo_name(s) return ini_sys:section_exist(s) and game.translate_string(ini_sys:r_string_ex(s, "inv_name_short") or s) or s end
+function E.click() utils_obj.play_sound("interface\\inv_open") end
+
+local guns = {}                    -- [weapon id] = { name, t, ammo = { [section] = { [metres] = { sum, n } } } }
+local page = nil
+
+function frame() return page end
+local function show(title, lines)
+	page = { title = title, lines = lines, t_end = E.now() + PAGE_MS }
+	zm_bootcamp_ui.show(true, frame)
+end
+local function close() if page then page = nil ; zm_bootcamp_ui.show(false, frame) end end
+
+local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+
+function note(range, elev)
+	if not E.carried() then return false end
+	local id, name, ammo = E.gun()
+	if not id then return false end
+	local g = guns[id]
+	if not g then
+		if count(guns) >= MAX_GUNS then                       -- the rifle not shot for longest gives up its page
+			local old
+			for i, q in pairs(guns) do if not old or q.t < guns[old].t then old = i end end
+			guns[old] = nil
+		end
+		g = { ammo = {} }
+		guns[id] = g
+	end
+	g.name, g.t = name, E.now()
+	local rows = g.ammo[ammo] or {}
+	g.ammo[ammo] = rows
+	local d = floor(range / STEP_M + 0.5) * STEP_M
+	local r = rows[d]
+	if not r then
+		if count(rows) >= MAX_ROWS then return false end
+		r = { 0, 0 }
+		rows[d] = r
+	end
+	-- The entry is for the round distance; the shot was a little nearer or farther.
+	r[1], r[2] = r[1] + elev * d / range, r[2] + 1
+	if r[2] > 8 then r[1], r[2] = r[1] / r[2] * 8, 8 end      -- later shots count more: a barrel wears
+	zm_core.emit("f18_noted", d, r[1] / r[2])
+	return true
+end
+
+-- The page of a rifle and ammo: { "300 m  1.4", ... }, near to far.
+function rows(id, ammo)
+	local t, out = guns[id] and guns[id].ammo[ammo] or {}, {}
+	local d = {}
+	for m in pairs(t) do d[#d + 1] = m end
+	table.sort(d)
+	for _, m in ipairs(d) do out[#out + 1] = fmt("%d m  %.1f%s", m, t[m][1] / t[m][2], t[m][2] == 1 and "?" or "") end
+	return out
+end
+
+function open()
+	if page then close() return end
+	E.click()
+	local id, name, ammo = E.gun()
+	if not id then show(E.gt("title"), { E.gt("no_gun") }) return end
+	local r = rows(id, ammo)
+	if #r == 0 then show(name, { E.ammo_name(ammo), E.gt("empty") }) return end
+	local l, per = { E.ammo_name(ammo) .. "   " .. E.gt("mil_up") }, math.max(1, math.ceil(#r / COLUMNS))
+	per = math.min(per, LINES)
+	for i = 1, math.min(per, #r) do
+		local c = {}
+		for k = 0, COLUMNS - 1 do c[#c + 1] = r[i + k * per] end
+		l[#l + 1] = table.concat(c, "      ")
+	end
+	show(name, l)
+end
+
+-- "Use" of the item
+function menu(_) return E.gt("read") end
+function use(_)
+	if hide_hud_inventory then hide_hud_inventory() end
+	open()
+end
+
+local function reset() guns = {} ; close() end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f18",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f18_desc" } } end,
+	on_enable = function() end,
+	on_disable = close,
+	save = function(t) t.guns = guns end,
+	load = function(t)
+		reset()
+		if type(t) == "table" and type(t.guns) == "table" then
+			guns = t.guns
+			for _, g in pairs(guns) do g.t = 0 end
+		end
+	end,
+}
+
+function on_game_start()
+	zm_core.on("f11_observed", note, FID)
+	zm_core.tick(FID, 500, function(now) if page and now >= page.t_end then close() end end)
+	RegisterScriptCallback("actor_on_net_destroy", function() page = nil end)
+end

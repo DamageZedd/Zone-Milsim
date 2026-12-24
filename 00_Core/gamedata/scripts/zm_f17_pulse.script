@@ -1,0 +1,121 @@
+--[[
+	Zone Milsim - F17 Pulse (zm_f17_pulse)
+	Running, a heavy load, wounds and incoming fire drive the pulse up; rest brings it down. While you aim, each
+	heartbeat knocks the sights and each breath lifts them. Lying or braced the weapon carries most of it.
+	The motions are made by tools/make_pulse_anm.py: one mil in size, at rest at both ends.
+	Design: docs/features/f17.md
+--]]
+
+local FID = "f17"
+local BEAT, BREATH = "camera_effects\\zm\\beat.anm", "camera_effects\\zm\\breath.anm"
+local BEAT_ID, BREATH_ID = 99371, 99372
+local REST, TOP = 65, 185
+local BREATH_S = 3                 -- length of the breath motion
+local UP_S, DOWN_S = 14, 28        -- how fast the pulse follows, seconds to cover two thirds of the way
+local RACING, TELL_MS = 135, 120000
+
+local min, max, exp = math.min, math.max, math.exp
+
+E = {}
+function E.now() return zm_core.now() end
+function E.cfg(k) return zm_core.cfg(FID, k) end
+-- "sprint", "run", "walk" or "still"
+function E.pace()
+	if IsMoveState("mcSprint") then return "sprint" end
+	if not (IsMoveState("mcFwd") or IsMoveState("mcBack") or IsMoveState("mcLStrafe") or IsMoveState("mcRStrafe")) then return "still" end
+	return (IsMoveState("mcAccel") or IsMoveState("mcCrouch")) and "walk" or "run"
+end
+function E.jumping() return IsMoveState("mcJump") or IsMoveState("mcClimb") end
+function E.crouched() return IsMoveState("mcCrouch") end
+function E.load() return db.actor:get_total_weight() / max(1, db.actor:get_actor_max_weight()) end
+function E.fire() return zm_core.enabled("f08") and zm_f08_suppression.power() or 0 end
+function E.blood() return zm_core.enabled("f02") and (tonumber(zm_f02_triage.get_blood_volume()) or 100) or 100 end
+function E.aiming()
+	local w = db.actor:active_item()
+	return w ~= nil and IsWeapon(w) and axr_main.weapon_is_zoomed == true and w:section() ~= "zm_f06_lrf_pro" and w:section() ~= "wpn_binoc"
+end
+function E.rested() return zm_core.enabled("f11") and zm_f11_ballistics.is_rested() == true end
+function E.down() return not db.actor:alive() or zm_core.is_actor_downed() end
+function E.play(name, id, power, speed)
+	if not zm_core.anim_file(name) then return end
+	level.remove_cam_effector(id)
+	level.add_cam_effector(name, id, false, "", 0, true, power, speed)
+end
+function E.stop(id) level.remove_cam_effector(id) end
+function E.tell() actor_menu.set_msg(1, game.translate_string("ui_st_zm_f17_racing"), 4) end
+
+local bpm, last = REST, nil
+local next_beat, next_breath, told, still = 0, 0, -TELL_MS, true
+
+function rate() return bpm end
+function set(v) bpm = max(REST, min(TOP, v)) end
+
+-- What the heart is heading for.
+local GOAL = { still = REST, walk = 92, run = 138, sprint = 172 }
+function goal(pace, load, fire, blood)
+	local g = GOAL[pace]
+	if pace ~= "still" then g = g + 22 * max(0, min(1.2, load) - 0.4) end
+	return min(TOP, g + 45 * fire + 40 * max(0, 1 - blood / 100))
+end
+
+-- How far the sights move, in mil: per beat and per breath.
+function sway(b, crouched, rested)
+	local k = max(0, (b - REST) / (TOP - REST))
+	local hold = rested and 0.2 or crouched and 0.6 or 1
+	return (0.05 + 0.75 * k) * hold, (0.15 + 3.2 * k ^ 1.3) * hold
+end
+
+function breaths(b) return 13 + 27 * max(0, (b - REST) / (TOP - REST)) end      -- a minute
+
+local function calm()
+	if still then return end
+	still = true
+	E.stop(BEAT_ID)
+	E.stop(BREATH_ID)
+end
+
+function tick(now)
+	local dt = last and min(1, (now - last) / 1000) or 0
+	last = now
+	if E.down() then calm() return end
+	local g = goal(E.pace(), E.load(), E.fire(), E.blood())
+	if E.jumping() then g = max(g, 165) end
+	bpm = bpm + (g - bpm) * (1 - exp(-dt / (g > bpm and UP_S or DOWN_S * (E.crouched() and 0.75 or 1))))
+	local size = tonumber(E.cfg("strength")) or 1
+	if size <= 0 or not E.aiming() then calm() return end
+	local beat, breath = sway(bpm, E.crouched(), E.rested())
+	if now >= next_beat then
+		next_beat = now + 60000 / bpm
+		E.play(BEAT, BEAT_ID, beat * size, 1)
+	end
+	if now >= next_breath then
+		local s = 60 / breaths(bpm)
+		next_breath = now + s * 1000
+		E.play(BREATH, BREATH_ID, breath * size, BREATH_S / s)
+	end
+	still = false
+	if bpm > RACING and now - told > TELL_MS then told = now ; E.tell() end
+end
+
+local function reset() bpm, last, next_beat, next_breath, told, still = REST, nil, 0, 0, -TELL_MS, true end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f17",
+	defaults = { strength = 1 },
+	mcm_options = function()
+		return {
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f17_desc" },
+			{ id = "strength", type = "track", val = 2, min = 0, max = 2, step = 0.1, def = 1 },
+		}
+	end,
+	on_enable = function() end,
+	on_disable = function() calm() ; reset() end,
+	save = function() end,
+	load = reset,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 50, tick)
+	RegisterScriptCallback("actor_on_net_destroy", reset)
+end

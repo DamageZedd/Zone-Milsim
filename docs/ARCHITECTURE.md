@@ -47,6 +47,8 @@ docs/features/fNN.md                                                        [fea
 | f14 | `zm_f14_fires.script` | `ui_st_zm_f14.xml` | `docs/features/f14.md` |
 | f15 | `zm_f15_smoke.script` | `ui_st_zm_f15.xml` | `docs/features/f15.md` |
 | f16 | `zm_f16_report.script` | `ui_st_zm_f16.xml` | `docs/features/f16.md` |
+| f17 | `zm_f17_pulse.script` | `ui_st_zm_f17.xml` | `docs/features/f17.md` |
+| f18 | `zm_f18_databook.script` | `ui_st_zm_f18.xml` | `docs/features/f18.md` |
 
 **A feature `fNN` may create/edit only** (under `00_Core/gamedata/` unless noted):
 

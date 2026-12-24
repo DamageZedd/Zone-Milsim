@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f17_racing">
+		<text>Your heart is racing. Wait, get down or brace the weapon.</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f17">
+		<text>F17 Pulse</text>
+	</string>
+	<string id="ui_mcm_zm_f17_desc">
+		<text>Running, a heavy load, wounds and incoming fire drive your pulse up. While you aim, heartbeats and breathing move the sights; rest, crouching and bracing steady them.</text>
+	</string>
+	<string id="ui_mcm_zm_f17_strength">
+		<text>Movement of the sights</text>
+	</string>
+</string_table>

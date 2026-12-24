@@ -3,6 +3,6 @@
 	<Name>Zone Milsim</Name>
 	<Author>DamageZedd</Author>
 	<Version>0.1.0</Version>
-	<Description>Modular tactical milsim overhaul (F01-F16) for S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A. Includes AAA 3D animated devices with custom tactile audio (Kestrel 5700X, Trimble Nomad ATragMX, Vector 21 Nite LRF, 3M Peltor ComTac V, Baxter IV Saline), visual wind cues and scoped mirage drift, squad radio buddy lasing, Zone-wide trader supplies, and an in-game PDA Field Guide. Requires Modded Exes.</Description>
+	<Description>Modular tactical milsim overhaul (F01-F18) for S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A. Includes AAA 3D animated devices with custom tactile audio (Kestrel 5700X, Trimble Nomad ATragMX, Vector 21 Nite LRF, 3M Peltor ComTac V, Baxter IV Saline), visual wind cues and scoped mirage drift, squad radio buddy lasing, Zone-wide trader supplies, and an in-game PDA Field Guide. Requires Modded Exes.</Description>
 	<Groups><element>Gameplay</element></Groups>
 </fomod>

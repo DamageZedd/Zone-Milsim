@@ -51,6 +51,7 @@ Press **Milsim Boot Camp** in the main menu or the pause menu. Walk to a board a
 | 10 Night patrol | night vision, infrared strobe, friend or foe |
 | 11 Fire and smoke | mortar fire by laser and radio, hiding behind smoke |
 | 12 Final exercise | everything in one run |
+| 13 Obstacle course | shooting with a racing pulse |
 
 The last step of each lesson is a timed drill; your best time is kept.
 
@@ -212,6 +213,14 @@ The crew refuses when friends are near the target. After a mission it needs 12 h
 ### 3.10 Smoke (F15)
 
 Throw the smoke grenade between you and them, upwind. After four seconds nobody sees through it for about 40 s. They still know where you were: move.
+
+### 3.11 Pulse (F17)
+
+After a sprint your sights jump with every heartbeat. Crouch and wait, or brace the weapon: that takes most of it away. A heavy pack, wounds and incoming fire keep the pulse up.
+
+### 3.12 Data book (F18)
+
+Carry it, shoot at 150 m or more and watch the impact: distance and true elevation are written down for that rifle and ammo. With the rifle in hand choose **Read** on the book in the inventory. Dial what it says when the Nomad's battery is dead.
 
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 

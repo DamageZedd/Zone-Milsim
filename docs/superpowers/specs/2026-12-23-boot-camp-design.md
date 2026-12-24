@@ -136,7 +136,7 @@ textures were found in the vanilla archives. Own: the signs (our text) and the g
 
 The level, its spawn file and `mod_game_zm_bootcamp.ltx` are part of the repository.
 
-**Open:** the loading picture; the obstacle course has a board but no lesson.
+**Open:** nothing.
 
 ## Lessons 4 to 9 (built and played 2026-12-23)
 
@@ -201,3 +201,9 @@ switching saving off; how far away targets and people are still drawn.
   in it treating and dragging the casualty and the hit at 500 m were set by script. Weapons only mark all the time: with live fire the casualty step once began anew.
 - **Staff:** five soldiers at their posts. They are blind (`enable_vision(false)`) and take no harm, so no exercise alarms them.
 - Mortar rounds knock down every plate within 11 m.
+
+## Lesson 13, best times, loading picture (built 2026-12-23)
+
+- **13 Obstacle course:** six gates in order, then three plates 50 m east of the board; the panel shows the pulse. Played by script: placed at each gate, the plates hit with real shots, 25.6 s. Not run by hand.
+- The flag shows the best times of all lessons, by number.
+- The loading picture `intro_zm_bootcamp_1` is a shot of the gate. Not seen on screen yet.

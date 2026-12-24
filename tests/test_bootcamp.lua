@@ -25,6 +25,7 @@ do
 	E.drop = function(id) W.dropped = id end ; E.down = function(on) W.down = on end ; E.is_down = function() return W.down end ; E.time_left = function() return W.left end ; E.heal = function() end ; E.injured = function() return W.injured end
 	E.night = function(on) W.night = on end ; E.hold_fire = function() W.calm = true end ; E.night_vision = function() return W.eyes end ; E.looks_at = function(id) return W.looks == id end ; E.heat = function() return W.heat or 0 end
 	E.mission = function() return W.mission end ; E.end_mission = function() W.mission = nil end ; E.smoke_up = function() return W.smoke end ; E.seen_by_foe = function() return W.seen end
+	E.pulse = function() return 160 end
 	E.tidy = function() W.night = false ; W.tidy = W.tidy + 1 ; W.mate, W.foes = nil, 0 end
 	local function go(ms) for _ = 1, ms / 100 do now = now + 100 ; C.tick(now) end end
 	local function near(id) local s = C.station(id) ; at = { s.x, s.z } ; go(1000) end
@@ -146,6 +147,13 @@ do
 		go(300) ; W.at = { -34, -30 } ; go(200) ; C.event("npc_revived", 9) ; go(1800) ; on_step(4) ; C.event("camp_hit", { dist = 500, zone = "head" }) ; go(1800) ; on_step(5)
 		for _ = 1, 2 do C.event("camp_hit", { dist = 400, zone = "torso", blast = true }) end ; go(1800) ; on_step(6) ; at = { -176, 1 } ; go(1800) ; assert(C.current() == nil and best.final > 20, tostring(best.final))
 		local f = C.frame() ; assert(#f.lines == 4, #f.lines) ; W.eyes = nil
+	end)
+	T.test("camp: obstacle course: gates in order, then the plates", function()
+		begin("course") ; item = { section = function() return C.current().ctx.rifle end, id = function() return 6 end } ; go(500) ; on_step(1) ; at = { -89, -116 } ; go(1800) ; on_step(2)
+		at = { -92, -101.5 } ; go(300) ; assert(C.current().ctx.n == 0, "a gate left out") ; C.event("camp_hit", { dist = "course", zone = "torso" }) ; assert(C.current().ctx.n == 0, "run first")
+		for _, g in ipairs({ { -92, -110 }, { -92, -101.5 }, { -89.3, -95 }, { -92, -88.5 }, { -84.5, -85 }, { -84, -77 } }) do at = g ; go(200) end ; assert(C.current().ctx.n == 6, C.current().ctx.n)
+		for _ = 1, 3 do C.event("camp_hit", { dist = "course", zone = "torso" }) end ; go(2000) ; assert(best.course)
+		at = { 500, 500 } ; go(9000) ; at = { -76, 34 } ; go(200) ; assert(#C.frame().lines == 7 and C.frame().title == "st_times", "times by the flag") ; at = { 500, 500 } ; go(200) ; assert(C.frame() == nil)
 	end)
 	T.test("camp: way in saves first, way back disconnects first", function()
 		local M = H.load_script("zm_bootcamp_menu") ; local E, cmd, back, files = M.E, {}, nil, { ["zm_bootcamp\\level"] = true, ["zm_camp\\zm_bootcamp.spawn"] = true }

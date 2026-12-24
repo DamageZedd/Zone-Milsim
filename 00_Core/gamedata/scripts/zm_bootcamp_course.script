@@ -142,6 +142,7 @@ function E.mission() return zm_f14_fires.current() ~= nil end
 function E.end_mission() zm_f14_fires.cancel() end
 function E.smoke_up() return #zm_f15_smoke.list() > 0 end
 function E.seen_by_foe() return zm_bootcamp_people.foe_sees() end
+function E.pulse() return zm_core.enabled("f17") and math.floor(zm_f17_pulse.rate() + 0.5) or 0 end
 function E.heat(id) return zm_f12_weapons.get_heat(id) end
 function E.tidy() zm_bootcamp_people.clear() ; E.end_mission() ; E.night(false) ; E.heal() end
 
@@ -275,6 +276,9 @@ local function SHELLS(text, need, pick)
 		on = { camp_hit = function(ctx, e) if e.blast and e.dist == ctx.row then ctx.n = ctx.n + 1 ; ctx.say = fmt(E.gt("hit"), e.dist, E.gt("blast")) end end } }
 end
 local function there(x, z, r) local a, b = E.me() return (a - x) ^ 2 + (b - z) ^ 2 < r * r end
+
+-- The way over the obstacle course: x, z, how near one has to come.
+local GATES = { { -92, -110, 1.6 }, { -92, -101.5, 1.8 }, { -89.3, -95, 1.3 }, { -92, -88.5, 1.8 }, { -84.5, -85, 1.8 }, { -84, -77, 2.5 } }
 
 local POST = { -91, -42.5 }
 local NIGHT_EYES = { "device_torch_nv_2", "device_torch_nv_1", "device_torch_nv_3" }
@@ -555,6 +559,21 @@ STATIONS = {
 		SHELLS("x_fires", 2, function() return 400 end),
 		{ text = "x_gate", start = function() E.only(nil) end, test = function() return there(-176, 0, 6) end },
 	} },
+	{ id = "course", x = -94, z = -76.5, gear = function(ctx) ctx.rifle = short_gun() return ctx.rifle ~= nil end, steps = {
+		{ text = "o_start", start = function() E.only(function() return false end) end, test = function(ctx) return rifle(ctx) ~= nil and there(-89, -115.8, 2.5) end },
+		{ text = "drill_course", need = #GATES + 3,
+			args = function(ctx) return ctx.n < #GATES and E.gt("g" .. ctx.n + 1) or fmt(E.gt("g7"), E.pulse()) end,
+			start = function(ctx) ctx.n = 0 end,
+			test = function(ctx)
+				local g = GATES[ctx.n + 1]
+				if g and there(g[1], g[2], g[3]) then
+					ctx.n = ctx.n + 1
+					if ctx.n == #GATES then E.only(function(t) return t.dist == "course" end) end
+				end
+				return ctx.n
+			end,
+			on = { camp_hit = function(ctx, e) if e.dist == "course" and ctx.n >= #GATES then ctx.n = ctx.n + 1 ; ctx.say = E.gt(e.zone) end end } },
+	} },
 }
 for _, s in ipairs(STATIONS) do s.steps[#s.steps].drill = true end
 
@@ -627,11 +646,31 @@ local function advance(now)
 	if r == true or type(r) == "number" and r >= (s.need or 1) then run.passed = now ; run.took[run.i] = (now - run.t) / 1000 end
 end
 
+-- By the flag hangs the list of best times.
+local FLAG = { -76, 35 }
+local function times()
+	local t, row, all = {}, nil, {}
+	for i, s in ipairs(STATIONS) do
+		local name = E.gt("st_" .. s.id)
+		all[i] = { id = s.id, name = name, n = tonumber(name:match("^%d+")) or i }
+	end
+	table.sort(all, function(a, b) return a.n < b.n end)
+	for _, s in ipairs(all) do
+		local b = tonumber(E.best(s.id))
+		local e = fmt("%s  %s", s.name, b and fmt("%.1f s", b) or E.gt("no_time"))
+		if row then t[#t + 1] = row .. "        " .. e ; row = nil else row = e end
+	end
+	t[#t + 1] = row
+	return t
+end
+
+local by_flag = false
 function tick(now)
 	if E.busy() then return end
 	if note and now >= note.t_end then note = nil end
 	local x, z = E.me()
 	close_to = nil
+	by_flag = (FLAG[1] - x) ^ 2 + (FLAG[2] - z) ^ 2 < 9
 	for _, s in ipairs(STATIONS) do
 		if (s.x - x) ^ 2 + (s.z - z) ^ 2 < TALK_M ^ 2 then close_to = s end
 	end
@@ -676,6 +715,7 @@ function frame()
 		return f
 	end
 	if note then return { title = note.title, lines = { note.line, unpack(note.more or {}) } } end
+	if by_flag then return { title = E.gt("st_times"), lines = times() } end
 	if close_to then
 		local best = tonumber(E.best(close_to.id))
 		return { title = E.gt("st_" .. close_to.id), lines = { E.gt("about_" .. close_to.id), "[" .. E.use_key() .. "] " .. E.gt("begin") .. (best and "   " .. fmt(E.gt("best"), best) or "") } }
@@ -754,6 +794,6 @@ function begin()
 	zm_core.tick("core", 100, function(now)
 		local ok, err = pcall(tick, now)
 		if not ok then zm_core.log("camp", "lesson stopped: %s", tostring(err)) ; pcall(stop) ; run = nil end
-		zm_bootcamp_ui.show(run ~= nil or note ~= nil or close_to ~= nil, frame)
+		zm_bootcamp_ui.show(run ~= nil or note ~= nil or close_to ~= nil or by_flag, frame)
 	end)
 end

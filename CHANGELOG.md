@@ -9,9 +9,14 @@ All notable changes to **Zone Milsim** are documented in this file.
 - **Smoke that hides (F15):** the game's smoke grenade now hides what is behind it, from enemies and companions. It lies along the wind for 40 s. Some traders sell it.
 - **After-action report (F16):** when a fight is over a page shows rounds and hits, longest hit, enemies down, time spent bleeding, hits on friends, who saved you, and what to train.
 
+### Added: pulse and data book
+- **Pulse (F17):** running, load, wounds and incoming fire drive it up, and while you aim each heartbeat and breath moves the sights. Rest, crouch or brace the weapon.
+- **Data book (F18):** a notebook that writes down the true elevation of every shot whose impact was seen. Read it with the rifle in hand; it needs no battery.
+
 ### Added: Milsim Boot Camp
+- Lesson 13 Obstacle course: a run over the course, then three plates at 50 m with a racing pulse. Your best times hang by the flag. The camp has a loading picture.
 - Lesson 11 Fire and smoke, lesson 12 Final exercise: one run through the camp against the clock, with a report of its parts. Five soldiers now live in the camp.
-- A training camp on a map of its own, reached from the main menu and the pause menu, with twelve lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol, fire and smoke, final exercise. The map is part of the download (about 60 MB unpacked).
+- A training camp on a map of its own, reached from the main menu and the pause menu, with thirteen lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol, fire and smoke, final exercise, obstacle course. The map is part of the download (about 60 MB unpacked).
 
 ### Changed: every device has a job
 - **Kestrel** is the only source of wind and air. It measures while you hold it; the last reading stays and gets old. Its own solution uses the rifle's book speed.

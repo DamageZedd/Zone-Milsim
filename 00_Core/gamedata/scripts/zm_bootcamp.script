@@ -152,6 +152,9 @@ PAPERS = {
 -- Targets on a rail: metres down the range, z.
 MOVERS = { { 150, -8 }, { 250, -8 } }
 
+-- Plates at the end of the obstacle course, 50 m from its board.
+COURSE = { { -34, -72 }, { -34, -76 }, { -34, -80 } }
+
 -- Kill house: places for steel men and for green friends, seen from its middle, and the point each one faces.
 HOUSE = { x = -120, z = -92, floor = 0.11 }
 FOES = { { -12.5, -4, -11.4, -9 }, { -7.6, -8.6, -11, -5 }, { -4.6, -8.8, -5, -5.5 }, { 2.6, -3.4, -5, -5.5 }, { 12.6, -8.8, 5, -7.5 }, { 13, -0.2, 0, -0.2 },
@@ -177,6 +180,7 @@ local function targets()
 				stand(data.targets, section, HOUSE.x + q[1], HOUSE.z + q[2], math.deg(math.atan2(q[1] - q[3], q[4] - q[2])), HOUSE.floor, "house", kind)
 			end
 		end
+		for _, q in ipairs(COURSE) do stand(data.targets, "zm_camp_target", q[1], q[2], 90, 0.05, "course") end
 		room(FOES, "zm_camp_target")
 		room(FRIENDS, "zm_camp_friend", "friend")
 	end

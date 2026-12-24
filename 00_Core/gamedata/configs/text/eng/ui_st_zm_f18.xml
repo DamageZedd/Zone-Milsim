@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f18_book">
+		<text>Rifle data book</text>
+	</string>
+	<string id="ui_st_zm_f18_book_descr">
+		<text>A notebook for your rifles. While you carry it, every shot whose impact you or your spotter saw is written down: distance and the elevation it really took. Use it to read the page of the rifle in your hands. Needs no battery. A question mark means one shot only.</text>
+	</string>
+	<string id="ui_st_zm_f18_read">
+		<text>Read</text>
+	</string>
+	<string id="ui_st_zm_f18_title">
+		<text>Data book</text>
+	</string>
+	<string id="ui_st_zm_f18_no_gun">
+		<text>Take a rifle into your hands first.</text>
+	</string>
+	<string id="ui_st_zm_f18_empty">
+		<text>Nothing written down yet. Shoot at 150 m or more and watch where it strikes.</text>
+	</string>
+	<string id="ui_st_zm_f18_mil_up">
+		<text>elevation in mil</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f18">
+		<text>F18 Data Book</text>
+	</string>
+	<string id="ui_mcm_zm_f18_desc">
+		<text>The rifle data book writes down the true elevation of each shot whose impact was seen. Read it with Use in the inventory. Sold by traders.</text>
+	</string>
+</string_table>

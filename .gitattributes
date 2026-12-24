@@ -8,3 +8,4 @@
 *.7z binary
 *.spawn binary
 00_Core/gamedata/levels/** -text
+*.anm binary

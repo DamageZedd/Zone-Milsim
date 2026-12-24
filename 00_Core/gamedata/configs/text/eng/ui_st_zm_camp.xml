@@ -366,4 +366,43 @@
 	<string id="ui_st_zm_camp_part_x_gate">
 		<text>Gate</text>
 	</string>
+	<string id="ui_st_zm_camp_st_course">
+		<text>13  Obstacle course</text>
+	</string>
+	<string id="ui_st_zm_camp_about_course">
+		<text>A run in full kit, then three hits at 50 m with a racing pulse.</text>
+	</string>
+	<string id="ui_st_zm_camp_o_start">
+		<text>Take the short rifle. Go to the far end of the course, by the fence.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_course">
+		<text>Run!   %s</text>
+	</string>
+	<string id="ui_st_zm_camp_g1">
+		<text>Through the tyres.</text>
+	</string>
+	<string id="ui_st_zm_camp_g2">
+		<text>Over the three logs.</text>
+	</string>
+	<string id="ui_st_zm_camp_g3">
+		<text>Between the lanes, past the wire.</text>
+	</string>
+	<string id="ui_st_zm_camp_g4">
+		<text>Behind the high wall on the left.</text>
+	</string>
+	<string id="ui_st_zm_camp_g5">
+		<text>Over to the beam on the right and past it.</text>
+	</string>
+	<string id="ui_st_zm_camp_g6">
+		<text>Around the net to the board.</text>
+	</string>
+	<string id="ui_st_zm_camp_g7">
+		<text>Three plates at 50 m to the right of the board. Your pulse: %d. Kneel, breathe, shoot.</text>
+	</string>
+	<string id="ui_st_zm_camp_st_times">
+		<text>Best times</text>
+	</string>
+	<string id="ui_st_zm_camp_no_time">
+		<text>-</text>
+	</string>
 </string_table>

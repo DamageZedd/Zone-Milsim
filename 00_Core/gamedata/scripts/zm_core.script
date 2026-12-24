@@ -34,6 +34,8 @@ FEATURES = {
 	{ id = "f14", module = "zm_f14_fires" },
 	{ id = "f15", module = "zm_f15_smoke" },
 	{ id = "f16", module = "zm_f16_report" },
+	{ id = "f17", module = "zm_f17_pulse" },
+	{ id = "f18", module = "zm_f18_databook" },
 }
 
 LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }

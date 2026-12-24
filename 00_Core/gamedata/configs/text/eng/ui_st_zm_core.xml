@@ -123,4 +123,16 @@
 	<string id="ui_mcm_zm_core_f16_enabled_desc">
 		<text>A summary after each fight.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f17_enabled">
+		<text>F17 Pulse</text>
+	</string>
+	<string id="ui_mcm_zm_core_f17_enabled_desc">
+		<text>A fast pulse moves the sights.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f18_enabled">
+		<text>F18 Data book</text>
+	</string>
+	<string id="ui_mcm_zm_core_f18_enabled_desc">
+		<text>A notebook of the true elevations of your rifles.</text>
+	</string>
 </string_table>
