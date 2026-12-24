@@ -1,0 +1,201 @@
+--[[
+	Zone Milsim - F16 After-action report (zm_f16_report)
+	Watches a fight and sums it up when it is over: a message that also stays in the PDA's log.
+	Design: docs/features/f16.md
+--]]
+
+local FID = "f16"
+local QUIET_MS = 25000             -- no contact for this long: the fight is over
+local OPENING_MS = 20000           -- shots fired this long before the first contact still belong to it
+local BLAST_MS, BLAST_M = 10000, 30
+local SAME_MS = 40                 -- the mod's bullet and the engine's report the same hit
+local PAGE_MS = 15000
+
+local floor, fmt = math.floor, string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f16_" .. id) end
+function E.bleeding()
+	for _, r in pairs(zm_core.get_limbs(0) or {}) do
+		if type(r) == "table" and (tonumber(r.bleed) or 0) > 0 then return true end
+	end
+	return false
+end
+function E.alive(id) local o = level.object_by_id(id) return o ~= nil and o:alive() end
+-- Living enemies within the reach of a strike.
+function E.near(x, z)
+	local t = {}
+	for _, id in ipairs(db.OnlineStalkers or {}) do
+		local o = id ~= 0 and level.object_by_id(id)
+		if o and o:alive() and o:relation(db.actor) == game_object.enemy then
+			local p = o:position()
+			if (p.x - x) ^ 2 + (p.z - z) ^ 2 < BLAST_M ^ 2 then t[id] = true end
+		end
+	end
+	return t
+end
+function E.name(id) local o = level.object_by_id(id) return o and o:character_name() or "?" end
+-- distance to a living creature that is no friend, else nil
+function E.enemy(id)
+	local o = level.object_by_id(id)
+	if not o or not (IsStalker(o) or IsMonster(o)) or not o:alive() or zm_core.is_companion(id) then return nil end
+	return zm_core.dist(o:position(), db.actor:position())
+end
+local page = nil                   -- on screen: { title, lines, t_end }
+function frame() return page end
+function E.show(title, l)
+	db.actor:give_game_news(title, table.concat(l, "\\n"), "ui_inGame2_PD_Lider", 0, 18000)
+	page = { title = title, lines = l, t_end = E.now() + PAGE_MS }
+	zm_bootcamp_ui.show(true, frame)
+end
+local function close() if page then page = nil ; zm_bootcamp_ui.show(false, frame) end end
+
+local fight, openers, blasts = nil, {}, {}
+
+local function fresh(now)
+	return { t = now, last = now, shots = 0, hits = 0, far = 0, kills = 0, squad = 0, friends = 0, wounds = 0, bleed = nil, bleed_ms = 0, downs = 0, helped = {}, mortar = 0 }
+end
+local function touch()
+	local now = E.now()
+	if not fight then
+		fight = fresh(now)
+		for _, t in ipairs(openers) do if now - t < OPENING_MS then fight.shots = fight.shots + 1 ; fight.t = math.min(fight.t, t) end end
+	end
+	fight.last = now
+	return fight
+end
+function current() return fight end
+
+local function clock(ms) local s = floor(ms / 1000 + 0.5) return fmt("%d:%02d", floor(s / 60), s % 60) end
+
+-- The lines of the report, and what to train.
+function lines(f)
+	local t = {}
+	local function add(id, ...) t[#t + 1] = fmt(E.gt(id), ...) end
+	add("time", clock(f.last - f.t))
+	if f.shots > 0 then
+		add("shots", f.shots, f.hits, floor(100 * math.min(f.hits, f.shots) / f.shots + 0.5))
+		if f.hits > 0 then add("far", floor(f.far + 0.5)) end
+	end
+	if f.kills + f.squad > 0 then add("kills", f.kills, f.squad) end
+	if f.mortar > 0 then add("mortar", f.mortar) end
+	if f.friends > 0 then add("friends", f.friends) end
+	if f.wounds > 0 then add("wounds", f.wounds) end
+	if f.bleed_ms > 0 then add("bleeding", clock(f.bleed_ms)) end
+	if f.downs > 0 then add("downs", f.downs) end
+	local h = {}
+	for who, n in pairs(f.helped) do h[#h + 1] = who .. (n > 1 and " (" .. n .. ")" or "") end
+	table.sort(h)
+	if #h > 0 then add("helped", table.concat(h, ", ")) end
+	local advice = f.friends > 0 and "train_friends" or f.bleed_ms > 45000 and "train_aid" or f.shots >= 20 and f.hits / f.shots < 0.15 and "train_range" or f.downs > 0 and "train_cover" or "train_none"
+	t[#t + 1] = E.gt(advice)
+	return t
+end
+
+local function finish()
+	local f = fight
+	fight, openers = nil, {}
+	if f.hits + f.kills + f.squad + f.wounds + f.downs + f.friends == 0 then return end
+	local l = lines(f)
+	E.show(E.gt("title"), l)
+	zm_core.emit("f16_report", f, l)
+end
+
+local counted = {}                 -- [id] = true: dead and in a report already
+local function credit(id, who)
+	if counted[id] then return end
+	if who ~= 0 and not (who and zm_core.is_companion(who)) then return end
+	counted[id] = true
+	local f = touch()
+	if who == 0 then f.kills = f.kills + 1 else f.squad = f.squad + 1 end
+end
+local function death(victim, who)
+	if zm_core.enabled(FID) and victim then credit(victim:id(), who and who:id()) end
+end
+-- Whoever dies near a strike soon after it is the player's: the engine names the shell as the killer, or nobody.
+local function check_blasts(now)
+	for i = #blasts, 1, -1 do
+		local q = blasts[i]
+		for id in pairs(q.near) do
+			if not E.alive(id) then
+				q.near[id] = nil
+				credit(id, 0)
+			end
+		end
+		if now - q.t > BLAST_MS then table.remove(blasts, i) end
+	end
+end
+
+function tick(now)
+	check_blasts(now)
+	if page and (now >= page.t_end or fight) then close() end
+	for i = #openers, 1, -1 do if now - openers[i] > OPENING_MS then table.remove(openers, i) end end
+	local f = fight
+	if not f then return end
+	local b = E.bleeding()
+	if b then
+		f.bleed = f.bleed or now
+		f.last = now
+	elseif f.bleed then
+		f.bleed_ms, f.bleed = f.bleed_ms + now - f.bleed, nil
+	end
+	if zm_core.is_actor_downed() then f.last = now end
+	if now - f.last >= QUIET_MS then finish() end
+end
+
+local function shot()
+	if not zm_core.enabled(FID) then return end
+	if fight then fight.shots = fight.shots + 1 else openers[#openers + 1] = E.now() end
+end
+local last_hit = { t = 0 }
+local function strike(b)
+	if b.parent_id ~= 0 or not zm_core.enabled(FID) then return end
+	local id = tonumber(b.target_id)
+	local d = id and id > 0 and id < 65535 and E.enemy(id)
+	if not d then return end
+	local f, now = touch(), E.now()
+	if last_hit.id == id and now - last_hit.t < SAME_MS then return end
+	last_hit = { id = id, t = now }
+	f.hits, f.far = f.hits + 1, math.max(f.far, d)
+end
+local function helped(name) local f = fight if f then f.helped[name] = (f.helped[name] or 0) + 1 end end
+
+local function reset()
+	fight, openers, blasts, counted = nil, {}, {}, {}
+	close()
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f16",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f16_desc" } } end,
+	on_enable = function() end,
+	on_disable = reset,
+	save = function() end,
+	load = reset,
+}
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_weapon_fired", shot)
+	RegisterScriptCallback("bullet_on_impact", strike)
+	RegisterScriptCallback("npc_on_death_callback", death)
+	RegisterScriptCallback("monster_on_death_callback", death)
+	RegisterScriptCallback("actor_on_net_destroy", function() reset() ; zm_bootcamp_ui.reset() end)
+	RegisterScriptCallback("actor_on_hit_callback", function(amount, _, who)
+		if zm_core.enabled(FID) and (tonumber(amount) or 0) > 0 and who and who:id() ~= 0 and (IsStalker(who) or IsMonster(who)) then local f = touch() ; f.wounds = f.wounds + 1 end
+	end)
+	zm_core.on("contact_spotted", touch, FID)
+	zm_core.on("suppressed", touch, FID)
+	zm_core.on("friendly_fire", function() local f = touch() ; f.friends = f.friends + 1 end, FID)
+	zm_core.on("actor_downed", function() local f = touch() ; f.downs = f.downs + 1 end, FID)
+	zm_core.on("f03_revived", function(id) helped(E.name(id)) end, FID)
+	zm_core.on("npc_revived", function() if fight then helped(E.gt("you")) end end, FID)
+	zm_core.on("f14_splash", function(e)
+		local now = E.now()
+		if fight then fight.mortar = fight.mortar + 1 end
+		blasts[#blasts + 1] = { t = now, near = E.near(e.x, e.z) }
+	end, FID)
+	zm_core.tick(FID, 1000, tick)
+end

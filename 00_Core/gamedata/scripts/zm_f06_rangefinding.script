@@ -248,6 +248,12 @@ local function beam_range(max_m)
 	local f = dev.cam_dir
 	local h = math.sqrt(f.x * f.x + f.z * f.z)
 	if h < 0.1 then return trace_range(max_m) end
+	local dust = zm_core.enabled("f14") and type(_G.zm_f14_fires) == "table" and zm_f14_fires.dust_range(dev.cam_pos, f)
+	if dust and dust <= max_m then
+		local solid = trace_range(max_m)
+		-- a berm in front hides the foot of the column, not the column: only what stands across the view itself is in the way
+		return solid and solid < dust - 2 and solid or dust
+	end
 	for _, b in ipairs(BEAM) do
 		local r, u = b[1] / 1000, b[2] / 1000
 		local ok, d = pcall(function()

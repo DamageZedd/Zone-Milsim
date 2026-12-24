@@ -105,4 +105,22 @@
 	<string id="ui_mcm_zm_core_debug_desc">
 		<text>Write detailed [ZM] lines to the game log.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f14_enabled">
+		<text>F14 Call for fire</text>
+	</string>
+	<string id="ui_mcm_zm_core_f14_enabled_desc">
+		<text>Mortar fire called with the Vector 21 and the radio.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f15_enabled">
+		<text>F15 Smoke that hides</text>
+	</string>
+	<string id="ui_mcm_zm_core_f15_enabled_desc">
+		<text>Nobody sees through a smoke grenade's cloud.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f16_enabled">
+		<text>F16 After-action report</text>
+	</string>
+	<string id="ui_mcm_zm_core_f16_enabled_desc">
+		<text>A summary after each fight.</text>
+	</string>
 </string_table>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f16_title">
+		<text>After-action report</text>
+	</string>
+	<string id="ui_st_zm_f16_you">
+		<text>you</text>
+	</string>
+	<string id="ui_st_zm_f16_time">
+		<text>Duration %s</text>
+	</string>
+	<string id="ui_st_zm_f16_shots">
+		<text>Rounds fired %d, hits %d (%d %%)</text>
+	</string>
+	<string id="ui_st_zm_f16_far">
+		<text>Longest hit %d m</text>
+	</string>
+	<string id="ui_st_zm_f16_kills">
+		<text>Enemies down: %d by you, %d by your squad</text>
+	</string>
+	<string id="ui_st_zm_f16_mortar">
+		<text>Mortar rounds %d</text>
+	</string>
+	<string id="ui_st_zm_f16_friends">
+		<text>Hits on friends: %d</text>
+	</string>
+	<string id="ui_st_zm_f16_wounds">
+		<text>Hits taken %d</text>
+	</string>
+	<string id="ui_st_zm_f16_bleeding">
+		<text>Bled for %s</text>
+	</string>
+	<string id="ui_st_zm_f16_downs">
+		<text>Went down %d times</text>
+	</string>
+	<string id="ui_st_zm_f16_helped">
+		<text>Saved by: %s</text>
+	</string>
+	<string id="ui_st_zm_f16_train_friends">
+		<text>Train: 7 Kill house, 10 Night patrol</text>
+	</string>
+	<string id="ui_st_zm_f16_train_aid">
+		<text>Train: 8 Aid post</text>
+	</string>
+	<string id="ui_st_zm_f16_train_range">
+		<text>Train: 2 Firing range</text>
+	</string>
+	<string id="ui_st_zm_f16_train_cover">
+		<text>Train: 6 Squad lane, 11 Fire and smoke</text>
+	</string>
+	<string id="ui_st_zm_f16_train_none">
+		<text>Well done.</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f16">
+		<text>F16 After-Action Report</text>
+	</string>
+	<string id="ui_mcm_zm_f16_desc">
+		<text>When a fight is over a message sums it up: rounds and hits, longest hit, time until the bleeding stopped, hits on friends, who saved whom, and what to train. It stays in the PDA's log.</text>
+	</string>
+</string_table>

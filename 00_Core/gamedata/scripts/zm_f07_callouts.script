@@ -508,6 +508,7 @@ function calls_hit(target_id) return cfg("call_hits") and zm_core.enabled(FID) a
 local function on_key_press(dik)
 	if not zm_core.enabled(FID) then return end
 	if dik == tonumber(cfg("key_suppress") or DEFAULT_KEY_SUPPRESS) then
+		if zm_core.enabled("f14") and zm_f14_fires.call() then return end      -- through the Vector 21 the order goes to the mortar crew
 		order_suppressive_fire()
 	end
 end

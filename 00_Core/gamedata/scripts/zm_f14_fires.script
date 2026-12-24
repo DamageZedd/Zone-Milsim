@@ -1,0 +1,291 @@
+--[[
+	Zone Milsim - F14 Call for fire (zm_f14_fires)
+	A mortar crew on the radio. Look through the Vector 21, lase the target, press the order key (the one of
+	F07): the crew fires one round, which lands off. Lase the place where it struck and press again: the correction
+	goes out ("right 40, add 60"). Lase nothing new, or a strike close to the target, and the key orders fire for effect.
+	Needs the radio, open sky and money; the crew then has to wait for new rounds.
+	Design: docs/features/f14.md
+--]]
+
+local FID = "f14"
+local RADIO, SHELL = "zm_f07_radio", "zm_f14_shell"
+local LASE_MS = 60000              -- a target lased longer ago is not taken
+local LAY_MS, FLY_MS, SPLASH_MS, READY_MS = 5000, 13000, 5000, 2500
+local WAIT_MS = 120000             -- without an order the crew ends the mission
+local TOO_CLOSE_M, CLOSE_M, CONFIRM_MS = 60, 150, 8000
+local FAR_M = 500                  -- farther away no strike could be seen and corrected
+local FRIENDS_M = 40
+local GOOD_M = 25                  -- a strike this near the target needs no correction
+local EFFECT_N = 6
+
+local floor, sqrt, max, sin, cos, pi = math.floor, math.sqrt, math.max, math.sin, math.cos, math.pi
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f14_" .. id) end
+function E.cfg(k) return zm_core.cfg(FID, k) end
+function E.random() return math.random() end
+function E.me() local p = db.actor:position() return p.x, p.z end
+function E.looking() return zm_core.enabled("f06") and zm_f06_rangefinding.looking() end
+function E.radio() return db.actor:object(RADIO) ~= nil end
+function E.outdoors() return not level_weathers.bLevelUnderground end
+function E.camp() return zm_bootcamp.here() end
+function E.money() return db.actor:money() end
+function E.pay(n) db.actor:give_money(-n) end
+function E.hours() return game.get_game_time():diffSec(level.get_start_time()) / 3600 end
+function E.say(text)
+	actor_menu.set_msg(1, text, 5)
+	if not zm_bootcamp.here() then db.actor:give_game_news(E.gt("crew"), text, "ui_inGame2_PD_Lider", 0, 5000) end
+end
+-- Somebody who is no enemy stands near the place.
+function E.friends_near(x, z)
+	for _, id in ipairs(db.OnlineStalkers or {}) do
+		local o = id ~= 0 and level.object_by_id(id)
+		if o and o:alive() and o:relation(db.actor) ~= game_object.enemy then
+			local p = o:position()
+			if (p.x - x) ^ 2 + (p.z - z) ^ 2 < FRIENDS_M ^ 2 then return true end
+		end
+	end
+	return false
+end
+function E.ground(x, y, z)
+	local up = 120
+	local q = ray_pick(vector():set(x, y + up, z), vector():set(0, -1, 0), 400, rq_target.rqtStatic, db.actor)
+	return q:query() and y + up - q:get_distance() or y
+end
+-- The shell lies ready at its place a moment before it bursts: the engine needs that time to make it.
+function E.ready(x, y, z)
+	local p = vector():set(x, y + 0.15, z)
+	local v = level.vertex_id(p)
+	if v > 16777214 then v = db.actor:level_vertex_id() end
+	local o = alife_create(SHELL, p, v, db.actor:game_vertex_id())
+	if not o then return nil end
+	alife():set_switch_online(o.id, true)
+	alife():set_switch_offline(o.id, false)
+	return o.id
+end
+-- Vanilla effects only. The rocket's is a fountain of earth as high as a house: seen up to 500 m, beyond that the engine draws none at all.
+local BURST = { { "explosions\\explosion_heli_rocket_01", 1, 0 }, { "explosions\\explosion_concrete_box", 2, 2 }, { "explosions\\effects\\expl_smoke_02", 8, 1.6 } }
+local puffs = {}
+local function play(name, x, y, z)
+	local ok, p = pcall(particles_object, name)
+	if not (ok and p) then return end
+	p:play_at_pos(vector():set(x, y, z))
+	puffs[#puffs + 1] = { p = p, t = time_global() }
+end
+function E.burst(id, x, y, z)
+	local o = id and level.object_by_id(id)
+	if o then o:explode(0) end
+	for _, b in ipairs(BURST) do
+		for i = 1, b[2] do play(b[1], x + (math.random() - 0.5) * b[3] * 2, y + (i - 1) / b[2] * b[3] * 2.5, z + (math.random() - 0.5) * b[3] * 2) end
+	end
+	E.column[#E.column + 1] = { x = x, y = y, z = z, t = time_global(), n = 0 }
+end
+E.column = {}                      -- places where dust still hangs
+function E.dust(now)
+	for i = #E.column, 1, -1 do
+		local c = E.column[i]
+		if now - c.t > (c.n < 7 and c.n * 600 or 4200 + (c.n - 7) * 1500) then
+			c.n = c.n + 1
+			for k = 1, 5 do play("explosions\\effects\\expl_smoke_02", c.x + math.random() * 3 - 1.5, c.y + k * 0.9, c.z + math.random() * 3 - 1.5) end
+			if c.n > 17 then table.remove(E.column, i) end                    -- about 20 s
+		end
+	end
+	for i = #puffs, 1, -1 do if now - puffs[i].t > 12000 then table.remove(puffs, i) end end      -- holding them keeps them alive
+end
+function E.gone(id)
+	local o = alife_object(id)
+	if o then alife_release(o) end
+end
+
+-- ----------------------------------------------------------------- the mission
+local lased = nil                  -- { x, y, z, t }: the last place lased
+local mission = nil                -- { x, y, z, ex, ez, state, t, rounds, corrected }
+local confirm = nil                -- until when a danger close target may be confirmed
+local next_hour = 0                -- game hour from which the crew has rounds again
+local spent = {}                   -- burst shells to clear away: { id, t }
+
+function current() return mission end
+function cooldown() return max(0, next_hour - E.hours()) end
+
+local function round10(x) return floor(x / 10 + 0.5) * 10 end
+
+-- From the observer's place: metres to the right and beyond that lead from `a` to `b`.
+function deviation(ox, oz, a, b)
+	local ux, uz = b.x - ox, b.z - oz
+	local l = max(1, sqrt(ux * ux + uz * uz))
+	ux, uz = ux / l, uz / l
+	local dx, dz = b.x - a.x, b.z - a.z
+	return dx * uz - dz * ux, dx * ux + dz * uz
+end
+
+local function shoot(now, n)
+	local list, t = {}, now + LAY_MS + FLY_MS
+	for i = 1, n do
+		local a, r = E.random() * 2 * pi, n > 1 and sqrt(E.random()) * 14 or 0
+		list[i] = { x = mission.x + mission.ex + cos(a) * r, z = mission.z + mission.ez + sin(a) * r, t = t }
+		t = t + 700 + E.random() * 900
+	end
+	mission.rounds, mission.shot, mission.warned = list, now + LAY_MS, false
+	mission.state = n > 1 and "effect" or "adjust"
+	mission.strike = nil
+end
+
+local function side(x) return fmt("%s %d", E.gt(x < 0 and "left" or "right"), math.abs(x)) end
+local function reach(y) return fmt("%s %d", E.gt(y < 0 and "drop" or "add"), math.abs(y)) end
+
+local function request(now)
+	if not lased or now - lased.t > LASE_MS then return E.say(E.gt("lase_first")) end
+	local ox, oz = E.me()
+	local d = sqrt((lased.x - ox) ^ 2 + (lased.z - oz) ^ 2)
+	local free = E.camp()
+	if not E.outdoors() then return E.say(E.gt("no_sky")) end
+	if not free and cooldown() > 0 then return E.say(fmt(E.gt("no_rounds"), math.ceil(cooldown()))) end
+	if d < TOO_CLOSE_M then return E.say(E.gt("too_close")) end
+	if d > FAR_M + 10 then return E.say(fmt(E.gt("too_far"), FAR_M)) end
+	if E.friends_near(lased.x, lased.z) then return E.say(E.gt("friends")) end
+	if d < CLOSE_M and not (confirm and now < confirm) then
+		confirm = now + CONFIRM_MS
+		return E.say(fmt(E.gt("danger_close"), floor(d + 0.5)))
+	end
+	confirm = nil
+	local price = free and 0 or tonumber(E.cfg("price")) or 0
+	if price > 0 then
+		if E.money() < price then return E.say(fmt(E.gt("no_money"), price)) end
+		E.pay(price)
+	end
+	if not free then next_hour = E.hours() + (tonumber(E.cfg("wait_h")) or 12) end
+	local a, r = E.random() * 2 * pi, 40 + E.random() * 40
+	mission = { x = lased.x, y = lased.y, z = lased.z, ex = cos(a) * r, ez = sin(a) * r, corrected = 0 }
+	shoot(now, 1)
+	E.say(fmt(E.gt("request"), floor(d + 0.5)))
+	zm_core.emit("f14_called", { x = mission.x, z = mission.z, dist = d })
+end
+
+local function order(now)
+	if mission.state ~= "look" then return E.say(E.gt("on_the_way")) end
+	local s = lased and lased.t > mission.struck and lased
+	if s then
+		local ox, oz = E.me()
+		local right, add = deviation(ox, oz, s, mission)
+		if sqrt(right * right + add * add) > GOOD_M then
+			right, add = round10(right), round10(add)
+			local ux, uz = mission.x - ox, mission.z - oz
+			local l = max(1, sqrt(ux * ux + uz * uz))
+			ux, uz = ux / l, uz / l
+			mission.ex = mission.ex + ux * add + uz * right + (E.random() - 0.5) * 14
+			mission.ez = mission.ez + uz * add - ux * right + (E.random() - 0.5) * 14
+			mission.corrected = mission.corrected + 1
+			shoot(now, 1)
+			E.say(fmt(E.gt("correction"), side(right), reach(add)))
+			zm_core.emit("f14_corrected", right, add)
+			return
+		end
+	end
+	shoot(now, EFFECT_N)
+	E.say(E.gt("for_effect"))
+	zm_core.emit("f14_effect")
+end
+
+-- The order key was pressed. True: it was meant for the crew.
+function call()
+	if not E.looking() then return false end
+	if not E.radio() then E.say(E.gt("no_radio")) return true end
+	local now = E.now()
+	if mission then order(now) else request(now) end
+	return true
+end
+
+local function finish(id)
+	mission = nil
+	if id then E.say(E.gt(id)) end
+	zm_core.emit("f14_done")
+end
+
+function cancel() if mission then finish() end end
+
+function tick(now)
+	E.dust(now)
+	for i = #spent, 1, -1 do
+		if now - spent[i].t > 8000 then E.gone(spent[i].id) ; table.remove(spent, i) end
+	end
+	local m = mission
+	if not m then return end
+	if m.state == "look" then
+		if now - m.struck > WAIT_MS then finish("ended") end
+		return
+	end
+	if m.shot and now >= m.shot then m.shot = nil ; E.say(E.gt("shot")) end
+	local first = m.rounds[1]
+	if first and not m.warned and now >= first.t - SPLASH_MS then m.warned = true ; E.say(E.gt("splash")) end
+	for _, r in ipairs(m.rounds) do
+		if not r.made and now >= r.t - READY_MS then
+			r.made = true
+			r.y = E.ground(r.x, m.y, r.z)
+			r.id = E.ready(r.x, r.y, r.z)
+		end
+	end
+	while m.rounds[1] and now >= m.rounds[1].t do
+		local r = table.remove(m.rounds, 1)
+		if r.id then spent[#spent + 1] = { id = r.id, t = now } end
+		zm_core.emit("f14_splash", { x = r.x, y = r.y or m.y, z = r.z, off = sqrt((r.x - m.x) ^ 2 + (r.z - m.z) ^ 2), effect = m.state == "effect" })
+		E.burst(r.id, r.x, r.y or m.y, r.z)
+	end
+	if #m.rounds == 0 then
+		if m.state == "effect" then finish("complete") else m.state, m.struck = "look", now end
+	end
+end
+
+-- The dust of a strike throws the laser back. Distance along the view, nil when it misses the column.
+local DUST_R, DUST_H = 3.5, 14
+function dust_range(p, d)
+	local h2 = d.x * d.x + d.z * d.z
+	local best
+	for _, c in ipairs(E.column) do
+		local k = h2 > 0 and ((c.x - p.x) * d.x + (c.z - p.z) * d.z) / h2 or 0
+		local y = p.y + d.y * k - c.y
+		if k > 0 and y > -1 and y < DUST_H and (p.x + d.x * k - c.x) ^ 2 + (p.z + d.z * k - c.z) ^ 2 < DUST_R ^ 2 and (not best or k < best) then best = k end
+	end
+	return best
+end
+
+-- What the key does now, for a short line on screen while the Vector 21 is up; nil: nothing.
+function hint()
+	if not E.looking() or not E.radio() then return nil end
+	local m, now = mission, E.now()
+	if not m then return lased and now - lased.t < LASE_MS and "h_call" or nil end
+	if m.state ~= "look" then return nil end
+	if not (lased and lased.t > m.struck) then return "h_lase" end
+	local ox, oz = E.me()
+	local a, b = deviation(ox, oz, lased, m)
+	return sqrt(a * a + b * b) > GOOD_M and "h_correct" or "h_effect"
+end
+
+local function reset() lased, mission, confirm, spent, puffs, E.column = nil, nil, nil, {}, {}, {} end
+
+-- ----------------------------------------------------------------- contract
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f14",
+	defaults = { price = 15000, wait_h = 12 },
+	mcm_options = function()
+		return {
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f14_desc" },
+			{ id = "price", type = "track", val = 2, min = 0, max = 60000, step = 1000, def = 15000 },
+			{ id = "wait_h", type = "track", val = 2, min = 0, max = 72, step = 1, def = 12 },
+		}
+	end,
+	on_enable = function() end,
+	on_disable = reset,
+	save = function(t) t.next_hour = next_hour end,
+	load = function(t) reset() ; next_hour = type(t) == "table" and tonumber(t.next_hour) or 0 end,
+}
+
+function on_game_start()
+	zm_core.on("vector21_lased", function(e)
+		if type(e) == "table" and e.pos then lased = { x = e.pos.x, y = e.pos.y, z = e.pos.z, t = E.now() } end
+	end, FID)
+	zm_core.tick(FID, 100, tick)
+	RegisterScriptCallback("actor_on_net_destroy", reset)
+end

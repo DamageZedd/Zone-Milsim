@@ -492,6 +492,12 @@ local function step(t)
 	end
 end
 
+-- Through the Vector 21: what the order key says to the mortar crew.
+local function fires_hint()
+	local id = zm_core.enabled("f14") and mod("zm_f14_fires") and zm_f14_fires.hint()
+	return id and "[" .. (key_name(zm_core.cfg("f07", "key_suppress")) or "?") .. "] " .. game.translate_string("ui_st_zm_f14_" .. id) or nil
+end
+
 -- The line at the lower centre and, while treating, how far it is (0..1).
 local function bottom(at_dot)
 	if act and act.kind == "drag" then return D().phase() ~= "release" and tap_text(gt("let_go")) or nil end
@@ -499,7 +505,7 @@ local function bottom(at_dot)
 	if job and job.id ~= 0 and not at_dot then
 		return game.translate_string("ui_st_zm_f02_kind_" .. job.kind), T().progress()
 	end
-	return hint and hint.text
+	return hint and hint.text or fires_hint()
 end
 
 -- Everything on screen this frame, in 1024x768. Only the dots are worked out every frame.

@@ -297,4 +297,73 @@
 	<string id="ui_st_zm_camp_barrel_cool">
 		<text>Hot barrel: shots spread up to twice as wide, and the air shimmers when you aim.\nHold your fire until it has cooled to 45. Now: %.0f.</text>
 	</string>
+	<string id="ui_st_zm_camp_st_fires">
+		<text>11  Fire and smoke</text>
+	</string>
+	<string id="ui_st_zm_camp_about_fires">
+		<text>Call mortar fire with the laser and the radio, and hide behind smoke.</text>
+	</string>
+	<string id="ui_st_zm_camp_st_final">
+		<text>12  Final exercise</text>
+	</string>
+	<string id="ui_st_zm_camp_about_final">
+		<text>One run through the whole camp against the clock: night street, casualty, long shot, fire mission.</text>
+	</string>
+	<string id="ui_st_zm_camp_blast">
+		<text>mortar</text>
+	</string>
+	<string id="ui_st_zm_camp_f_lase">
+		<text>Take the Vector 21 into your hands and look through it: [%s]. Lase a target at 400 m: [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_f_call">
+		<text>Keep looking through it and press [%s]: the order goes to the mortar crew. They fire one round; it takes a while and lands off.</text>
+	</string>
+	<string id="ui_st_zm_camp_f_correct">
+		<text>Watch for the strike. Lase the place where it struck, then press [%s]: that sends the correction.</text>
+	</string>
+	<string id="ui_st_zm_camp_f_effect">
+		<text>The next round should land close. Within 25 m of the target [%s] orders six rounds, fire for effect.\nStill too far off: lase the strike and correct again.</text>
+	</string>
+	<string id="ui_st_zm_camp_smoke">
+		<text>An enemy on the range has seen you. Throw a smoke grenade between you and him: it needs four seconds to build up.\nNobody sees through smoke, and it drifts with the wind.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_fires">
+		<text>Drill: knock down two targets at %d m with the mortar. Lase, call [%s], correct, fire for effect.</text>
+	</string>
+	<string id="ui_st_zm_camp_x_start">
+		<text>It is 23:00. Put on the goggles and hold [%s] to switch them on. Your comrade waits at the start of the street, by board 6.</text>
+	</string>
+	<string id="ui_st_zm_camp_x_casualty">
+		<text>Your comrade is hit. Stop the bleeding, drag him into the tents of the aid post and get him up. [%s]</text>
+	</string>
+	<string id="ui_st_zm_camp_x_shot">
+		<text>Now a long shot: one hit at 500 m from the firing line. The devices are with you.</text>
+	</string>
+	<string id="ui_st_zm_camp_x_fires">
+		<text>Knock down two targets at %d m with the mortar: lase, [%s], correct, fire for effect.</text>
+	</string>
+	<string id="ui_st_zm_camp_x_gate">
+		<text>Back to the gate.</text>
+	</string>
+	<string id="ui_st_zm_camp_x_report">
+		<text>Penalties %d s. Your parts:</text>
+	</string>
+	<string id="ui_st_zm_camp_part_x_start">
+		<text>Start</text>
+	</string>
+	<string id="ui_st_zm_camp_part_drill_night">
+		<text>Street</text>
+	</string>
+	<string id="ui_st_zm_camp_part_x_casualty">
+		<text>Casualty</text>
+	</string>
+	<string id="ui_st_zm_camp_part_x_shot">
+		<text>Long shot</text>
+	</string>
+	<string id="ui_st_zm_camp_part_x_fires">
+		<text>Mortar</text>
+	</string>
+	<string id="ui_st_zm_camp_part_x_gate">
+		<text>Gate</text>
+	</string>
 </string_table>

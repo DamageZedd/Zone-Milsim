@@ -77,6 +77,7 @@ function E.place(id)
 end
 function E.move(id, x, z) zm_bootcamp_people.move(id, x, z) end
 function E.stay(on) zm_bootcamp_people.wait_here(on) end
+-- (hold: stays there; peace: he and the partner spare each other)
 function E.foe(x, z, hold, peace) return zm_bootcamp_people.foe(x, z, hold, peace) end
 function E.watch() zm_bootcamp_people.watch() end
 function E.let_go() zm_bootcamp_people.let_go() end
@@ -137,8 +138,12 @@ function E.looks_at(id)               -- within 3 degrees of his chest
 	if (x * d.x + y * d.y + z * d.z) / l < 0.9986 then return false end
 	return not ray_pick(vector():set(c), vector():set(x / l, y / l, z / l), l, rq_target.rqtStatic, db.actor):query()      -- nothing in between
 end
+function E.mission() return zm_f14_fires.current() ~= nil end
+function E.end_mission() zm_f14_fires.cancel() end
+function E.smoke_up() return #zm_f15_smoke.list() > 0 end
+function E.seen_by_foe() return zm_bootcamp_people.foe_sees() end
 function E.heat(id) return zm_f12_weapons.get_heat(id) end
-function E.tidy() zm_bootcamp_people.clear() ; E.night(false) ; E.heal() end
+function E.tidy() zm_bootcamp_people.clear() ; E.end_mission() ; E.night(false) ; E.heal() end
 
 -- ----------------------------------------------------------------- helpers for the lessons
 local function gear(ctx, more)
@@ -231,9 +236,10 @@ local function covered(id)
 	local x, z = E.place(id)
 	return x ~= nil and x < -29.4 and x > -45 and z > -53.5 and z < -17
 end
-local function CASUALTY(text, up, new)
+local function CASUALTY(text, up, new, first)
 	return { text = text, args = function() return E.use_key() end,
 		start = function(ctx)
+			if first then first() end
 			ctx.lost, ctx.revived = false, false
 			if new or not (ctx.lies and ctx.lies == E.mate()) then ctx.lies = nil ; ctx.where = FALLS[E.random(1, #FALLS)] ; E.partner(ctx.where[1], ctx.where[2]) end
 		end,
@@ -261,6 +267,15 @@ local function CASUALTY(text, up, new)
 		} }
 end
 
+-- Rounds of the mortar on the plates of one row; `pick` gives the distance.
+local function SHELLS(text, need, pick)
+	return { text = text, need = need, args = function(ctx) return ctx.row, E.key("f07", "key_suppress") end,
+		start = function(ctx) ctx.n, ctx.row = 0, pick(ctx) ; E.end_mission() ; E.only(function(t) return t.dist == ctx.row end) end,
+		test = function(ctx) return ctx.n end,
+		on = { camp_hit = function(ctx, e) if e.blast and e.dist == ctx.row then ctx.n = ctx.n + 1 ; ctx.say = fmt(E.gt("hit"), e.dist, E.gt("blast")) end end } }
+end
+local function there(x, z, r) local a, b = E.me() return (a - x) ^ 2 + (b - z) ^ 2 < r * r end
+
 local POST = { -91, -42.5 }
 local NIGHT_EYES = { "device_torch_nv_2", "device_torch_nv_1", "device_torch_nv_3" }
 local STREET = { { -118, -39 }, { -109, -47 }, { -130, -51 }, { -124, -41 }, { -142, -51 }, { -136, -39 } }      -- places for the night lesson
@@ -268,6 +283,25 @@ local function street_place(ctx)      -- one nobody stands on yet
 	if #ctx.free == 0 then for i = 1, #STREET do if i ~= ctx.mine then ctx.free[#ctx.free + 1] = i end end end
 	return table.remove(ctx.free, E.random(1, #ctx.free))
 end
+
+-- Three foes in the dark street, the partner somewhere between them.
+local NIGHT = { text = "drill_night", need = 3,
+	start = function(ctx)
+		ctx.n, ctx.free = 0, {}
+		ctx.mine = E.random(1, #STREET)
+		E.move(E.mate(), STREET[ctx.mine][1], STREET[ctx.mine][2])
+	end,
+	test = function(ctx)
+		if E.foes() + ctx.n < 3 then
+			local q = STREET[street_place(ctx)]
+			E.foe(q[1], q[2], true, true)
+		end
+		return ctx.n
+	end,
+	on = { camp_tag = function(ctx, role, by_me)
+		if role == "foe" and by_me then ctx.n = ctx.n + 1 ; ctx.say = E.gt("foe_out")
+		elseif role == "partner" and by_me then ctx.penalty = ctx.penalty + 10 ; ctx.say = fmt(E.gt("friend_hit"), 10) end
+	end } }
 
 -- ----------------------------------------------------------------- the stations
 STATIONS = {
@@ -396,23 +430,7 @@ STATIONS = {
 				ctx.since = ctx.since or now
 				return now - ctx.since >= 2500
 			end },
-		{ text = "drill_night", need = 3,
-			start = function(ctx)
-				ctx.n, ctx.free = 0, {}
-				ctx.mine = E.random(1, #STREET)
-				E.move(E.mate(), STREET[ctx.mine][1], STREET[ctx.mine][2])
-			end,
-			test = function(ctx)
-				if E.foes() + ctx.n < 3 then
-					local q = STREET[street_place(ctx)]
-					E.foe(q[1], q[2], true, true)
-				end
-				return ctx.n
-			end,
-			on = { camp_tag = function(ctx, role, by_me)
-				if role == "foe" and by_me then ctx.n = ctx.n + 1 ; ctx.say = E.gt("foe_out")
-				elseif role == "partner" and by_me then ctx.penalty = ctx.penalty + 10 ; ctx.say = fmt(E.gt("friend_hit"), 10) end
-			end } },
+		NIGHT,
 	} },
 	{ id = "house", x = -101, z = -84, gear = function(ctx)
 			ctx.rifle = short_gun()
@@ -496,6 +514,47 @@ STATIONS = {
 			end,
 			on = { f12_mag_checked = function(ctx) ctx.checked = true end } },
 	} },
+	{ id = "fires", x = -17.5, z = 35, gear = function()
+			supply({ "grenade_smoke" }, 4)
+			for _, s in ipairs({ "zm_f06_lrf_pro", "zm_f07_radio" }) do if not E.has(s) then E.give(s) end end
+			return true
+		end, steps = {
+		{ text = "f_lase", args = function() return E.bind("kWPN_ZOOM"), E.bind("kWPN_FIRE") end, start = function(ctx) ctx.done = false ; E.only(function(t) return t.dist == 400 end) end,
+			test = function(ctx) return ctx.done end,
+			on = { vector21_lased = function(ctx, e) if abs((e.slant_m or 0) - 400) <= 20 then ctx.done = true else ctx.say = fmt(E.gt("wrong_range"), e.slant_m or 0) end end } },
+		{ text = "f_call", args = function() return E.key("f07", "key_suppress") end, test = function() return E.mission() end },
+		{ text = "f_correct", args = function() return E.key("f07", "key_suppress") end, start = function(ctx) ctx.done = false end, test = function(ctx) return ctx.done end,
+			on = { f14_corrected = function(ctx) ctx.done = true end, f14_effect = function(ctx) ctx.done = true end } },
+		{ text = "f_effect", args = function() return E.key("f07", "key_suppress") end, start = function(ctx) ctx.done, ctx.n = false, 0 end, test = function(ctx) return ctx.done end,
+			on = { camp_hit = function(ctx, e) if e.blast then ctx.n = ctx.n + 1 ; ctx.say = fmt(E.gt("hit"), e.dist, E.gt("blast")) end end, f14_done = function(ctx) ctx.done = true end } },
+		{ text = "smoke", start = function(ctx) ctx.since = nil ; E.training(true) ; E.foe(27, 34, true) end,
+			test = function(ctx)
+				local now = E.now()
+				if E.foes() == 0 then E.foe(27, 34, true) end
+				if not E.smoke_up() or E.seen_by_foe() then ctx.since = nil return false end
+				ctx.since = ctx.since or now
+				return now - ctx.since >= 2000
+			end },
+		SHELLS("drill_fires", 2, function() return E.random(3, 5) * 100 end),
+	} },
+	{ id = "final", x = -70, z = -14, whole = true, gear = function(ctx)
+			if not gear(ctx, { "zm_f06_lrf_pro", "zm_kestrel", "zm_ballistic_calc", "zm_f07_radio", "zm_f09_ir_strobe" }) or not short_gun() then return false end
+			for _, s in ipairs(NIGHT_EYES) do if not ctx.eyes and E.exists(s) then ctx.eyes = s end end
+			if ctx.eyes and not E.has(ctx.eyes) then E.give(ctx.eyes) ; supply({ "batteries_dead" }) end
+			return supply({ "bandage", "jgut", "medkit" }, 2)
+		end, steps = {
+		{ text = "x_start", args = function() return E.bind("kNIGHT_VISION") end, start = function() E.training(true) ; E.night(true) ; E.only(function() return false end) ; E.partner(-90, -46) end,
+			test = function(ctx)
+				local id = E.mate()
+				if id and not ctx.stands then ctx.stands = true ; E.stay(true) ; E.hold_fire() end
+				return id ~= nil and E.night_vision() and there(-91, -47, 6)
+			end },
+		NIGHT,
+		CASUALTY("x_casualty", true, true, function() E.night(false) ; E.training(false) end),
+		step("x_shot", 1, knock({ 500 })),
+		SHELLS("x_fires", 2, function() return 400 end),
+		{ text = "x_gate", start = function() E.only(nil) end, test = function() return there(-176, 0, 6) end },
+	} },
 }
 for _, s in ipairs(STATIONS) do s.steps[#s.steps].drill = true end
 
@@ -511,14 +570,15 @@ function station(id) for _, s in ipairs(STATIONS) do if s.id == id then return s
 local function enter(i)
 	local s = run.st.steps[i]
 	run.i, run.t, run.passed = i, E.now(), nil
-	run.ctx.n, run.ctx.want, run.ctx.paper, run.ctx.say, run.ctx.penalty = 0, nil, nil, nil, 0
+	run.ctx.n, run.ctx.want, run.ctx.paper, run.ctx.say = 0, nil, nil, nil
+	if not run.st.whole or i == 1 then run.ctx.penalty = 0 end
 	if s.start then s.start(run.ctx) end
 end
 
 function start(id)
 	local st = station(id)
 	if not st then return false end
-	run = { st = st, ctx = {} }
+	run = { st = st, ctx = {}, t0 = E.now(), took = {} }
 	if st.gear(run.ctx) == false then run = nil return false end
 	note = nil
 	enter(1)
@@ -532,12 +592,21 @@ function stop()
 	E.tidy()
 end
 
+-- The final exercise ends with more than a time: how long each part took.
+local function report()
+	local t = { fmt(E.gt("x_report"), run.ctx.penalty) }
+	local l = {}
+	for i, s in ipairs(run.st.steps) do l[#l + 1] = fmt("%s %.0f s", E.gt("part_" .. s.text), run.took[i] or 0) end
+	t[2], t[3] = table.concat(l, "   ", 1, 3), table.concat(l, "   ", 4)
+	return t
+end
+
 local function finish(now)
-	local st, s = run.st, (run.passed - run.t) / 1000 + run.ctx.penalty
+	local st, s = run.st, (run.passed - (run.st.whole and run.t0 or run.t)) / 1000 + run.ctx.penalty
 	local best = tonumber(E.best(st.id))
 	local record = best == nil or s < best
 	if record then E.save_best(st.id, s) end
-	note = { title = E.gt("st_" .. st.id), line = fmt(E.gt(record and "record" or "result"), s, record and s or best), t_end = now + 8000 }
+	note = { title = E.gt("st_" .. st.id), line = fmt(E.gt(record and "record" or "result"), s, record and s or best), t_end = now + (st.whole and 25000 or 8000), more = st.whole and report() or nil }
 	stop()
 end
 
@@ -555,7 +624,7 @@ local function advance(now)
 		return
 	end
 	local r = s.test(run.ctx)
-	if r == true or type(r) == "number" and r >= (s.need or 1) then run.passed = now end
+	if r == true or type(r) == "number" and r >= (s.need or 1) then run.passed = now ; run.took[run.i] = (now - run.t) / 1000 end
 end
 
 function tick(now)
@@ -602,11 +671,11 @@ function frame()
 			f.lines = split(E.gt(s.text))
 		end
 		if s.need and s.need > 1 then f.part = run.passed and 1 or run.ctx.n / s.need end
-		if s.drill and not run.passed then f.title = f.title .. fmt("   %.0f s", (E.now() - run.t) / 1000 + run.ctx.penalty) end
+		if (s.drill or run.st.whole) and not run.passed then f.title = f.title .. fmt("   %.0f s", (E.now() - (run.st.whole and run.t0 or run.t)) / 1000 + run.ctx.penalty) end
 		if run.ctx.say then f.lines[#f.lines + 1] = run.ctx.say end
 		return f
 	end
-	if note then return { title = note.title, lines = { note.line } } end
+	if note then return { title = note.title, lines = { note.line, unpack(note.more or {}) } } end
 	if close_to then
 		local best = tonumber(E.best(close_to.id))
 		return { title = E.gt("st_" .. close_to.id), lines = { E.gt("about_" .. close_to.id), "[" .. E.use_key() .. "] " .. E.gt("begin") .. (best and "   " .. fmt(E.gt("best"), best) or "") } }
@@ -681,10 +750,10 @@ function begin()
 	end)
 	RegisterScriptCallback("actor_on_net_destroy", function() run, note, close_to, flying = nil, nil, nil, {} ; zm_bootcamp_ui.reset() end)
 	for _, n in ipairs({ "camp_hit", "vector21_lased", "f11_splash", "f11_weapon_trued", "contact_spotted", "f07_suppress_order", "suppressed", "camp_tag", "limb_treated",
-		"npc_revived", "npc_died", "npc_bled_out", "f03_revived", "f12_mag_checked", "f13_comtac_vol_changed" }) do zm_core.on(n, function(...) event(n, ...) end, "core") end
+		"f14_corrected", "f14_effect", "f14_done", "npc_revived", "npc_died", "npc_bled_out", "f03_revived", "f12_mag_checked", "f13_comtac_vol_changed" }) do zm_core.on(n, function(...) event(n, ...) end, "core") end
 	zm_core.tick("core", 100, function(now)
 		local ok, err = pcall(tick, now)
 		if not ok then zm_core.log("camp", "lesson stopped: %s", tostring(err)) ; pcall(stop) ; run = nil end
-		zm_bootcamp_ui.show(run ~= nil or note ~= nil or close_to ~= nil)
+		zm_bootcamp_ui.show(run ~= nil or note ~= nil or close_to ~= nil, frame)
 	end)
 end

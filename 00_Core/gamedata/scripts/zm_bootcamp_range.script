@@ -127,7 +127,21 @@ local function step(now)
 	end
 end
 
+-- A mortar round knocks down every plate near it.
+local BLAST_M = 11
+function on_blast(e)
+	for _, t in ipairs(order) do
+		local o = t.state == "up" and level.object_by_id(t.id)
+		local p = o and o:position()
+		if p and (p.x - e.x) ^ 2 + (p.z - e.z) ^ 2 < BLAST_M ^ 2 then
+			drop(t)
+			zm_core.emit("camp_hit", { target = t, dist = t.dist, zone = "torso", x = 0, y = 0, friend = t.kind == "friend", blast = true })
+		end
+	end
+end
+
 function begin()
+	zm_core.on("f14_splash", on_blast, "core")
 	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
 	zm_core.tick("core", 100, step)
 end

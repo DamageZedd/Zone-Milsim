@@ -13,6 +13,7 @@ local KIT = { "medkit", "medkit", "bandage", "zm_f07_radio", "zm_f09_ir_strobe" 
 local OUT_MS = 2500                -- a foe who was hit raises his hands this long, then he leaves
 
 local people = {}                  -- [id] = { role, ready, out }
+staff = {}                         -- [id] = { place, ready }: those who live in the camp
 local marks_only = false
 local me = 0
 
@@ -64,6 +65,40 @@ function partner(x, z)
 	return id
 end
 
+-- The staff: x, z, a point to face, posture. They stay at their posts, take no harm and mind no exercise.
+STAFF = {
+	{ -174, 3.3, -190, 2, "guard" },         -- sentry at the gate
+	{ -14.5, 26, 40, 26, "guard_na" },         -- instructor at the firing line
+	{ -33, -34, -46, -35, "ward" },            -- medic at the tents
+	{ -74, 31, -60, 20, "guard" },             -- at the flag
+	{ -14.5, -40, 40, -40, "ward" },           -- instructor, other end of the line
+}
+local STAFF_AGAIN_MS = 6000
+function settle()
+	if next(staff) then return end
+	for i, q in ipairs(STAFF) do
+		local p, v = spot(q[1], q[2])
+		local o = p and alife_create("sim_default_military_1", p, v, db.actor:game_vertex_id())
+		if o then staff[o.id] = { place = i, again = 0 } end
+	end
+end
+local function mind_post(id, s, now)
+	local o = object(id)
+	if not (o and o:alive()) then return end
+	local q = STAFF[s.place]
+	if not s.ready then
+		s.ready = true
+		o:enable_vision(false)                             -- no exercise is an alarm
+		o:force_set_goodwill(5000, db.actor)
+		o:set_movement_hold(true)
+	end
+	if now >= s.again then
+		s.again = now + STAFF_AGAIN_MS
+		local p = o:position()
+		state_mgr.set_state(o, q[5], nil, nil, { look_position = vector():set(q[3], p.y + 1.5, q[4]) })
+	end
+end
+
 local function join(id, p, o)
 	local squad = alife_object(p.squad)
 	if not squad then return end
@@ -94,8 +129,15 @@ local function set_hostile(o, amount, peace)
 	end
 end
 
--- Foes without a squad take each other for enemies: make them one side.
+-- Foes without a squad take each other for enemies: make them one side. The staff is none of their business either.
 local function band_together(id, o)
+	for other in pairs(staff) do
+		local q = object(other)
+		if q then
+			o:force_set_goodwill(5000, q)
+			q:force_set_goodwill(5000, o)
+		end
+	end
 	each("foe", function(other)
 		local q = other ~= id and object(other)
 		if q then
@@ -109,6 +151,12 @@ function let_go()
 	each("foe", function(id, p)
 		if p.hold and object(id) then p.hold = nil ; object(id):set_movement_hold(false) end
 	end)
+end
+
+function foe_sees()
+	local seen = false
+	each("foe", function(id, p) local o = not p.out and object(id) if o and o:see(db.actor) then seen = true end end)
+	return seen
 end
 
 function foes()
@@ -199,6 +247,7 @@ function near_miss()
 end
 
 function tick(now)
+	for id, s in pairs(staff) do mind_post(id, s, now) end
 	for id, p in pairs(people) do
 		local o = object(id)
 		if o and o:alive() then
@@ -226,6 +275,11 @@ end
 local function on_npc_hit(npc, h, _, flags)
 	local id = npc:id()
 	local p = people[id]
+	if staff[id] then
+		h.power = 0
+		flags.ret_value = false
+		return
+	end
 	if not (p and marks_only) then return end
 	h.power = 0
 	flags.ret_value = false
@@ -245,7 +299,7 @@ local function spare_marked()
 	if type(m) ~= "table" or type(m.npc_on_before_hit) ~= "function" then return end
 	local harm = m.npc_on_before_hit
 	local function filtered(npc, ...)
-		if marks_only and people[npc:id()] then return end
+		if staff[npc:id()] or marks_only and people[npc:id()] then return end
 		return harm(npc, ...)
 	end
 	UnregisterScriptCallback("npc_on_before_hit", harm)
@@ -258,7 +312,8 @@ function begin()
 	spare_marked()
 	RegisterScriptCallback("npc_on_before_hit", on_npc_hit)
 	RegisterScriptCallback("actor_on_before_hit", on_actor_hit)
-	RegisterScriptCallback("actor_on_net_destroy", function() people = {} end)
+	RegisterScriptCallback("actor_on_net_destroy", function() people, staff = {}, {} end)
+	settle()
 	zm_core.tick("core", 200, function(now)
 		local ok, err = pcall(tick, now)
 		if not ok then zm_core.log("camp", "people: %s", tostring(err)) end

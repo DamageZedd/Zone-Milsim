@@ -1,0 +1,168 @@
+--[[
+	Zone Milsim - F15 Smoke that hides (zm_f15_smoke)
+	A thrown smoke grenade makes a wall of smoke that drifts with the wind. Nobody sees through it: neither
+	enemies nor companions. Whoever saw you before loses sight, but still knows where you were.
+	Design: docs/features/f15.md
+--]]
+
+local FID = "f15"
+local GRENADE = "grenade_smoke"      -- the base game has it, only it hid nobody
+-- Both from the base game. The grey one covers; the white one alone glares in the sun, so it only comes in now and then.
+local GREY, WHITE = "explosions\\effects\\expl_concrete_box_smoke", "explosions\\explosion_dym"
+local BUILD_MS, AGAIN_MS, WHITE_MS, PUFF_MS = 3500, 350, 6000, 9000
+local PARTS, STEP_M, RADIUS_M, HEIGHT_M = 3, 3.2, 3.2, 1.5
+local HIDDEN = -1000               -- takes away what an eye has gathered so far
+
+E = {}
+function E.now() return zm_core.now() end
+function E.cfg(k) return zm_core.cfg(FID, k) end
+function E.puff(x, y, z, white)
+	local p = particles_object(white and WHITE or GREY)
+	p:play_at_pos(vector():set(x, y, z))
+	return p
+end
+function E.random() return math.random() * 2 - 1 end
+-- Where the wind blows to, as a unit vector, and its speed.
+function E.wind()
+	if not zm_core.enabled("f11") then return 1, 0, 1 end
+	local e = zm_f11_ballistics.get_environment and zm_f11_ballistics.get_environment() or {}
+	local a = math.rad((tonumber(e.wind_dir_deg) or 0) + 180)
+	return math.sin(a), math.cos(a), tonumber(e.wind_speed) or 1
+end
+-- Smoke grenades lying or flying near the player: { [id] = { x, y, z } }
+function E.loose()
+	local t = {}
+	level.iterate_nearest(db.actor:position(), 60, function(o)
+		if o and o:section() == GRENADE and not o:parent() then
+			local p = o:position()
+			t[o:id()] = { x = p.x, y = p.y, z = p.z }
+		end
+		return false
+	end)
+	return t
+end
+function E.in_hand() local w = db.actor:active_item() return w ~= nil and w:section() == GRENADE end
+function E.fuse() return ini_sys:r_float_ex(GRENADE, "destroy_time") or 2500 end
+
+local clouds = {}
+local thrown, hand_t = {}, -10000
+
+function list() return clouds end
+
+function start(x, y, z, now)
+	now = now or E.now()
+	local wx, wz, v = E.wind()
+	local step = STEP_M * math.min(1.3, 0.7 + v * 0.1)
+	local c = { t = now, t_end = now + (tonumber(E.cfg("seconds")) or 40) * 1000, next = now, held = {} }
+	for i = 1, PARTS do
+		c[i] = { x = x + wx * step * (i - 1), y = y, z = z + wz * step * (i - 1) }
+	end
+	clouds[#clouds + 1] = c
+	zm_core.emit("f15_smoke", c[1])
+	return c
+end
+
+-- True when smoke lies on the line between the two points.
+function between(ax, ay, az, bx, by, bz, now)
+	local dx, dy, dz = bx - ax, by - ay, bz - az
+	local l2 = dx * dx + dy * dy + dz * dz
+	for _, c in ipairs(clouds) do
+		if now - c.t > BUILD_MS and now < c.t_end then
+			for i = 1, PARTS do
+				local q = c[i]
+				local px, py, pz = q.x - ax, q.y + HEIGHT_M - ay, q.z - az
+				local k = l2 > 0 and math.max(0, math.min(1, (px * dx + py * dy + pz * dz) / l2)) or 0
+				if (px - dx * k) ^ 2 + (py - dy * k) ^ 2 + (pz - dz * k) ^ 2 < RADIUS_M ^ 2 then return true end
+			end
+		end
+	end
+	return false
+end
+
+function hidden(npc, who)
+	if #clouds == 0 or not (npc and who) then return false end
+	local a, b = npc:position(), who:position()
+	return between(a.x, a.y + 1.5, a.z, b.x, b.y + 1.1, b.z, E.now())
+end
+
+function tick(now)
+	for i = #clouds, 1, -1 do
+		local c = clouds[i]
+		if now >= c.next and now < c.t_end - 1000 then
+			c.next = now + AGAIN_MS
+			local grown = math.min(1, (now - c.t) / BUILD_MS)       -- low and narrow at first
+			for k = 1, PARTS do
+				local q = c[k]
+				for h = 0, grown > 0.6 and 1 or 0 do
+					c.held[#c.held + 1] = { p = E.puff(q.x + E.random() * grown, q.y + 0.3 + h * 1.5, q.z + E.random() * grown), t = now }
+				end
+			end
+			if now >= (c.white or 0) then
+				c.white = now + WHITE_MS
+				local q = c[2]
+				c.held[#c.held + 1] = { p = E.puff(q.x, q.y, q.z, true), t = now }
+			end
+		end
+		for k = #c.held, 1, -1 do if now - c.held[k].t > PUFF_MS then table.remove(c.held, k) end end
+		if now >= c.t_end and #c.held == 0 then table.remove(clouds, i) end
+	end
+	-- One that shows up while the player holds one and flies some way was thrown, not dropped; it smokes when its fuse has burnt.
+	if E.in_hand() then hand_t = now end
+	if now - hand_t < 6000 or next(thrown) then
+		local loose = E.loose()
+		for id, p in pairs(loose) do
+			if not thrown[id] and now - hand_t < 1500 then thrown[id] = { t = now } end
+			local g = thrown[id]
+			if g and not g.lit then
+				g.from = g.from or p
+				g.p = p
+				g.flew = g.flew or (p.x - g.from.x) ^ 2 + (p.z - g.from.z) ^ 2 > 0.5
+				if g.flew and now - g.t >= E.fuse() - 200 then g.lit = true ; start(p.x, p.y, p.z, now) end
+			end
+		end
+		for id, g in pairs(thrown) do
+			if not loose[id] then
+				if g.flew and not g.lit and now - g.t > 1500 then start(g.p.x, g.p.y, g.p.z, now) end      -- gone between two looks
+				thrown[id] = nil
+			end
+		end
+	end
+end
+
+-- The engine asks this function how much an eye gathers; other mods replace it, so ours goes around whatever is there.
+local wrapped = nil
+local function wrap()
+	local m = visual_memory_manager
+	if wrapped or type(m) ~= "table" or type(m.get_visible_value) ~= "function" then return end
+	wrapped = m.get_visible_value
+	m.get_visible_value = function(npc, who, ...)
+		if #clouds > 0 and zm_core.enabled(FID) then
+			local ok, h = pcall(hidden, npc, who)
+			if ok and h then return HIDDEN end
+		end
+		return wrapped(npc, who, ...)
+	end
+end
+
+local function reset() clouds, thrown, hand_t = {}, {}, -10000 end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f15",
+	defaults = { seconds = 40 },
+	mcm_options = function()
+		return {
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f15_desc" },
+			{ id = "seconds", type = "track", val = 2, min = 15, max = 90, step = 5, def = 40 },
+		}
+	end,
+	on_enable = wrap,
+	on_disable = reset,
+	save = function() end,
+	load = reset,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 200, tick)
+	RegisterScriptCallback("actor_on_net_destroy", reset)
+end

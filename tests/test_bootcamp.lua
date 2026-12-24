@@ -9,7 +9,7 @@ do
 	local at, item, aim, dial, now, best, given, wants = { 0, 0 }, nil, false, { 0, 0 }, 0, {}, {}, nil
 	local gun = { section = function() return "wpn_m24" end, id = function() return 5 end }
 	local E = C.E
-	E.now = function() return now end ; E.gt = function(id) return ({ hit = "hit %d %s", impact = "%s", drill_dials = "%s", drill_long = "%d %d %d", record = "rec %.1f", result = "res %.1f %.1f", best = "%.1f", wanted = "%.1f %s", wrong_range = "%d" })[id] or id end
+	E.now = function() return now end ; E.gt = function(id) return ({ hit = "hit %d %s", x_report = "%d", impact = "%s", drill_dials = "%s", drill_long = "%d %d %d", record = "rec %.1f", result = "res %.1f %.1f", best = "%.1f", wanted = "%.1f %s", wrong_range = "%d" })[id] or id end
 	E.me = function() return at[1], at[2] end ; E.use_key = function() return "F" end ; E.key = function() return "K" end ; E.bind = E.key
 	E.weapon = function() return item end ; E.aiming = function() return aim end ; E.dials = function() return dial[1], dial[2] end ; E.clear_dials = function() dial = { 0, 0 } end
 	E.exists = function() return true end ; E.has = function(s) return given[s] end ; E.give = function(s) given[s] = true end ; E.first_ammo = function() return "ammo" end ; E.rounds = function() return 0 end
@@ -24,6 +24,7 @@ do
 	E.plugs = function() return W.plugs end ; E.headset = function() return W.headset end ; E.quiet = function() W.plugs, W.headset = false, false end ; E.hurt = function(id, limb, what) W.hurt = id .. limb .. what end
 	E.drop = function(id) W.dropped = id end ; E.down = function(on) W.down = on end ; E.is_down = function() return W.down end ; E.time_left = function() return W.left end ; E.heal = function() end ; E.injured = function() return W.injured end
 	E.night = function(on) W.night = on end ; E.hold_fire = function() W.calm = true end ; E.night_vision = function() return W.eyes end ; E.looks_at = function(id) return W.looks == id end ; E.heat = function() return W.heat or 0 end
+	E.mission = function() return W.mission end ; E.end_mission = function() W.mission = nil end ; E.smoke_up = function() return W.smoke end ; E.seen_by_foe = function() return W.seen end
 	E.tidy = function() W.night = false ; W.tidy = W.tidy + 1 ; W.mate, W.foes = nil, 0 end
 	local function go(ms) for _ = 1, ms / 100 do now = now + 100 ; C.tick(now) end end
 	local function near(id) local s = C.station(id) ; at = { s.x, s.z } ; go(1000) end
@@ -132,6 +133,19 @@ do
 		C.event("camp_tag", "partner", true) ; assert(C.current().ctx.penalty == 10)
 		for _ = 1, 3 do C.event("camp_tag", "foe", true) ; W.foes = W.foes - 1 end ; go(200) ; assert(W.foes == 0, "no foe too many: " .. W.foes)
 		go(2000) ; assert(best.night and best.night > 10, tostring(best.night)) ; assert(W.night == false, "day again") ; W.eyes = nil
+	end)
+	T.test("camp: fire and smoke: lase, call, correct, effect, hide, drill", function()
+		W.foes = 0 ; begin("fires") ; assert(given.zm_f07_radio and given.zm_f06_lrf_pro and given.grenade_smoke) ; C.event("vector21_lased", { slant_m = 401 }) ; go(1800) ; on_step(2) ; W.mission = true ; go(1800) ; on_step(3)
+		C.event("f14_corrected", 40, 0) ; go(1800) ; on_step(4) ; C.event("camp_hit", { dist = 400, zone = "torso", blast = true }) ; go(500) ; on_step(4) ; C.event("f14_done") ; go(1800) ; on_step(5)
+		assert(W.foes == 1 and W.training) ; W.smoke, W.seen = true, true ; go(3000) ; on_step(5) ; W.seen = false ; go(3900) ; on_step(6)
+		C.event("camp_hit", { dist = 300, zone = "torso" }) ; assert(C.current().ctx.n == 0, "a bullet does not count") ; for _ = 1, 2 do C.event("camp_hit", { dist = 300, zone = "torso", blast = true }) end ; go(2000) ; assert(best.fires) ; W.smoke = nil
+	end)
+	T.test("camp: final exercise: one clock, penalties add up, a report of the parts", function()
+		W.foes, best.final = 0, nil ; begin("final") ; go(1000) ; on_step(1) ; assert(W.night and W.calm) ; W.eyes = true ; go(500) ; on_step(1) ; at = { -91, -46 } ; go(1800) ; on_step(2) ; go(200)
+		C.event("camp_tag", "partner", true) ; for _ = 1, 3 do C.event("camp_tag", "foe", true) ; W.foes = W.foes - 1 end ; go(1700) ; on_step(3) ; assert(C.current().ctx.penalty == 10, "kept") ; assert(W.night == false, "dawn")
+		go(300) ; W.at = { -34, -30 } ; go(200) ; C.event("npc_revived", 9) ; go(1800) ; on_step(4) ; C.event("camp_hit", { dist = 500, zone = "head" }) ; go(1800) ; on_step(5)
+		for _ = 1, 2 do C.event("camp_hit", { dist = 400, zone = "torso", blast = true }) end ; go(1800) ; on_step(6) ; at = { -176, 1 } ; go(1800) ; assert(C.current() == nil and best.final > 20, tostring(best.final))
+		local f = C.frame() ; assert(#f.lines == 4, #f.lines) ; W.eyes = nil
 	end)
 	T.test("camp: way in saves first, way back disconnects first", function()
 		local M = H.load_script("zm_bootcamp_menu") ; local E, cmd, back, files = M.E, {}, nil, { ["zm_bootcamp\\level"] = true, ["zm_camp\\zm_bootcamp.spawn"] = true }

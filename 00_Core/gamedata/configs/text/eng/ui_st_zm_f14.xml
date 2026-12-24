@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f14_crew">
+		<text>Mortar crew</text>
+	</string>
+	<string id="ui_st_zm_f14_shell">
+		<text>82 mm mortar shell</text>
+	</string>
+	<string id="ui_st_zm_f14_lase_first">
+		<text>Lase the target first.</text>
+	</string>
+	<string id="ui_st_zm_f14_no_sky">
+		<text>No fire from up here: you are underground.</text>
+	</string>
+	<string id="ui_st_zm_f14_no_rounds">
+		<text>No rounds left. Try again in %d hours.</text>
+	</string>
+	<string id="ui_st_zm_f14_too_close">
+		<text>Negative. That is on top of you.</text>
+	</string>
+	<string id="ui_st_zm_f14_too_far">
+		<text>Too far to observe. %d meters at most.</text>
+	</string>
+	<string id="ui_st_zm_f14_friends">
+		<text>Negative. Friendlies near the target.</text>
+	</string>
+	<string id="ui_st_zm_f14_danger_close">
+		<text>Danger close, %d meters. Order again to confirm.</text>
+	</string>
+	<string id="ui_st_zm_f14_no_money">
+		<text>Rounds cost money: %d RU.</text>
+	</string>
+	<string id="ui_st_zm_f14_no_radio">
+		<text>You need the tactical radio for this.</text>
+	</string>
+	<string id="ui_st_zm_f14_request">
+		<text>Fire mission, %d meters. One round, wait for it.</text>
+	</string>
+	<string id="ui_st_zm_f14_on_the_way">
+		<text>Rounds are on the way. Wait.</text>
+	</string>
+	<string id="ui_st_zm_f14_correction">
+		<text>%s, %s. One round.</text>
+	</string>
+	<string id="ui_st_zm_f14_for_effect">
+		<text>Six rounds, fire for effect.</text>
+	</string>
+	<string id="ui_st_zm_f14_shot">
+		<text>Shot, over.</text>
+	</string>
+	<string id="ui_st_zm_f14_splash">
+		<text>Splash, over.</text>
+	</string>
+	<string id="ui_st_zm_f14_complete">
+		<text>Rounds complete.</text>
+	</string>
+	<string id="ui_st_zm_f14_ended">
+		<text>End of mission.</text>
+	</string>
+	<string id="ui_st_zm_f14_left">
+		<text>Left</text>
+	</string>
+	<string id="ui_st_zm_f14_right">
+		<text>Right</text>
+	</string>
+	<string id="ui_st_zm_f14_add">
+		<text>add</text>
+	</string>
+	<string id="ui_st_zm_f14_drop">
+		<text>drop</text>
+	</string>
+	<string id="ui_st_zm_f14_h_call">
+		<text>call for fire</text>
+	</string>
+	<string id="ui_st_zm_f14_h_lase">
+		<text>fire for effect, or lase the strike first</text>
+	</string>
+	<string id="ui_st_zm_f14_h_correct">
+		<text>send the correction</text>
+	</string>
+	<string id="ui_st_zm_f14_h_effect">
+		<text>fire for effect</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f14">
+		<text>F14 Call for Fire</text>
+	</string>
+	<string id="ui_mcm_zm_f14_desc">
+		<text>Look through the Vector 21, lase the target and press the suppressive fire key: a mortar crew fires one round. Lase where it struck and press again to correct, then order fire for effect. Needs the tactical radio.</text>
+	</string>
+	<string id="ui_mcm_zm_f14_price">
+		<text>Price of a fire mission (RU)</text>
+	</string>
+	<string id="ui_mcm_zm_f14_wait_h">
+		<text>Hours until the crew has new rounds</text>
+	</string>
+</string_table>

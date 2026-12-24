@@ -31,6 +31,9 @@ FEATURES = {
 	{ id = "f11", module = "zm_f11_ballistics" },
 	{ id = "f12", module = "zm_f12_weapons" },
 	{ id = "f13", module = "zm_f13_hearing" },
+	{ id = "f14", module = "zm_f14_fires" },
+	{ id = "f15", module = "zm_f15_smoke" },
+	{ id = "f16", module = "zm_f16_report" },
 }
 
 LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }

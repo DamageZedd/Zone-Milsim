@@ -1,11 +1,12 @@
 --[[
-	Zone Milsim - Boot Camp: the instructor's words on screen (zm_bootcamp_ui)
-	A title, up to four lines and a bar at the upper centre. A HUD window without input;
-	what to show comes from zm_bootcamp_course.frame(): { title, lines = {}, part = 0..1 or nil }.
+	Zone Milsim - words on screen: the Boot Camp's instructor and the after-action report (zm_bootcamp_ui)
+	A title, up to nine lines and a bar at the upper centre. A HUD window without input;
+	what to show comes from the one who asked for it with show(on, frame): { title, lines = {}, part = 0..1 or nil }.
 --]]
 
 local HUD, SHOWN, failed = nil, false, false
-local X, Y, LINE_H, LINES = 512, 96, 19, 4
+local X, Y, LINE_H, LINES = 512, 96, 19, 9
+local asked = {}                   -- [frame function] = true
 
 class "ZmCampHud" (CUIScriptWnd)
 
@@ -57,7 +58,11 @@ end
 function ZmCampHud:Update()
 	CUIScriptWnd.Update(self)
 	if failed then return end
-	local ok, err = pcall(function() self:Draw(zm_bootcamp_course.frame()) end)
+	local ok, err = pcall(function()
+		local f
+		for fn in pairs(asked) do f = f or fn() end
+		self:Draw(f)
+	end)
 	if not ok then
 		failed = true
 		zm_core.log("camp", "drawing stopped: %s", tostring(err))
@@ -65,7 +70,9 @@ function ZmCampHud:Update()
 	end
 end
 
-function show(on)
+function show(on, frame)
+	asked[frame] = on or nil
+	on = next(asked) ~= nil
 	if on == SHOWN or on and failed then return end
 	if on then
 		HUD = HUD or ZmCampHud()
@@ -78,6 +85,7 @@ function show(on)
 end
 
 function reset()
+	asked = {}
 	if HUD and SHOWN then pcall(function() get_hud():RemoveDialogToRender(HUD) end) end
 	HUD, SHOWN, failed = nil, false, false
 end
