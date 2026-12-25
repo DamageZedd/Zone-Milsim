@@ -257,6 +257,22 @@ Look at the body of a wounded enemy to dress his wound, then at his head to ques
 
 Take him along when a camp of your side is near: **Take him along** at his body, then stay close or leave a companion with him. Before a fight tell him to wait beside your companion. Handed over at the camp he brings money, and two hours later every group of his people on that map.
 
+### 3.21 Fire and movement (F27)
+
+Tap the order key to suppress, **hold** it to work in bounds. "Covering you. Go!": run to the next cover. Hold again: they pass you while you fire; near misses are enough to keep heads down. If nobody fires they call for it.
+
+### 3.22 Ambush (F28)
+
+Put the squad beside the path, yourself where you see its whole length. Wait until they tell you that all are in the trap, then shoot the last man first.
+
+### 3.23 Raid with a plan (F29)
+
+Mark the objective, then scout from two sides: whoever you have not seen is not in your order. Post the squad with a view of the place, set H-hour long enough to get to your own way in, and do not fire before.
+
+### 3.24 Hold the point (F30)
+
+Choose a place with one covered side. Flares 40 to 60 m out, the squad where you cannot look, a rally point behind you. The next wave never comes from where the last one did.
+
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
 1. **Range it:** look through the **Vector 21** and press the **fire key**. If it moves, hold the key and follow it. The range goes to the Kestrel and the Nomad.

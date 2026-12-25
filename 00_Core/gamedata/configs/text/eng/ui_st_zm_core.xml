@@ -201,4 +201,10 @@
 	<string id="ui_mcm_zm_core_f29_enabled_desc">
 		<text>Mark an objective, scout it, set H-hour: squad and mortar start together.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f30_enabled">
+		<text>F30 Hold the point</text>
+	</string>
+	<string id="ui_mcm_zm_core_f30_enabled_desc">
+		<text>Prepare a place, then hold it against three waves.</text>
+	</string>
 </string_table>

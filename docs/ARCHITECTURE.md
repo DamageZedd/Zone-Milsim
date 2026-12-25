@@ -57,6 +57,10 @@ docs/features/fNN.md                                                        [fea
 | f24 | `zm_f24_orders.script` | `ui_st_zm_f24.xml` | `docs/features/f24.md` |
 | f25 | `zm_f25_pouches.script` | `ui_st_zm_f25.xml` | `docs/features/f25.md` |
 | f26 | `zm_f26_prisoners.script` | `ui_st_zm_f26.xml` | `docs/features/f26.md` |
+| f27 | `zm_f27_bounds.script` | `ui_st_zm_f27.xml` | `docs/features/f27.md` |
+| f28 | `zm_f28_ambush.script` | `ui_st_zm_f28.xml` | `docs/features/f28.md` |
+| f29 | `zm_f29_raid.script` | `ui_st_zm_f29.xml` | `docs/features/f29.md` |
+| f30 | `zm_f30_hold.script` | `ui_st_zm_f30.xml` | `docs/features/f30.md` |
 
 **A feature `fNN` may create/edit only** (under `00_Core/gamedata/` unless noted):
 

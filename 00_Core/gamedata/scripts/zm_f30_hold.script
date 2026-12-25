@@ -1,0 +1,216 @@
+--[[
+	Zone Milsim - F30 Hold the point (zm_f30_hold)
+	On the paper map (F19) choose "Hold a place" and click it. You have five minutes: trip flares, posts for the squad, a
+	rally point. Then a hostile faction comes for it in three waves, each from another side and better than the one before.
+	Whoever watches is told the bearing before they are there. Leave the place for a minute and it is lost; when the
+	last wave is beaten relief comes and pays.
+	Design: docs/features/f30.md
+--]]
+
+local FID = "f30"
+local PLACE_M = 60
+local PREP_MS, AWAY_MS = 300000, 60000
+local WAVES = 3
+local NEXT_MS, REST_MS = 240000, 60000     -- the next wave comes after so long, or so long after the last was beaten
+local BEATEN = 1                           -- so many may be left of a wave that counts as beaten
+local FAR, NEAR = 230, 150                 -- metres they start from
+local AGAIN_H = 12                         -- game hours before the same level sees the next one
+local PAY = { 3000, 5000, 8000 }           -- for each wave beaten
+local GRADE = { "novice", "advanced", "veteran" }
+-- faction, name of its squads
+local SIDES = { { "bandit", "bandit" }, { "killer", "merc" }, { "renegade", "renegade" }, { "army", "army" }, { "freedom", "freedom" }, { "dolg", "duty" }, { "stalker", "stalker" }, { "csky", "csky" }, { "monolith", "monolith" } }
+
+local floor, sin, cos, rad, deg, atan2, sqrt = math.floor, math.sin, math.cos, math.rad, math.deg, math.atan2, math.sqrt
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f30_" .. id) end
+function E.random(a, b) if a then return math.random(a, b) end return math.random() end
+function E.clock() return fmt("%02d:%02d", level.get_time_hours(), level.get_time_minutes()) end
+function E.hours() return game.get_game_time():diffSec(level.get_start_time()) / 3600 end
+function E.level() return level.name() end
+function E.outdoors() return not level_weathers.bLevelUnderground and not zm_bootcamp.here() end
+function E.me() local p = db.actor:position() return p.x, p.y, p.z end
+function E.say(text) actor_menu.set_msg(1, text, 6) end
+function E.hostile(comm) return game_relations.is_factions_enemies(comm, get_actor_true_community()) end
+function E.peaceful(x, z)                  -- a camp of people who trade and sleep: no battle there
+	for _, c in ipairs(zm_f01_camp.CAMPS) do
+		local s = SIMBOARD.smarts_by_names[c.smart]
+		if s and simulation_objects.is_on_the_actor_level(s) and (s.position.x - x) ^ 2 + (s.position.z - z) ^ 2 < 150 ^ 2 then return true end
+	end
+	return false
+end
+-- A place to come from: ground to walk on at (x, z) that you do not see; vertex, x, z.
+function E.start(x, z)
+	local _, y = E.me()
+	for _, h in ipairs({ 0, 5, -5, 12, -12, 22, -22 }) do
+		local v = level.vertex_id(vector():set(x, y + h, z))
+		if v < 16777215 then
+			local p = level.vertex_position(v)
+			if (p.x - x) ^ 2 + (p.z - z) ^ 2 < 100 then
+				local c = device().cam_pos
+				return v, p.x, p.z, not zm_f21_still.E.clear({ x = c.x, y = c.y, z = c.z }, { x = p.x, y = p.y + 1.5, z = p.z })
+			end
+		end
+	end
+end
+function E.squad(section, v)               -- id of a squad that comes for you
+	if not ini_sys:section_exist(section) then return nil end
+	local p, gv = level.vertex_position(v), db.actor:game_vertex_id()
+	local s = alife_create(section, p, v, gv)
+	if not s then return nil end
+	s:create_npc(nil, p, v, gv)
+	for m in s:squad_members() do SIMBOARD:setup_squad_and_group(alife_object(m.id)) end
+	s.scripted_target = "actor"
+	return s.id
+end
+function E.left(id)                        -- heads alive in a squad
+	local s = alife_object(id)
+	return s and s.npc_count and s:npc_count() or 0
+end
+function E.dismiss(id) local s = alife_object(id) if s then s.scripted_target = nil end end      -- they go their own ways
+function E.watcher()                       -- a companion at the place who can see
+	local r = nil
+	for _, id in ipairs(zm_f22_orders.E.squad()) do r = r or level.object_by_id(id) end
+	return r and r:character_name() or nil
+end
+function E.pay(n) db.actor:give_money(n) end
+
+local hold = nil                   -- { x, z, level, left, wave, squads = { id }, comm, side, far, quiet, t, clock }
+local ended = "failed"
+local next_h = {}                  -- [level] = game hour
+local last_t = nil
+
+function current() return hold end
+
+function take(x, z)
+	if hold then return false end
+	if not E.outdoors() or E.peaceful(x, z) then E.say(E.gt("not_here")) return false end
+	local h = next_h[E.level()] or 0
+	if E.hours() < h then E.say(fmt(E.gt("later"), math.ceil(h - E.hours()))) return false end
+	local mx, _, mz = E.me()
+	if (mx - x) ^ 2 + (mz - z) ^ 2 > 300 ^ 2 then E.say(E.gt("too_far")) return false end
+	local t = {}
+	for _, s in ipairs(SIDES) do if E.hostile(s[1]) then t[#t + 1] = s end end
+	if #t == 0 then return false end
+	hold = { x = x, z = z, level = E.level(), left = PREP_MS, wave = 0, squads = {}, side = t[E.random(1, #t)], away = 0, t = E.hours(), clock = E.clock(), turn = E.random(0, 359) }
+	ended = "failed"
+	E.say(E.gt("prepare"))
+	zm_core.emit("f30_taken")
+	return true
+end
+
+local function close(how)
+	for _, id in ipairs(hold.squads) do E.dismiss(id) end
+	next_h[hold.level] = E.hours() + AGAIN_H
+	hold, ended = nil, how
+	zm_core.emit("f30_over", how)
+end
+function give_up() if hold then close(nil) end end
+function begin_now() if hold and hold.wave == 0 then hold.left = math.min(hold.left, 5000) end end
+
+function wait_text()
+	local h = hold
+	if h.wave == 0 then return fmt(E.gt("comes_in"), floor(h.left / 60000), floor(h.left / 1000) % 60) end
+	return fmt(E.gt("wave"), h.wave, WAVES)
+end
+function job()
+	local h = hold
+	if not h then return nil end
+	return { id = "zm_hold", title = E.gt("title"), x = h.x, z = h.z, level = h.level, t = h.t, clock = h.clock, who = h.wave > 0 and { { comm = h.side[1], lo = 3 * h.wave, hi = 5 * h.wave } } or {}, more = wait_text() }
+end
+function outcome() return ended end
+
+-- Each wave from another side: a third of the circle on from the last, and one squad more in the last two.
+local function send_wave()
+	local h = hold
+	h.wave = h.wave + 1
+	h.turn = (h.turn + 100 + E.random(0, 40)) % 360
+	h.squads = {}
+	local n, az = h.wave == 1 and 1 or 2, nil
+	for i = 1, n do
+		local v, seen_v = nil, nil
+		for try = 0, 11 do
+			local a, r = rad(h.turn + (i - 1) * 25 + (try % 4) * 12), FAR - floor(try / 4) * (FAR - NEAR) / 2
+			local q, x, z, hidden = E.start(h.x + sin(a) * r, h.z + cos(a) * r)
+			if q and hidden then v, az = q, deg(atan2(x - h.x, z - h.z)) % 360 break end
+			if q and not seen_v then seen_v, az = q, az or deg(atan2(x - h.x, z - h.z)) % 360 end
+		end
+		v = v or seen_v
+		local id = v and E.squad(h.side[2] .. "_sim_squad_" .. GRADE[h.wave], v)
+		if id then h.squads[#h.squads + 1] = id end
+	end
+	h.left, h.beaten = NEXT_MS, nil
+	h.strength = 0
+	for _, id in ipairs(h.squads) do h.strength = h.strength + E.left(id) end
+	local who = E.watcher()
+	if az and who then E.say(who .. ": " .. fmt(E.gt("bearing"), floor(az / 10 + 0.5) * 10 % 360)) else E.say(E.gt("they_come")) end
+	zm_core.emit("f30_wave", h.wave, h.strength)
+end
+
+local function alive()
+	local n = 0
+	for _, id in ipairs(hold.squads) do n = n + E.left(id) end
+	return n
+end
+
+function tick(now)
+	local dt = last_t and math.min(2000, now - last_t) or 0
+	last_t = now
+	local h = hold
+	if not h then return end
+	local x, _, z = E.me()
+	if h.level ~= E.level() then
+		E.say(E.gt("lost"))
+		return close("failed")
+	end
+	h.left = h.left - dt
+	if h.wave == 0 then
+		if h.left <= 0 then send_wave() end
+		return
+	end
+	if (x - h.x) ^ 2 + (z - h.z) ^ 2 > PLACE_M ^ 2 then
+		if h.away == 0 then E.say(E.gt("come_back")) end
+		h.away = h.away + dt
+		if h.away >= AWAY_MS then
+			E.say(E.gt("lost"))
+			return close("failed")
+		end
+	else h.away = 0 end
+	if not h.beaten and alive() <= (h.strength > 3 and BEATEN or 0) then
+		h.beaten = true
+		E.pay(PAY[h.wave])
+		if h.wave == WAVES then
+			E.say(fmt(E.gt("relief"), PAY[1] + PAY[2] + PAY[3]))
+			return close("done")
+		end
+		E.say(fmt(E.gt("beaten"), h.wave, PAY[h.wave]))
+		h.left = math.min(h.left, REST_MS)
+	end
+	if h.left <= 0 then
+		if h.wave < WAVES then return send_wave() end
+		h.left = NEXT_MS                                     -- the last wave is still there: hold on
+	end
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f30",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f30_desc" } } end,
+	on_enable = function() end,
+	on_disable = give_up,
+	save = function(t) t.hold, t.next_h = hold, next_h end,
+	load = function(t)
+		t = type(t) == "table" and t or {}
+		hold = type(t.hold) == "table" and t.hold.x and t.hold.side and t.hold or nil
+		next_h = type(t.next_h) == "table" and t.next_h or {}
+		last_t, ended = nil, "failed"
+	end,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 1000, tick)
+	RegisterScriptCallback("actor_on_net_destroy", function() last_t = nil end)
+end

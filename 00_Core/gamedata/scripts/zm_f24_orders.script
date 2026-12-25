@@ -44,8 +44,9 @@ function E.rally() return zm_f19_map.rally() end
 function E.tasks()
 	if practice then return { { id = "zm_camp", title = practice.title, target = 1 } } end
 	local t = {}
-	local raid = zm_core.enabled("f29") and zm_f29_raid.job()
-	if raid then t[1] = { id = raid.id, title = raid.title, own = raid } end
+	for _, own in ipairs({ zm_core.enabled("f29") and zm_f29_raid.job() or false, zm_core.enabled("f30") and zm_f30_hold.job() or false }) do
+		if own then t[#t + 1] = { id = own.id, title = own.title, own = own } end
+	end
 	for id, k in pairs(task_manager.get_task_manager().task_info) do
 		if k.stage ~= 255 and k.status ~= "completed" and k.status ~= "fail" and db.actor:get_task(id, true) then
 			local n = tonumber(k.current_target)
@@ -56,6 +57,7 @@ function E.tasks()
 end
 function E.outcome(id)                     -- of a job that ran a moment ago: "done", "failed", nil = say nothing
 	if id == "zm_raid" then return zm_f29_raid.outcome() end
+	if id == "zm_hold" then return zm_f30_hold.outcome() end
 	local k = task_manager.get_task_manager().task_info[id]
 	local is = k and (k.last_check_task or k.status)
 	return is == "fail" and "failed" or "done"
@@ -126,7 +128,7 @@ local function brief(k)
 		briefs[k.id] = b
 		report(b, k.target)
 	end
-	if k.own then                                      -- a raid of your own (F29): what is known grows
+	if k.own then                                      -- a raid or a place to hold (F29, F30): what is known grows
 		for _, q in ipairs({ "x", "z", "level", "who", "t", "clock", "more" }) do b[q] = k.own[q] end
 	end
 	b.title, b.target = clean(E.tr(k.title or "")), k.target

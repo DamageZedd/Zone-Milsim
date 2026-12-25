@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f30_title">
+		<text>Hold the point</text>
+	</string>
+	<string id="ui_st_zm_f30_not_here">
+		<text>Not here: no open ground, or a camp is too near.</text>
+	</string>
+	<string id="ui_st_zm_f30_later">
+		<text>They will not come here again so soon. %d hours.</text>
+	</string>
+	<string id="ui_st_zm_f30_too_far">
+		<text>Too far from you.</text>
+	</string>
+	<string id="ui_st_zm_f30_prepare">
+		<text>Hold this place. They come in five minutes. Post the squad, set your flares.</text>
+	</string>
+	<string id="ui_st_zm_f30_comes_in">
+		<text>They come in %d:%02d</text>
+	</string>
+	<string id="ui_st_zm_f30_wave">
+		<text>Wave %d of %d</text>
+	</string>
+	<string id="ui_st_zm_f30_bearing">
+		<text>Movement, bearing %03d!</text>
+	</string>
+	<string id="ui_st_zm_f30_they_come">
+		<text>They are coming!</text>
+	</string>
+	<string id="ui_st_zm_f30_come_back">
+		<text>You are leaving the place. Come back!</text>
+	</string>
+	<string id="ui_st_zm_f30_lost">
+		<text>The place is lost.</text>
+	</string>
+	<string id="ui_st_zm_f30_beaten">
+		<text>Wave %d beaten. %d RU. Get ready for the next one.</text>
+	</string>
+	<string id="ui_st_zm_f30_relief">
+		<text>Relief is here. You held it. %d RU in all.</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f30">
+		<text>F30 Hold the Point</text>
+	</string>
+	<string id="ui_mcm_zm_f30_desc">
+		<text>On the paper map choose Hold a place and click it. Five minutes to prepare, then three waves of a hostile faction, each from another side. Stay within 60 m. Pays for every wave beaten. Once in 12 game hours on each level.</text>
+	</string>
+</string_table>

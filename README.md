@@ -32,6 +32,10 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 | **F24** | Mission Orders | Your jobs as orders of five paragraphs at the paper map, with rally point and smoke as the signal to fall back. |
 | **F25** | Vest and Pack | Quick reloads as long as the pouches hold magazines; after that you dig in the pack. |
 | **F26** | Prisoners | Question wounded enemies; a dressed wound buys the truth. Take them along and hand them over at a camp. |
+| **F27** | Fire and Movement | One part covers, the other moves; one key held switches. |
+| **F28** | Ambush | The squad lies beside a path and waits for your first shot. |
+| **F29** | Raid With a Plan | Scout an objective, set H-hour, squad and mortar start together. |
+| **F30** | Hold the Point | Prepare a place, then hold it against three waves. |
 
 ## Milsim Boot Camp
 

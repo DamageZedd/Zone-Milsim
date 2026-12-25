@@ -28,6 +28,12 @@ All notable changes to **Zone Milsim** are documented in this file.
 - **Wet, cold hands:** two minutes in heavy rain and your hand turns the scope dials much slower; under a roof it warms up. Option in F05.
 - **List of lessons in the menu:** the Boot Camp button shows every lesson with your best time and takes you straight to it.
 
+### Added: squad tactics
+- **Fire and movement (F27):** hold the order key: the squad covers while you move; hold it again and they move past you while you cover. Enemies under fire notice less, so covering fire protects whoever moves.
+- **Ambush (F28):** on the paper map let the squad lie beside a path. They hold their fire and count who walks in; your first shot starts it.
+- **Raid with a plan (F29):** mark an objective, scout it through glass, set H-hour. Your order knows only what you have seen. Squad and mortar start together.
+- **Hold the point (F30):** five minutes to prepare a place, then three waves from different sides, then relief and pay.
+
 ### Added: Milsim Boot Camp
 - Lessons 15 Mission orders, 16 Vest and pack, 17 Prisoners, with their boards beside the map lesson.
 - Lesson 14 Map and compass: find out where you are, then find three places by their grid reference.

@@ -141,4 +141,19 @@
 	<string id="ui_st_zm_f19_raid_off">
 		<text>Raid: call off</text>
 	</string>
+	<string id="ui_st_zm_f19_tool_hold">
+		<text>Hold a place</text>
+	</string>
+	<string id="ui_st_zm_f19_do_hold">
+		<text>Click the place you want to hold. You have five minutes until they come.</text>
+	</string>
+	<string id="ui_st_zm_f19_post">
+		<text>Hold</text>
+	</string>
+	<string id="ui_st_zm_f19_hold_now">
+		<text>Hold: let them come now</text>
+	</string>
+	<string id="ui_st_zm_f19_hold_off">
+		<text>Hold: give it up</text>
+	</string>
 </string_table>
