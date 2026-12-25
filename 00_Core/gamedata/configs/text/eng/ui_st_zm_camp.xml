@@ -439,6 +439,6 @@
 		<text>Choose a lesson. Esc: back.</text>
 	</string>
 	<string id="ui_st_zm_camp_list_save">
-		<text>Your game is saved first. Leaving the camp brings you back to it. Esc: stay.</text>
+		<text>Your game is saved first and waits for you. Esc: stay.</text>
 	</string>
 </string_table>

@@ -62,7 +62,7 @@ function E.only(want) zm_bootcamp_range.only(want) end
 function E.busy() return not (db.actor and db.actor:alive()) or zm_prompts.E.menu_open() end
 function E.best(id) return axr_main.config:r_value("zm_bootcamp", id, 2) end
 function E.save_best(id, s) axr_main.config:w_value("zm_bootcamp", id, s) ; axr_main.config:save() end
-function E.move(x, z)
+function E.bring(x, z)
 	local p = db.actor:position()
 	local v = level.vertex_id(vector():set(x, 0.1, z))
 	if v < 16777215 then
@@ -711,7 +711,7 @@ local function bring(now)
 	if not wanted.t then
 		wanted.t = now
 		local s = station(wanted.id)
-		E.move(s.x, s.z)
+		E.bring(s.x + 1.2, s.z)
 	elseif now - wanted.t > 1500 then
 		local id = wanted.id
 		wanted = nil
