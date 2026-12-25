@@ -159,4 +159,10 @@
 	<string id="ui_mcm_zm_core_f22_enabled_desc">
 		<text>Send your companions to a place on the paper map.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f23_enabled">
+		<text>F23 Trip flare</text>
+	</string>
+	<string id="ui_mcm_zm_core_f23_enabled_desc">
+		<text>A flare with a wire that lights up whoever walks into it.</text>
+	</string>
 </string_table>

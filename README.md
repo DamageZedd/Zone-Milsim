@@ -28,6 +28,7 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 | **F20** | Casualty Evacuation | Down twice: drag him to the pickup, mark it with smoke, hold it. |
 | **F21** | Keeping Still | Harder to see while you do not move; a companion keeps watch and reports. |
 | **F22** | Squad Orders by Map | Click a place on the paper map: your companions go there and take post. |
+| **F23** | Trip Flare | A wire across the path; whoever walks into it stands in white light. |
 
 ## Milsim Boot Camp
 

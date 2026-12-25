@@ -1,0 +1,167 @@
+--[[
+	Zone Milsim - F23 Trip flare (zm_f23_tripflare)
+	A flare with a wire across a path. "Set it here" in the inventory puts it down in front of you, the wire runs across
+	your view. Whoever walks into the wire, man or beast, sets it off: a bang and white light for most of a minute. You
+	and your companions know where it is. Pick it up again like any other thing.
+	Design: docs/features/f23.md
+--]]
+
+local FID = "f23"
+local ITEM = "zm_f23_tripflare"
+local AHEAD_M, HALF_M, TOUCH_M, HIGH_M = 1.2, 3, 0.7, 2      -- the wire: 6 m long
+local ARM_MS, BURN_MS, FADE_MS = 4000, 50000, 6000
+local MOST = 6                             -- set at the same time
+local RANGE_M = 55
+local LIGHT = { 3.6, 3.35, 2.9 }
+
+local sin, abs, sqrt, max, min = math.sin, math.abs, math.sqrt, math.max, math.min
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f23_" .. id) end
+function E.msg(id) actor_menu.set_msg(1, E.gt(id), 4) end
+function E.level() return level.name() end
+function E.view()                          -- your place and the way you look, level
+	local p, d = db.actor:position(), device().cam_dir
+	local l = max(0.01, sqrt(d.x * d.x + d.z * d.z))
+	return p.x, p.y, p.z, d.x / l, d.z / l
+end
+function E.ground(x, y, z)                 -- nil: no ground within 1.5 m of your feet, or something in the way
+	local q = ray_pick(vector():set(x, y + 1.2, z), vector():set(0, -1, 0), 2.7, rq_target.rqtStatic, db.actor)
+	return q:query() and y + 1.2 - q:get_distance() or nil
+end
+function E.put(obj, x, y, z)               -- from the pack onto the ground: id
+	local s = alife_create(ITEM, vector():set(x, y + 0.08, z), db.actor:level_vertex_id(), db.actor:game_vertex_id())
+	if not s then return nil end
+	alife_release(obj)
+	return s.id
+end
+function E.lies(id)                        -- "ground", "gone", or "taken"
+	local s = alife_object(id)
+	if not s then return "gone" end
+	return s.parent_id ~= 65535 and "taken" or "ground"
+end
+function E.remove(id) local s = alife_object(id) if s then alife_release(s) end end
+-- Everybody on legs near the wire who does not know of it: { x, y, z }
+function E.walkers(x, y, z)
+	local t = {}
+	level.iterate_nearest(vector():set(x, y, z), HALF_M + 2, function(o)
+		if o and (IsStalker(o) or IsMonster(o)) and o:id() ~= 0 and o:alive() and not zm_core.is_companion(o) and not zm_core.is_npc_downed(o:id()) then
+			local p = o:position()
+			t[#t + 1] = { x = p.x, y = p.y, z = p.z }
+		end
+		return false
+	end)
+	return t
+end
+function E.near(x, z) local p = db.actor:position() return (p.x - x) ^ 2 + (p.z - z) ^ 2 < 160 ^ 2 end      -- farther out nobody is there
+function E.light(x, y, z)
+	local l = script_light()
+	l.type, l.range, l.shadow = 1, RANGE_M, true
+	l.color = fcolor():set(LIGHT[1], LIGHT[2], LIGHT[3], 1)
+	l:set_position(vector():set(x, y, z))
+	l.enabled = true
+	l:update()
+	return l
+end
+function E.glow(l, k)                      -- 0 = out
+	l.enabled = k > 0
+	l.color = fcolor():set(LIGHT[1] * k, LIGHT[2] * k, LIGHT[3] * k, 1)
+	l:update()
+end
+function E.bang(x, y, z) pcall(function() sound_object("weapons\\gp25\\gp25_grenshoot"):play_at_pos(db.actor, vector():set(x, y, z), 0, sound_object.s3d) end) end
+function E.sound() utils_obj.play_sound("interface\\inv_open") end
+
+local set = {}                     -- [id] = { x, y, z, wx, wz, level, t }: (wx, wz) = the way of the wire
+local burning = {}                 -- { light, t }
+
+function flares() return set end
+function lights() return burning end
+local function count() local n = 0 for _ in pairs(set) do n = n + 1 end return n end
+
+-- "Set it here" in the inventory
+function menu(_) return zm_core.enabled(FID) and E.gt("set") or nil end
+function use(obj)
+	if hide_hud_inventory then hide_hud_inventory() end
+	if count() >= MOST then return E.msg("enough") end
+	local x, y, z, dx, dz = E.view()
+	x, z = x + dx * AHEAD_M, z + dz * AHEAD_M
+	local g = E.ground(x, y, z)
+	if not g then return E.msg("no_ground") end
+	local id = E.put(obj, x, g, z)
+	if not id then return end
+	set[id] = { x = x, y = g, z = z, wx = dz, wz = -dx, level = E.level(), t = E.now() }
+	E.sound()
+	E.msg("done")
+	zm_core.emit("f23_set", id)
+end
+
+-- Is somebody at the wire?
+function touched(f, p)
+	if abs(p.y - f.y) > HIGH_M then return false end
+	local x, z = p.x - f.x, p.z - f.z
+	return abs(x * f.wx + z * f.wz) <= HALF_M and abs(x * f.wz - z * f.wx) <= TOUCH_M
+end
+
+local function fire(id, f, now)
+	set[id] = nil
+	E.remove(id)
+	E.bang(f.x, f.y, f.z)
+	burning[#burning + 1] = { light = E.light(f.x, f.y + 0.7, f.z), t = now, x = f.x, y = f.y, z = f.z }
+	zm_core.emit("f23_tripped", f.x, f.y, f.z)
+end
+
+function tick(now)
+	for i = #burning, 1, -1 do
+		local b, age = burning[i], now - burning[i].t
+		if age >= BURN_MS then
+			E.glow(b.light, 0)
+			table.remove(burning, i)
+		else
+			local k = min(1, age / 400) * min(1, (BURN_MS - age) / FADE_MS)
+			E.glow(b.light, max(0.02, k * (0.9 + 0.06 * sin(age / 37) + 0.04 * sin(age / 91))))
+		end
+	end
+end
+function watch(now)
+	local here = next(set) and E.level()
+	for id, f in pairs(set) do
+		if f.level == here then
+			local is = E.lies(id)
+			if is ~= "ground" then
+				set[id] = nil
+				if is == "taken" then E.msg("taken") end
+			elseif now - f.t >= ARM_MS and E.near(f.x, f.z) then
+				for _, p in ipairs(E.walkers(f.x, f.y, f.z)) do
+					if touched(f, p) then fire(id, f, now) break end
+				end
+			end
+		end
+	end
+end
+
+local function dark()
+	for _, b in ipairs(burning) do pcall(E.glow, b.light, 0) end
+	burning = {}
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f23",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f23_desc" } } end,
+	on_enable = function() end,
+	on_disable = dark,
+	save = function(t) t.set = set end,
+	load = function(t)
+		dark()
+		set = type(t) == "table" and type(t.set) == "table" and t.set or {}
+		for _, f in pairs(set) do f.t = -ARM_MS end
+	end,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 50, tick)
+	zm_core.tick(FID, 200, watch)
+	RegisterScriptCallback("actor_on_net_destroy", dark)
+end

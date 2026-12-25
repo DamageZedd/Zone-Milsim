@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f23_item">
+		<text>Trip flare</text>
+	</string>
+	<string id="ui_st_zm_f23_item_descr">
+		<text>A flare with six metres of wire. Set it across a path: whoever walks into the wire sets it off, with a bang and white light for most of a minute. You and your companions know where it is. Pick it up to take it back.</text>
+	</string>
+	<string id="ui_st_zm_f23_set">
+		<text>Set it here</text>
+	</string>
+	<string id="ui_st_zm_f23_enough">
+		<text>Six flares are out already.</text>
+	</string>
+	<string id="ui_st_zm_f23_no_ground">
+		<text>Not here. Find level ground in front of you.</text>
+	</string>
+	<string id="ui_st_zm_f23_done">
+		<text>The wire is up. It is armed in a few seconds.</text>
+	</string>
+	<string id="ui_st_zm_f23_taken">
+		<text>Flare taken in.</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f23">
+		<text>F23 Trip Flare</text>
+	</string>
+	<string id="ui_mcm_zm_f23_desc">
+		<text>Set a trip flare across a path with Set it here in the inventory. Whoever walks into the wire stands in white light. Sold by traders.</text>
+	</string>
+</string_table>

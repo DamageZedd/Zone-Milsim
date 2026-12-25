@@ -239,6 +239,10 @@ Lie flat, lamp off, do not move for half a minute: enemies need about three time
 
 Open the map, choose **Squad: go there** and click a place with a view of the enemy. When they report *In position*, move yourself. **Squad: follow me** calls them back. Out of earshot you need the radio.
 
+### 3.17 Trip flare (F23)
+
+Look across the path you want to close and choose **Set it here** on the flare. The wire runs left and right of it, three metres each way. Put it 40 to 60 m out: the light shows them and leaves you in the dark.
+
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
 1. **Range it:** look through the **Vector 21** and press the **fire key**. If it moves, hold the key and follow it. The range goes to the Kestrel and the Nomad.

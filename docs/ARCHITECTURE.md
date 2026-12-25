@@ -53,6 +53,7 @@ docs/features/fNN.md                                                        [fea
 | f20 | `zm_f20_evac.script` | `ui_st_zm_f20.xml` | `docs/features/f20.md` |
 | f21 | `zm_f21_still.script` | `ui_st_zm_f21.xml` | `docs/features/f21.md` |
 | f22 | `zm_f22_orders.script` | `ui_st_zm_f22.xml` | `docs/features/f22.md` |
+| f23 | `zm_f23_tripflare.script` | `ui_st_zm_f23.xml` | `docs/features/f23.md` |
 
 **A feature `fNN` may create/edit only** (under `00_Core/gamedata/` unless noted):
 

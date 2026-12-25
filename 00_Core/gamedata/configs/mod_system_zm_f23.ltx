@@ -1,0 +1,22 @@
+;	Zone Milsim F23 - trip flare. Model and icon cell of the base game's flare.
+[zm_f23_tripflare]:identity_immunities
+GroupControlSection      = spawn_group
+discovery_dependency     =
+$spawn                   = "devices\zm_f23_tripflare"
+$prefetch                = 16
+class                    = II_ATTCH
+kind                     = i_misc
+cform                    = skeleton
+visual                   = dynamics\devices\dev_flare\dev_flare
+inv_name                 = ui_st_zm_f23_item
+inv_name_short           = ui_st_zm_f23_item
+description              = ui_st_zm_f23_item_descr
+inv_weight               = 0.4
+inv_grid_width           = 2
+inv_grid_height          = 1
+inv_grid_x               = 12
+inv_grid_y               = 7
+cost                     = 1200
+auto_attach              = false
+use1_functor             = zm_f23_tripflare.menu
+use1_action_functor      = zm_f23_tripflare.use
