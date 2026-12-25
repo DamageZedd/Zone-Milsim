@@ -130,6 +130,7 @@ local function brief(k)
 	end
 	if k.own then                                      -- a raid or a place to hold (F29, F30): what is known grows
 		for _, q in ipairs({ "x", "z", "level", "who", "t", "clock", "more" }) do b[q] = k.own[q] end
+		b.own = true
 	end
 	b.title, b.target = clean(E.tr(k.title or "")), k.target
 	return b
@@ -175,7 +176,7 @@ end
 -- The target of the sheet in hand, when it is on this map.
 function target()
 	local b = sheet()
-	if b and b.x and b.level == E.level() then return b.x, b.z end
+	if b and b.x and not b.own and b.level == E.level() then return b.x, b.z end      -- a raid or a place to hold has its own mark
 end
 
 -- The five paragraphs: { heading, text } each.
@@ -183,7 +184,7 @@ function paragraphs(b)
 	local out, gt = {}, E.gt
 	local function add(id, ...) out[#out + 1] = { gt("h_" .. id), table.concat({ ... }, "\\n") } end
 	local enemy = {}
-	for _, w in ipairs(b.who or {}) do enemy[#enemy + 1] = fmt(gt("heads"), E.who(w.comm), w.lo, w.hi) end
+	for _, w in ipairs(b.who or {}) do enemy[#enemy + 1] = w.lo == w.hi and fmt(gt("counted"), E.who(w.comm), w.lo) or fmt(gt("heads"), E.who(w.comm), w.lo, w.hi) end
 	add("situation",
 		#enemy > 0 and fmt(gt("enemy"), table.concat(enemy, ", ")) or gt("enemy_unknown"),
 		fmt(gt("reported"), b.clock or "--:--", floor(max(0, E.hours() - b.t) + 0.5)),

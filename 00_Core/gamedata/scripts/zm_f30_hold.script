@@ -13,7 +13,8 @@ local PREP_MS, AWAY_MS = 300000, 60000
 local WAVES = 3
 local NEXT_MS, REST_MS = 240000, 60000     -- the next wave comes after so long, or so long after the last was beaten
 local BEATEN = 1                           -- so many may be left of a wave that counts as beaten
-local FAR, NEAR = 230, 150                 -- metres they start from
+local FAR, NEAR = 170, 110                 -- metres they start from
+local URGE_MS, URGE_M = 10000, 50          -- so often those farther away than this are reminded where you are
 local AGAIN_H = 12                         -- game hours before the same level sees the next one
 local PAY = { 3000, 5000, 8000 }           -- for each wave beaten
 local GRADE = { "novice", "advanced", "veteran" }
@@ -65,6 +66,20 @@ function E.squad(section, v)               -- id of a squad that comes for you
 	s.scripted_target = "actor"
 	return s.id
 end
+-- The game leaves foes alone beyond some distance. Not these: they know where you are. Returns their ids.
+function E.urge(id)
+	local t, s = {}, alife_object(id)
+	if not s or not s.squad_members then return t end
+	for m in s:squad_members() do
+		t[#t + 1] = m.id
+		local o = level.object_by_id(m.id)
+		if o and o:alive() and o:position():distance_to(db.actor:position()) > URGE_M then
+			o:make_object_visible_somewhen(db.actor)
+			o:enable_memory_object(db.actor, true)
+		end
+	end
+	return t
+end
 function E.left(id)                        -- heads alive in a squad
 	local s = alife_object(id)
 	return s and s.npc_count and s:npc_count() or 0
@@ -81,6 +96,7 @@ local hold = nil                   -- { x, z, level, left, wave, squads = { id }
 local ended = "failed"
 local next_h = {}                  -- [level] = game hour
 local last_t = nil
+local attackers, urge_t = {}, 0            -- [id] = true: they go for you from any distance
 
 function current() return hold end
 
@@ -101,7 +117,15 @@ function take(x, z)
 	return true
 end
 
+local function urge(now)
+	urge_t = now
+	attackers = {}
+	for _, id in ipairs(hold.squads) do for _, m in ipairs(E.urge(id)) do attackers[m] = true end end
+end
+function is_attacker(id) return attackers[id] == true end
+
 local function close(how)
+	attackers = {}
 	for _, id in ipairs(hold.squads) do E.dismiss(id) end
 	next_h[hold.level] = E.hours() + AGAIN_H
 	hold, ended = nil, how
@@ -170,6 +194,7 @@ function tick(now)
 		if h.left <= 0 then send_wave() end
 		return
 	end
+	if now - urge_t >= URGE_MS then urge(now) end
 	if (x - h.x) ^ 2 + (z - h.z) ^ 2 > PLACE_M ^ 2 then
 		if h.away == 0 then E.say(E.gt("come_back")) end
 		h.away = h.away + dt
@@ -206,11 +231,14 @@ zm_feature = {
 		t = type(t) == "table" and t or {}
 		hold = type(t.hold) == "table" and t.hold.x and t.hold.side and t.hold or nil
 		next_h = type(t.next_h) == "table" and t.next_h or {}
-		last_t, ended = nil, "failed"
+		last_t, ended, attackers, urge_t = nil, "failed", {}, 0
 	end,
 }
 
 function on_game_start()
 	zm_core.tick(FID, 1000, tick)
+	RegisterScriptCallback("on_enemy_eval", function(obj, enemy, flags)
+		if next(attackers) and obj and enemy and flags and attackers[obj:id()] and enemy:id() == 0 and zm_core.enabled(FID) then flags.override, flags.result = true, true end
+	end)
 	RegisterScriptCallback("actor_on_net_destroy", function() last_t = nil end)
 end

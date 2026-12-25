@@ -93,4 +93,7 @@
 	<string id="ui_mcm_zm_f24_desc">
 		<text>Open the paper map and choose Orders: every job you have taken is written as an order with enemy, target grid, support and signal. Mark a rally point; smoke at your feet in a fight sends your squad back there.</text>
 	</string>
+	<string id="ui_st_zm_f24_counted">
+		<text>%s, %d seen</text>
+	</string>
 </string_table>
