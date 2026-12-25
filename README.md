@@ -37,6 +37,7 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 | **F29** | Raid With a Plan | Scout an objective, set H-hour, squad and mortar start together. |
 | **F30** | Hold the Point | Prepare a place, then hold it against three waves. |
 | **F31** | Compass in the Hand | A US lensatic compass: read bearings at the chest, or sight on a target and read them in the lens. |
+| **F32** | Forward Base | Carry a radio and sandbags to a place and dig in: supplies and bearers for you, a target for them. |
 
 ## Milsim Boot Camp
 

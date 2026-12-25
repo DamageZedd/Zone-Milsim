@@ -55,7 +55,7 @@ function E.carried(id) local s = alife_object(id) return s ~= nil and s.parent_i
 function E.spend_item(id) alife_release_id(id) end
 function E.give(section) alife_create_item(section, db.actor) end
 function E.put(section, x, y, z, heading)
-	local o = zm_bootcamp.put(section, x, z, heading, y)
+	local o = zm_bootcamp.put(section, x, z, -heading, y)      -- the engine's headings turn left, bearings turn right
 	return o and o.id or nil
 end
 function E.is(id, section) local s = id and alife_object(id) return s ~= nil and s ~= false and s:section_name() == section end

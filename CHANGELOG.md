@@ -33,6 +33,8 @@ All notable changes to **Zone Milsim** are documented in this file.
 - **Ambush (F28):** on the paper map let the squad lie beside a path. They hold their fire and count who walks in; your first shot starts it.
 - **Raid with a plan (F29):** mark an objective, scout it through glass, set H-hour. Your order knows only what you have seen. Squad and mortar start together.
 - **Compass in the hand (F31):** hold the map key. A US lensatic compass with a floating dial, real degrees and mils, its own grip and motions. The aim key brings its sights to the eye with the bearing in the lens; the wheel clicks the bezel; seven tritium lights; anomalies pull the needle.
+- **Forward base (F32):** carry a radio and sandbags to a place and dig in. Order supplies there, take rounds and bandages at the radio, let the bearers come to it. Hostile squads nearby find it in time and come for the radio: near and risky, or far and safe.
+- **Compass and anomalies:** the needle answers to the anomalies themselves; before, it only knew the middle of large fields.
 - **Hold the point (F30):** five minutes to prepare a place, then three waves from different sides, then relief and pay.
 
 ### Added: Milsim Boot Camp

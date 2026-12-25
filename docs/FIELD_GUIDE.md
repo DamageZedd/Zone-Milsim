@@ -283,6 +283,16 @@ Hold **`M`**: your left hand raises the compass, whatever weapon the right one h
 * **At night:** set the bezel with the **mouse wheel** so its long light covers the north arrow. Walk so that the two stay together.
 * Hold **`M`** again to put it away.
 
+### 3.26 Forward base (F32)
+
+Buy a **base radio** and a few bundles of **empty sandbags**. Together they are heavy: share the way in with a rest or two.
+
+* **Where:** behind a rise, 250 m or more from the next hostile camp if you want to keep it, nearer if you only need it for one job.
+* **Set it up:** right-click the radio, **Set up the base here**. Then face the side they would come from, right-click a bundle, **Fill and lay here**, and stay put. Companions beside you dig along.
+* **Supplies:** paper map, **Base: order supplies**. Take them with the use key at the radio, with the gun in your hands that needs the rounds.
+* **The map tells you** whether the base is quiet, noticed or found. Every order makes some noise. When it is noticed, pack up or get ready.
+* **Found while you are away:** you have five minutes. A companion posted at the radio keeps them from smashing it.
+
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
 1. **Range it:** look through the **Vector 21** and press the **fire key**. If it moves, hold the key and follow it. The range goes to the Kestrel and the Nomad.

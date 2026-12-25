@@ -1,11 +1,12 @@
 """Sandbags of the forward base (F32): python tools/make_sandbags.py
 A wall of filled bags, 1.7 m long and 0.8 m high: cover for one who kneels. Texture of the base game by name (prop\\prop_bag).
-Model space: X along the wall, Y up, the ground at 0. One bone with one box, fixed by the section (fixed_bones = link)."""
+Model space: X along the wall, Y up, the ground at 0. One bone with one box, fixed by the section (fixed_bones = link).
+The material has to be one of the movable kind (objects\\...): a ground material ends the game. This one lets no bullet through."""
 import math, os, random, struct
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "00_Core", "gamedata", "meshes", "zm", "zm_sandbags.ogf")
 LONG, LAYERS, STEP = 1.7, 5, .155
-TEXTURE, MATERIAL = "prop\\prop_bag", b"materials\\earth\0"
+TEXTURE, MATERIAL = "prop\\prop_bag", b"objects\\concrete_box\0"
 z = lambda s: s.encode() + b"\0"
 chunk = lambda t, b: struct.pack("<II", t, len(b)) + b
 V, I = [], []

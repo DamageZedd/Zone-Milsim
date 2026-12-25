@@ -62,6 +62,7 @@ docs/features/fNN.md                                                        [fea
 | f29 | `zm_f29_raid.script` | `ui_st_zm_f29.xml` | `docs/features/f29.md` |
 | f30 | `zm_f30_hold.script` | `ui_st_zm_f30.xml` | `docs/features/f30.md` |
 | f31 | `zm_f31_compass.script`, `zm_f31_lens_ui.script` | `ui_st_zm_f31.xml` | `docs/features/f31.md` |
+| f32 | `zm_f32_base.script` | `ui_st_zm_f32.xml` | `docs/features/f32.md` |
 
 **A feature `fNN` may create/edit only** (under `00_Core/gamedata/` unless noted):
 

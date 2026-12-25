@@ -4,6 +4,49 @@ class                    = O_PHYS_S
 $spawn                   = "physics\zm_f32_object"
 fixed_bones              = link
 
+;	The base radio as it stands in the world
+[zm_f32_set]:zm_f32_object
+visual                   = dynamics\el_tehnika\transiver.ogf
+
 ;	A wall of filled sandbags, 1.7 m
 [zm_f32_wall]:zm_f32_object
 visual                   = zm\zm_sandbags.ogf
+
+;	What you carry: the radio, and a bundle of empty bags for one wall
+[zm_f32_radio]:identity_immunities
+GroupControlSection      = spawn_group
+discovery_dependency     =
+$spawn                   = "devices\zm_f32_radio"
+$prefetch                = 16
+class                    = II_ATTCH
+kind                     = i_device
+cform                    = skeleton
+visual                   = dynamics\devices\dev_rukzak\dev_rukzak.ogf
+inv_name                 = ui_st_zm_f32_radio
+inv_name_short           = ui_st_zm_f32_radio
+description              = ui_st_zm_f32_radio_descr
+inv_weight               = 11
+inv_grid_width           = 1
+inv_grid_height          = 1
+inv_grid_x               = 5
+inv_grid_y               = 42
+cost                     = 18000
+auto_attach              = false
+use1_functor             = zm_f32_base.menu_radio
+use1_action_functor      = zm_f32_base.use_radio
+
+[zm_f32_bags]:zm_f32_radio
+$spawn                   = "devices\zm_f32_bags"
+kind                     = i_misc
+visual                   = dynamics\equipments\trade\tarp.ogf
+inv_name                 = ui_st_zm_f32_bags
+inv_name_short           = ui_st_zm_f32_bags
+description              = ui_st_zm_f32_bags_descr
+inv_weight               = 4
+inv_grid_width           = 2
+inv_grid_height          = 1
+inv_grid_x               = 9
+inv_grid_y               = 43
+cost                     = 900
+use1_functor             = zm_f32_base.menu_bags
+use1_action_functor      = zm_f32_base.use_bags
