@@ -37,7 +37,7 @@ local function taken()
 	return P, w, o
 end
 test("f26: taken along he waits and comes when told; he is no companion", function()
-	local P, w, o = taken() ; local f = P.offers(o) ; ok(f.stay and not f.come and not f.hand) ; P.start(9, "stay") ; eq(w.waits, true) ; f = P.offers(o) ; ok(f.come and not f.stay) ; P.start(9, "come") ; eq(w.waits, false)
+	local P, w, o = taken() ; local f = P.offers(o) ; ok(f.stay and not f.come and not f.hand) ; w.d = 4.5 ; ok(P.offers(o), "spoken to from a few steps away") ; w.d = 1 ; P.start(9, "stay") ; eq(w.waits, true) ; f = P.offers(o) ; ok(f.come and not f.stay) ; P.start(9, "come") ; eq(w.waits, false)
 	db.actor = H.make_npc(0) ; local n = H.make_npc(9) ; n.has_info = function() return true end ; ok(not zm_core.is_companion(n)) ; ok(not zm_core.is_companion(9))
 end)
 test("f26: handed over at a camp: money now, his report two hours later", function()

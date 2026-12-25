@@ -241,10 +241,10 @@ local function look_at(id, target_id, cam, dir, here)
 	if not o or not E.is_stalker(o) or not o:alive() then return nil end
 	local d = zm_core.dist(o:position(), here)
 	local reach = tonumber(zm_core.cfg("f02", "range_m")) or 3
-	if not d or d > math.max(reach, tonumber(zm_core.cfg("f04", "range_m")) or 2) then return nil end
+	local P = zm_core.enabled("f26") and mod("zm_f26_prisoners")
+	if not d or d > math.max(reach, tonumber(zm_core.cfg("f04", "range_m")) or 2, P and P.is_walking(id) and P.reach(id) or 0) then return nil end
 	local list = {}
 	if d <= reach and zm_core.enabled("f02") and zm_core.cfg("f02", "limb_dots") ~= false and not E.is_enemy(o) then list = care_of(id) end
-	local P = zm_core.enabled("f26") and mod("zm_f26_prisoners")
 	if E.is_enemy(o) or P and P.is_prisoner(id) then list = prisoner_of(o) or list end
 	local drag = zm_core.enabled("f04") and D().can_drag(o) == true
 	local revive = can_revive(o, d, reach)

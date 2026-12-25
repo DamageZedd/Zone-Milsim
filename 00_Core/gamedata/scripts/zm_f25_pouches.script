@@ -22,7 +22,8 @@ E = {}
 function E.now() return zm_core.now() end
 function E.gt(id) return game.translate_string("ui_st_zm_f25_" .. id) end
 function E.say(text) actor_menu.set_msg(1, text, 4) end
-function E.ok() return rawget(_G, "magazines") == nil and not zm_bootcamp.here() end      -- a magazine mod has its own rules
+local training = false             -- the Boot Camp's lesson
+function E.ok() return rawget(_G, "magazines") == nil and (training or not zm_bootcamp.here()) end      -- a magazine mod has its own rules
 function E.actor() return db.actor ~= nil and db.actor:alive() and not zm_core.is_actor_downed() end
 function E.pos() local p = db.actor:position() return p.x, p.z end
 function E.outfit() return db.actor:item_in_slot(OUTFIT) ~= nil end
@@ -76,6 +77,22 @@ function capacity(f, size, outfit)
 	return outfit and n or min(n, MAGS_BARE * max(size, f.shotgun and 6 or 5))
 end
 function content() return vest end
+function train(on) training = on == true end
+-- Rounds into the pouches of the weapon in hand (lesson); false when there is none.
+function pack(n)
+	local w = E.weapon()
+	local f = w and E.facts(w)
+	if not f or not f.group then return false end
+	vest[f.group], fill = n, nil
+	return true
+end
+-- What the weapon in hand has in its pouches, and what they hold.
+function have()
+	local w = E.weapon()
+	local f = w and E.facts(w)
+	if not f or not f.group then return nil end
+	return vest[f.group] or 0, min(capacity(f, E.size(w), E.outfit()), E.carried(w)), f.pistol
+end
 
 local function left_text(f, size, n)
 	if n <= 0 then return E.gt("empty") end
@@ -112,6 +129,7 @@ local function dug(now)
 	if now - d.t0 < d.ms then return end
 	vest[d.group] = (vest[d.group] or 0) + d.take
 	finish(true)
+	zm_core.emit("f25_dug", d.take)
 	after = { id = d.id, t_end = now + UP_MS }
 end
 
@@ -150,6 +168,7 @@ function tick(now)
 	if grown > 0 then                                  -- loaded: out of the pouches
 		vest[f.group] = max(0, vest[f.group] - grown)
 		last.grew = true
+		zm_core.emit("f25_loaded", grown, vest[f.group])
 		local s = not (f.tube and state == RELOAD and vest[f.group] > 0) and carried > 0 and left_text(f, size, vest[f.group])
 		if s then E.say(s) end
 	end

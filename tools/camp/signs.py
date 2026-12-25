@@ -4,14 +4,14 @@ import io, random, struct, sys
 SIZE = 2048
 NUMBERS = [str(i) for i in range(1, 25)] + [str(i) for i in (25, 50)] + [str(i) for i in range(100, 1001, 100)]
 NAMES = ["BARRACKS", "1 SCOPES", "2 FIRING RANGE", "3 DEVICES", "4 SPOTTER", "5 MOVING TARGETS", "6 SQUAD LANE", "7 KILL HOUSE", "8 AID POST",
-         "MILSIM BOOT CAMP", "9 EYES AND EARS", "OBSTACLE COURSE", "10 NIGHT PATROL", "11 FIRE AND SMOKE", "14 MAP AND COMPASS", "12 FINAL EXERCISE"]
+         "MILSIM BOOT CAMP", "9 EYES AND EARS", "OBSTACLE COURSE", "10 NIGHT PATROL", "11 FIRE AND SMOKE", "14 MAP AND COMPASS", "15 MISSION ORDERS", "16 VEST AND PACK", "17 PRISONERS", "12 FINAL EXERCISE"]
 
 
 def cell(name):
     """u0, v0, u1, v1 of a sign, v up from the bottom."""
     if name in NUMBERS: i = NUMBERS.index(name); x, y, w = i % 8 * 256, i // 8 * 170, 256; h = 170
     elif name == NAMES[-1]: x, y, w, h = 1024, 680, 1024, 170      # the free end of the last row of numbers
-    else: i = NAMES.index(name); x, y, w, h = i % 2 * 1024, 852 + i // 2 * 149, 1024, 149
+    else: i = NAMES.index(name); x, y, w, h = i % 2 * 1024, 852 + i // 2 * 132, 1024, 132
     return x / SIZE, 1 - (y + h) / SIZE, (x + w) / SIZE, 1 - y / SIZE
 
 

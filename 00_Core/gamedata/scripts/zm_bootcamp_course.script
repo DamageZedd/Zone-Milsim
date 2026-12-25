@@ -15,6 +15,7 @@
 local TALK_M = 3.5
 local PRAISE_MS = 1500
 local GUNS = { "wpn_ak74u", "wpn_mp5", "wpn_ak74" }        -- short and loud, for the kill house
+local PISTOLS = { "wpn_pm", "wpn_fort", "wpn_beretta" }
 local EARS = { "zm_comtac", "zm_earplugs" }
 local RIFLES = { "wpn_m24", "wpn_l96a1", "wpn_sv98" }      -- a bolt gun with a scope of its own
 local ROUNDS = 40
@@ -157,7 +158,23 @@ function E.smoke_up() return #zm_f15_smoke.list() > 0 end
 function E.seen_by_foe() return zm_bootcamp_people.foe_sees() end
 function E.pulse() return zm_core.enabled("f17") and math.floor(zm_f17_pulse.rate() + 0.5) or 0 end
 function E.heat(id) return zm_f12_weapons.get_heat(id) end
-function E.tidy() zm_bootcamp_people.clear() ; E.end_mission() ; E.night(false) ; E.heal() end
+-- lessons 15 to 17
+function E.job(p) if zm_core.enabled("f24") then zm_f24_orders.train(p) end end
+function E.order_read() return zm_f24_orders.sheet() ~= nil end
+function E.rally() return zm_f19_map.rally() end
+function E.pouches(on) if zm_core.enabled("f25") then zm_f25_pouches.train(on) end end
+function E.pack(n) return zm_f25_pouches.pack(n) end
+function E.packed() return zm_f25_pouches.have() end
+function E.jail(place) if zm_core.enabled("f26") then zm_f26_prisoners.train(place) end end
+function E.wounded(x, z) return zm_bootcamp_people.wounded(x, z) end
+function E.prisoner(id) return zm_f26_prisoners.prisoners()[id] end
+function E.lives(id) local o = level.object_by_id(id) return o ~= nil and o:alive() end
+function E.takes_leave(id)              -- a prisoner of the lesson goes
+	zm_bootcamp_people.hand_on(id)
+	zm_f26_prisoners.release(id)
+end
+function E.on_feature(id) return zm_core.enabled(id) end
+function E.tidy() E.job(nil) ; E.pouches(false) ; E.jail(nil) ; zm_bootcamp_people.clear() ; E.end_mission() ; E.night(false) ; E.heal() end
 
 -- ----------------------------------------------------------------- helpers for the lessons
 local function gear(ctx, more)
@@ -302,6 +319,33 @@ local function drawn(kind, x, z, r)
 end
 
 local POST = { -91, -42.5 }
+
+-- Lesson 17: where they lie, and the flag where they are handed over.
+local LIES, FLAG_AT = { { -30, -14 }, { -34, 6 }, { -56, -30 } }, { -76, 35 }
+local function PRISONER(text, done, args, fresh)
+	return { text = text, args = args,
+		start = function(ctx)
+			ctx.done = false
+			if fresh and ctx.man then E.takes_leave(ctx.man) ; ctx.man = nil end
+		end,
+		test = function(ctx)
+			if ctx.done then return true end
+			if not ctx.man then
+				local q = LIES[E.random(1, #LIES)]
+				ctx.man, ctx.since = E.wounded(q[1], q[2]), E.now()
+			end
+			return false
+		end,
+		again = function(ctx)                     -- dead, or run away
+			if ctx.done or not ctx.man or E.now() - ctx.since < 3000 or E.lives(ctx.man) then return false end
+			ctx.man = nil
+			return true
+		end,
+		on = {
+			[done] = function(ctx, id) if id == ctx.man then ctx.done = true end end,
+			f26_escaped = function(ctx, id) if id == ctx.man then ctx.man = nil end end,
+		} }
+end
 local NIGHT_EYES = { "device_torch_nv_2", "device_torch_nv_1", "device_torch_nv_3" }
 local STREET = { { -118, -39 }, { -109, -47 }, { -130, -51 }, { -124, -41 }, { -142, -51 }, { -136, -39 } }      -- places for the night lesson
 local function street_place(ctx)      -- one nobody stands on yet
@@ -615,6 +659,86 @@ STATIONS = {
 				if p and there(p[1], p[2], 8) then ctx.n = ctx.n + 1 end
 				return ctx.n
 			end },
+	} },
+	{ id = "orders", x = -46, z = 22, gear = function()
+			if not (E.on_feature("f24") and E.has_map()) then return false end
+			if not E.has("zm_f19_map") then E.give("zm_f19_map") end
+			return supply({ "grenade_smoke" }, 2)
+		end, steps = {
+		{ text = "r_read", args = function() return E.key("f19", "key") end,
+			start = function(ctx) ctx.k = E.random(1, #PLACES) ; E.wipe_marks() ; ctx.job = PLACES[ctx.k] ; E.job({ title = E.gt("r_job"), x = ctx.job[1], z = ctx.job[2], who = { bandit = 4 } }) end,
+			test = function() return E.order_read() end },
+		{ text = "r_rally", test = function() local x, z = E.rally() return x ~= nil and (x + 46) ^ 2 + (z - 22) ^ 2 < 225 end },
+		{ text = "r_go", test = function(ctx) return there(ctx.job[1], ctx.job[2], 10) end },
+		{ text = "r_smoke", args = function() return E.bind("kWPN_FIRE") end,
+			start = function(ctx) ctx.done = false ; E.training(true) ; E.partner(ctx.job[1] + 2, ctx.job[2] + 2) ; E.job({ title = E.gt("r_job"), x = ctx.job[1], z = ctx.job[2], who = { bandit = 4 }, fight = true }) end,
+			test = function(ctx) return ctx.done and E.mate() ~= nil end,
+			on = { f24_fall_back = function(ctx) ctx.done = true end } },
+		{ text = "drill_orders", need = 2, args = function(ctx) return E.gt(ctx.n > 0 and "r_back" or "r_there") end,
+			start = function(ctx)
+				ctx.n, ctx.job = 0, PLACES[ctx.k % #PLACES + 1]
+				E.job({ title = E.gt("r_job"), x = ctx.job[1], z = ctx.job[2], who = { bandit = 3 } })
+			end,
+			test = function(ctx)
+				local x, z = E.rally()
+				if ctx.n == 0 and there(ctx.job[1], ctx.job[2], 8) then ctx.n = 1
+				elseif ctx.n == 1 and x and there(x, z, 8) then ctx.n = 2 end
+				return ctx.n
+			end },
+	} },
+	{ id = "vest", x = -46, z = -10, gear = function(ctx)
+			if not E.on_feature("f25") then return false end
+			ctx.rifle = short_gun()
+			for _, p in ipairs(PISTOLS) do if not ctx.pistol and E.exists(p) then ctx.pistol = p end end
+			if not ctx.rifle or not ctx.pistol then return false end
+			if not E.has(ctx.pistol) then E.give(ctx.pistol) ; E.give(E.first_ammo(ctx.pistol), 20) end
+			for _ = 1, 4 do E.give(E.first_ammo(ctx.rifle), 30) end
+			E.pouches(true)
+			return true
+		end, steps = {
+		TAKE,
+		{ text = "v_reload", args = function() return E.bind("kWPN_RELOAD") end, start = function(ctx) ctx.done = false ; E.only(function(t) return t.dist == 100 end) ; E.load(5) ; E.pack(60) end,
+			test = function(ctx) return ctx.done end, on = { f25_loaded = function(ctx, n) if n >= 10 then ctx.done = true end end } },
+		{ text = "v_empty", args = function() return E.bind("kWPN_RELOAD") end, start = function(ctx) ctx.done = false ; E.load(0) ; E.pack(0) end,
+			test = function(ctx) return ctx.done end, on = { f25_dug = function(ctx) ctx.done = true end } },
+		{ text = "v_pistol", args = function() return E.bind("kWPN_RELOAD"), E.bind("kWPN_2") end, start = function(ctx) ctx.dug, ctx.set = nil, nil end,
+			test = function(ctx)
+				local w = E.weapon()
+				if not ctx.set and rifle(ctx) then ctx.set = true ; E.load(0) ; E.pack(0) end
+				return ctx.dug ~= nil and w ~= nil and w:section() == ctx.pistol
+			end,
+			again = function(ctx) return ctx.late end,
+			on = { f25_dig = function(ctx) ctx.dug, ctx.late = true, false end, f25_dug = function(ctx) ctx.late = true end } },
+		{ text = "v_lull", args = function() local n, cap = E.packed() return n or 0, cap or 0 end, start = function(ctx) ctx.set = nil end,
+			test = function(ctx)
+				if not rifle(ctx) then return false end
+				if not ctx.set then ctx.set = true ; E.pack(120) end
+				local n, cap = E.packed()
+				return n ~= nil and n >= cap
+			end },
+		(function()
+			local k = knock({ 100 })
+			local begin_ = k.start
+			k.start = function(ctx) begin_(ctx) ; ctx.set = nil end
+			local count = k.test
+			k.test = function(ctx)
+				if not ctx.set and rifle(ctx) then ctx.set = true ; E.load(5) ; E.pack(15) end
+				return count(ctx)
+			end
+			return step("drill_vest", 10, k)
+		end)(),
+	} },
+	{ id = "prisoner", x = -46, z = -21, gear = function()
+			if not E.on_feature("f26") then return false end
+			E.jail(FLAG_AT)
+			E.training(true)
+			return supply({ "bandage" }, 3)
+		end, steps = {
+		PRISONER("p_aid", "f26_aided", function() return E.use_key() end),
+		PRISONER("p_ask", "f26_asked", function() return E.use_key() end),
+		PRISONER("p_take", "f26_taken", function() return E.use_key() end),
+		PRISONER("p_hand", "f26_handed", function() return E.use_key() end),
+		PRISONER("drill_prisoner", "f26_handed", nil, true),
 	} },
 }
 for _, s in ipairs(STATIONS) do s.steps[#s.steps].drill = true end

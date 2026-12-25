@@ -153,7 +153,7 @@ do
 		at = { -92, -101.5 } ; go(300) ; assert(C.current().ctx.n == 0, "a gate left out") ; C.event("camp_hit", { dist = "course", zone = "torso" }) ; assert(C.current().ctx.n == 0, "run first")
 		for _, g in ipairs({ { -92, -110 }, { -92, -101.5 }, { -89.3, -95 }, { -92, -88.5 }, { -84.5, -85 }, { -84, -77 } }) do at = g ; go(200) end ; assert(C.current().ctx.n == 6, C.current().ctx.n)
 		for _ = 1, 3 do C.event("camp_hit", { dist = "course", zone = "torso" }) end ; go(2000) ; assert(best.course)
-		at = { 500, 500 } ; go(9000) ; at = { -76, 34 } ; go(200) ; assert(#C.frame().lines == 7 and C.frame().title == "st_times", "times by the flag") ; at = { 500, 500 } ; go(200) ; assert(C.frame() == nil)
+		at = { 500, 500 } ; go(9000) ; at = { -76, 34 } ; go(200) ; assert(#C.frame().lines == 9 and C.frame().title == "st_times", "times by the flag") ; at = { 500, 500 } ; go(200) ; assert(C.frame() == nil)
 	end)
 	T.test("camp: map and compass: two lines, a cross, three places", function()
 		local marks = {} ; E.marks = function() return marks end ; E.wipe_marks = function() marks = {} end ; E.grid = function(x, z) return x .. " " .. z end ; E.has_map = function() return true end
@@ -161,12 +161,29 @@ do
 		marks[3] = { k = "cross", x = -90, z = 12 } ; go(1800) ; on_step(3) ; marks[4] = { k = "cross", x = -50, z = 8 } ; go(1800) ; on_step(4)
 		for i = 1, 3 do at = C.current().ctx.way[i] ; go(200) end ; go(2000) ; assert(best.map) ; at = { 500, 500 } ; go(9000)
 	end)
+	T.test("camp: mission orders: read, rally point, target, smoke, then there and back", function()
+		local job, rally, read ; E.on_feature = function() return true end ; E.has_map = function() return true end ; E.wipe_marks = function() end ; E.job = function(j) job = j read = false end ; E.order_read = function() return read end ; E.rally = function() if rally then return rally[1], rally[2] end end
+		begin("orders") ; assert(job and job.who.bandit == 4) ; go(500) ; on_step(1) ; read = true ; go(1800) ; on_step(2) ; rally = { 100, 22 } ; go(1800) ; on_step(2) ; rally = { -48, 24 } ; go(1800) ; on_step(3) ; at = { job.x, job.z } ; go(1800) ; on_step(4) ; assert(job.fight)
+		C.event("f24_fall_back") ; go(1800) ; on_step(5) ; local first = job ; assert(not job.fight) ; at = { job.x, job.z } ; go(300) ; at = { -48, 24 } ; go(2000) ; assert(best.orders) ; at = { 500, 500 } ; go(9000)
+	end)
+	T.test("camp: vest and pack: from the vest, from the pack, the pistol, the lull, ten hits", function()
+		local packed, on ; E.pouches = function(o) on = o end ; E.pack = function(n) packed = n return true end ; E.packed = function() return packed, 180 end
+		local r = { section = function() return "wpn_ak74u" end, id = function() return 6 end } ; local p = { section = function() return "wpn_pm" end, id = function() return 7 end }
+		item = nil ; begin("vest") ; assert(on) ; go(500) ; on_step(1) ; item = r ; go(1800) ; on_step(2) ; assert(packed == 60) ; C.event("f25_loaded", 30, 30) ; go(1800) ; on_step(3) ; assert(packed == 0) ; C.event("f25_dig", 60) ; go(300) ; C.event("f25_dug", 60) ; go(1800) ; on_step(4)
+		C.event("f25_dig", 60) ; C.event("f25_dug", 60) ; go(300) ; on_step(4) ; C.event("f25_dig", 60) ; item = p ; go(1800) ; on_step(5) ; item = r ; go(300) ; assert(packed == 120) ; packed = 180 ; go(1800) ; on_step(6) ; go(200) ; assert(packed == 15)
+		for _ = 1, 10 do C.event("camp_hit", { dist = 100, zone = "chest" }) end ; go(2000) ; assert(best.vest) ; at = { 500, 500 } ; go(9000)
+	end)
+	T.test("camp: prisoners: dress, ask, take along, hand over; a dead one is replaced", function()
+		local n, dead, gone = 0, false, 0 ; E.jail = function() end ; E.wounded = function() n = n + 1 dead = false return 40 + n end ; E.lives = function() return not dead end ; E.takes_leave = function() gone = gone + 1 end
+		begin("prisoner") ; go(300) ; assert(n == 1) ; go(4000) ; dead = true ; go(300) ; assert(n == 2, "another one") ; C.event("f26_aided", 41) ; go(300) ; on_step(1)
+		for i, e in ipairs({ "f26_aided", "f26_asked", "f26_taken", "f26_handed" }) do on_step(i) ; C.event(e, 42) ; go(1800) end ; on_step(5) ; assert(gone == 1 and n == 3) ; C.event("f26_handed", 43) ; go(2000) ; assert(best.prisoner) ; at = { 500, 500 } ; go(9000)
+	end)
 	T.test("camp: a lesson out of the menu: noted outside, begun at its board inside", function()
 		local M = H.load_script("zm_bootcamp_menu") ; local C = H.load_script("zm_bootcamp_course") ; local kept, went, cmd = nil, nil, {}
 		M.E.next = function(id) if id then kept = id return end id = kept kept = nil return id end ; M.E.exec = function(c) cmd[#cmd + 1] = c end ; M.E.in_camp = function() return false end ; M.E.in_game = function() return false end ; M.E.back = function() end ; M.E.exists = function() return true end ; M.E.unpause = function() end
 		assert(M.lesson("range")) ; assert(kept == "range") ; M.E.in_camp = function() return true end ; local E = C.E ; E.busy = function() return false end ; E.me = function() return 0, 0 end ; E.now = function() return 0 end ; E.only = function() end ; E.tidy = function() end ; E.best = function() return nil end ; E.gt = function(id) return id end ; E.bring = function(x, z) went = { x, z } end
 		rawset(_G, "zm_bootcamp_course", C) ; assert(M.lesson("range")) ; assert(cmd[#cmd] == "main_menu off") ; local st = C.station("range") ; local real = st.gear ; st.gear = function() return true end ; st.steps[1].start = nil ; C.tick(1000) ; assert(went[1] == st.x + 1.2) ; assert(not C.current()) ; C.tick(3000) ; assert(C.current().st.id == "range") ; C.stop() ; st.gear = real
-		assert(not C.go("nonsense")) ; local l = C.lessons() ; assert(#l == 14) ; rawset(_G, "zm_bootcamp_course", nil) ; rawset(_G, "zm_bootcamp_menu", nil)
+		assert(not C.go("nonsense")) ; local l = C.lessons() ; assert(#l == 17) ; rawset(_G, "zm_bootcamp_course", nil) ; rawset(_G, "zm_bootcamp_menu", nil)
 	end)
 	T.test("camp: way in saves first, way back disconnects first", function()
 		local M = H.load_script("zm_bootcamp_menu") ; local E, cmd, back, files = M.E, {}, nil, { ["zm_bootcamp\\level"] = true, ["zm_camp\\zm_bootcamp.spawn"] = true }

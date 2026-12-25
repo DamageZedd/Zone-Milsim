@@ -34,13 +34,15 @@ function E.mortar()                        -- "ready", "later", "no_radio" or ni
 	return zm_f14_fires.cooldown() > 0 and "later" or "ready"
 end
 function E.evac() return zm_core.enabled("f20") and zm_f20_evac.holds ~= nil end
-function E.fighting() return zm_f16_report.current() ~= nil end
+local practice = nil               -- the Boot Camp's job: { title, x, z, who = { [community] = heads }, fight }
+function E.fighting() return practice ~= nil and practice.fight == true or zm_f16_report.current() ~= nil end
 function E.casualty() for id in pairs(zm_core.downed_npcs()) do if zm_f20_evac.holds(id) then return true end end return false end
 function E.send(x, z) return zm_core.enabled("f22") and zm_f22_orders.ready() and zm_f22_orders.send(x, z, "falling_back") end
 function E.page(title, lines) zm_f16_report.E.show(title, lines) end
 function E.rally() return zm_f19_map.rally() end
 -- The jobs that run: { id, title, target = id of an object or nil }
 function E.tasks()
+	if practice then return { { id = "zm_camp", title = practice.title, target = 1 } } end
 	local t = {}
 	for id, k in pairs(task_manager.get_task_manager().task_info) do
 		if k.stage ~= 255 and k.status ~= "completed" and k.status ~= "fail" and db.actor:get_task(id, true) then
@@ -61,6 +63,7 @@ local function hostile(comm)
 end
 -- What is at the target: { x, z, level, who = { [community] = heads } }; only enemies are counted.
 function E.look(id)
+	if practice then return { x = practice.x, z = practice.z, level = level.name(), who = practice.who } end
 	local s = alife_object(id)
 	if not s then return nil end
 	if s.group_id and s.group_id < 65535 then s = alife_object(s.group_id) or s end
@@ -81,6 +84,13 @@ local briefs = {}                  -- [task id] = the order as it was written do
 local LIST = "list"
 local shown = nil                  -- task id of the sheet in hand, or LIST
 local signal_t = -SIGNAL_AGAIN_MS
+
+-- A job of the Boot Camp; nil ends it without a debrief.
+function train(p)
+	practice = p
+	briefs["zm_camp"] = nil
+	if shown == "zm_camp" then shown = nil end
+end
 
 function clean(s)                          -- colours, line breaks and long texts out of the game's titles
 	s = tostring(s or ""):gsub("%%c%[[^%]]*%]", ""):gsub("\\n", " "):gsub("%s+", " "):gsub("^%s", ""):gsub("%s$", "")

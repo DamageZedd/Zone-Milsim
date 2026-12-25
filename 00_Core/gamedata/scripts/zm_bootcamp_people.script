@@ -165,6 +165,15 @@ function foes()
 	return n
 end
 
+-- A foe who lies wounded (lesson 17): down as soon as he is there.
+function wounded(x, z)
+	local id = foe(x, z, false, true)
+	if id then people[id].hurt = true end
+	return id
+end
+-- He belongs to the prisoners' script now.
+function hand_on(id) if people[id] then people[id] = nil end end
+
 function move(id, x, z)
 	local o, p = object(id), spot(x, z)
 	if o and p then o:set_npc_position(p) end
@@ -252,7 +261,7 @@ function tick(now)
 		local o = object(id)
 		if o and o:alive() then
 			if not p.ready then
-				if p.role == "partner" then join(id, p, o) else set_hostile(o, -5000, p.peace) ; band_together(id, o) ; p.ready = true ; if p.hold then o:set_movement_hold(true) end end
+				if p.role == "partner" then join(id, p, o) else set_hostile(o, -5000, p.peace) ; band_together(id, o) ; p.ready = true ; if p.hold then o:set_movement_hold(true) end ; if p.hurt then o:set_health_ex(0.09) end end
 			elseif p.out and now >= p.out then
 				dismiss(id)
 				return                                         -- the list has changed

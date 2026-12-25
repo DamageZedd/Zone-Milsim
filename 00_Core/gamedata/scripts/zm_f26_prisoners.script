@@ -12,6 +12,7 @@
 
 local FID = "f26"
 local REACH_M, LEAVE_M = 2.2, 3.2
+local CALL_M, CALL_LEAVE_M = 5, 8          -- one who walks with you is spoken to from here
 local ASK_MS, AID_MS = 5000, 4000
 local TELL, LIE = 0.45, 0.75               -- not helped: up to the first he tells the truth, up to the second he lies
 local MOST = 2                             -- places he knows
@@ -35,7 +36,9 @@ E = {}
 function E.now() return zm_core.now() end
 function E.gt(id) return game.translate_string("ui_st_zm_f26_" .. id) end
 function E.random() return math.random() end
-function E.on() return zm_core.enabled(FID) and not zm_bootcamp.here() end
+local training = nil               -- the Boot Camp's lesson: { x, z } = where prisoners are handed over
+function train(place) training = place end
+function E.on() return zm_core.enabled(FID) and (training ~= nil or not zm_bootcamp.here()) end
 function E.obj(id) return level.object_by_id(id) end
 function E.enemy(o) return o:relation(db.actor) == game_object.enemy end
 function E.down(o) return zm_core.is_npc_downed(o) end
@@ -107,8 +110,12 @@ function E.has_logic(o) local st = db.storage[o:id()] return st ~= nil and st.ac
 function E.own_squad(id)                   -- his comrades stay what they are
 	local s = alife_object(id)
 	local q = s and s.group_id and s.group_id < 65535 and alife_object(s.group_id)
-	if not q then return nil end
-	if q:npc_count() <= 1 then return q end
+	if q and q:npc_count() <= 1 then return q end
+	if not q then                                      -- alone, without a squad
+		q = alife_create("stalker_sim_squad_novice", s.position, s.m_level_vertex_id, s.m_game_vertex_id)
+		q:register_member(id)
+		return q
+	end
 	local n = alife_create(q:section_name(), s.position, s.m_level_vertex_id, s.m_game_vertex_id)
 	q:unregister_member(id)
 	n:register_member(id)
@@ -164,6 +171,7 @@ function E.level() return level.name() end
 -- A camp here that is not hostile to you and not his own: the name of its people, else nil.
 function E.camp(comm)
 	local me, p = get_actor_true_community(), db.actor:position()
+	if training then return (p.x - training[1]) ^ 2 + (p.z - training[2]) ^ 2 < 64 and "army" or nil end
 	for _, c in ipairs(zm_f01_camp.CAMPS) do
 		local s = SIMBOARD.smarts_by_names[c.smart]
 		if s and simulation_objects.is_on_the_actor_level(s) and p:distance_to(s.position) < CAMP_M then
@@ -214,12 +222,13 @@ local reports = {}                 -- { comm, level, due }: what the camp will t
 function is_prisoner(id) return held[id] ~= nil end
 function prisoners() return held end
 function is_walking(id) return held[id] ~= nil and held[id].walk == true end
+function reach(id) return is_walking(id) and CALL_M or REACH_M end
 local function walking() for id, h in pairs(held) do if h.walk then return id end end end
 
 local job = nil                    -- { id, kind, t0, ms }
 -- What can be done with him: { aid = bandages or nil, ask = true or nil }, nil = nothing.
 function offers(o)
-	if job or not E.on() or not o:alive() or NO_TALK[E.comm(o)] or E.dist(o) > REACH_M then return nil end
+	if job or not E.on() or not o:alive() or NO_TALK[E.comm(o)] or E.dist(o) > reach(o:id()) then return nil end
 	local h = held[o:id()] or {}
 	if h.walk then return { hand = E.camp(E.comm(o)) and true or nil, come = h.wait or nil, stay = not h.wait or nil } end
 	if not E.enemy(o) or not E.down(o) then return nil end
@@ -341,6 +350,14 @@ local function deliver(r)
 	zm_core.emit("f26_report", r.level, #list)
 end
 
+-- The lesson is over for him.
+function release(id)
+	if job and job.id == id then finish() end
+	held[id], leaving[id] = nil, nil
+	E.captive(id, false)
+	E.remove(id)
+end
+
 local look_t = 0
 function escort(now)
 	for id, t in pairs(leaving) do
@@ -363,7 +380,7 @@ function tick(now)
 	local j = job
 	if not j then return end
 	local o = E.obj(j.id)
-	if not o or not o:alive() or (j.kind ~= "hand" and not E.down(o)) or E.busy() or E.dist(o) > LEAVE_M then return finish() end
+	if not o or not o:alive() or (j.kind ~= "hand" and not E.down(o)) or E.busy() or E.dist(o) > (j.kind == "hand" and CALL_LEAVE_M or LEAVE_M) then return finish() end
 	if now - j.t0 < j.ms then return end
 	finish()
 	local h = held[j.id]
@@ -372,6 +389,7 @@ function tick(now)
 		if not E.use_bandage() then return end
 		h.aid = true
 		E.reputation(GOOD)
+		zm_core.emit("f26_aided", j.id)
 		E.say(E.name(o), E.gt("thanks"))
 	elseif j.kind == "take" then take(j.id, o, h)
 	elseif j.kind == "hand" then hand(j.id, o)

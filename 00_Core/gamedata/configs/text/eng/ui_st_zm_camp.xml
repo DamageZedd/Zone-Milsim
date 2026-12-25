@@ -441,4 +441,76 @@
 	<string id="ui_st_zm_camp_list_save">
 		<text>Your game is saved first and waits for you. Esc: stay.</text>
 	</string>
+	<string id="ui_st_zm_camp_st_orders">
+		<text>15  Mission orders</text>
+	</string>
+	<string id="ui_st_zm_camp_about_orders">
+		<text>Read an order, mark a rally point, fall back under smoke.</text>
+	</string>
+	<string id="ui_st_zm_camp_r_job">
+		<text>Practice: scout the place</text>
+	</string>
+	<string id="ui_st_zm_camp_r_read">
+		<text>Press [%s] and choose Orders on the right. Read the order.</text>
+	</string>
+	<string id="ui_st_zm_camp_r_rally">
+		<text>Choose Rally point on the right and mark the board of this lesson.</text>
+	</string>
+	<string id="ui_st_zm_camp_r_go">
+		<text>The order now gives distance and bearing from the rally point. Go to the target.</text>
+	</string>
+	<string id="ui_st_zm_camp_r_smoke">
+		<text>You are under fire. Take a smoke grenade and throw it at your own feet [%s]: that is the signal for your partner to fall back.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_orders">
+		<text>%s</text>
+	</string>
+	<string id="ui_st_zm_camp_r_there">
+		<text>A new order lies at the map. Scout the target.</text>
+	</string>
+	<string id="ui_st_zm_camp_r_back">
+		<text>Seen. Now back to the rally point.</text>
+	</string>
+	<string id="ui_st_zm_camp_st_vest">
+		<text>16  Vest and pack</text>
+	</string>
+	<string id="ui_st_zm_camp_about_vest">
+		<text>Six quick reloads, then you dig in the pack. Learn what to do when the vest is empty.</text>
+	</string>
+	<string id="ui_st_zm_camp_v_reload">
+		<text>Fire at the plates at 100 m, then reload [%s]. The magazine comes out of the vest.</text>
+	</string>
+	<string id="ui_st_zm_camp_v_empty">
+		<text>The vest is empty and so is the gun. Press [%s] and see how long the pack takes.</text>
+	</string>
+	<string id="ui_st_zm_camp_v_pistol">
+		<text>Empty again. Press [%s], then draw the pistol [%s] while you are digging: it has pouches of its own.</text>
+	</string>
+	<string id="ui_st_zm_camp_v_lull">
+		<text>Take the rifle and stay where you are. In a lull the pouches fill by themselves: %d of %d rounds.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_vest">
+		<text>Ten hits at 100 m. The vest holds half a magazine.</text>
+	</string>
+	<string id="ui_st_zm_camp_st_prisoner">
+		<text>17  Prisoners</text>
+	</string>
+	<string id="ui_st_zm_camp_about_prisoner">
+		<text>Dress a wounded enemy's wound, question him, bring him in.</text>
+	</string>
+	<string id="ui_st_zm_camp_p_aid">
+		<text>A wounded enemy lies near the tents. Look at his body and dress his wound [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_p_ask">
+		<text>Look at his head and question him [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_p_take">
+		<text>Look at his body and take him along [%s].</text>
+	</string>
+	<string id="ui_st_zm_camp_p_hand">
+		<text>Bring him to the flag and hand him over there [%s]. Stay near him or he runs.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_prisoner">
+		<text>Another one. Dress his wound, take him along, hand him over at the flag.</text>
+	</string>
 </string_table>
