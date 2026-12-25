@@ -34,12 +34,19 @@ function E.heading() local d = device().cam_dir return deg(atan2(d.x, d.z)) % 36
 function E.hiding() return zm_f11_carry.hiding() end
 function E.moving() return IsMoveState("mcSprint") and "run" or IsMoveState("mcAnyMove") and (IsMoveState("mcCrouch") and "slow" or "walk") or nil end
 function E.random() return math.random() * 2 - 1 end
+-- The anomalies themselves: db.anomaly_by_name knows only the large fields round them, by their middle.
+-- Radiation and psi fields do not turn a needle, and an anomaly that is switched off pulls nothing.
+function E.fields() return bind_anomaly_field and bind_anomaly_field.fields_by_names or {}, bind_anomaly_field and (bind_anomaly_field.dyn_anomalies or {})[level.name()] or {} end
 function E.anomalies()                     -- { x, z } of those near you
 	local t, p = {}, db.actor:position()
-	for _, a in pairs(db.anomaly_by_name or {}) do
-		local o = a and a.object
+	local fields, state = E.fields()
+	for _, b in pairs(fields) do
+		local o = b and b.object
 		local q = o and o:position()
-		if q and abs(q.y - p.y) < 8 and (q.x - p.x) ^ 2 + (q.z - p.z) ^ 2 < ANOMALY_M ^ 2 then t[#t + 1] = { x = q.x, z = q.z } end
+		if q and abs(q.y - p.y) < 8 and (q.x - p.x) ^ 2 + (q.z - p.z) ^ 2 < ANOMALY_M ^ 2 and state[o:id()] ~= false then
+			local s = o:section()
+			if not s:find("radioactive") and not s:find("psychic") then t[#t + 1] = { x = q.x, z = q.z } end
+		end
 	end
 	return t, p.x, p.z
 end

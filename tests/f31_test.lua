@@ -41,3 +41,13 @@ end)
 test("f31: the lens is as bright as the day, or the lamp", function()
 	local C = comp() ; C.E.torch = function() return false end ; C.E.sun = function() return 0.45 end ; ok(C.light() > 0.9) ; C.E.sun = function() return 0.02 end ; ok(C.light() < 0.2) ; C.E.torch = function() return true end ; eq(C.light(), 0.7) ; rawset(_G, "zm_f11_carry", nil)
 end)
+test("f31: real anomalies pull, not radiation, not those switched off or far away", function()
+	H.reset() ; H.set_mcm({}) ; H.load_script("zm_core").on_game_start() ; local E = H.load_script("zm_f31_compass").E ; local n = 0
+	local function P(x, z) return { x = x, y = 0, z = z } end
+	local function field(s, x) n = n + 1 ; local id = n return { object = { id = function() return id end, section = function() return s end, position = function() return P(x, 0) end } } end
+	local actor = rawget(db, "actor") ; db.actor = { position = function() return P(0, 0) end }
+	E.fields = function() return { a = field("zone_mine_gravitational_strong", 6), b = field("zone_radioactive_weak", 3), c = field("zone_mine_electric_strong", 5), d = field("zone_mine_acidic_weak", 40), e = field("zone_field_psychic_weak", 2) }, {} end
+	local t = E.anomalies() ; eq(#t, 2)
+	local f = E.fields() ; local off = {} ; for _, b in pairs(f) do if b.object:section():find("electric") then off[b.object:id()] = false end end ; E.fields = function() return f, off end
+	t = E.anomalies() ; eq(#t, 1) ; eq(t[1].x, 6) ; db.actor = actor
+end)
