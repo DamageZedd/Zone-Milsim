@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f28_ready">
+		<text>In position. Holding fire until you shoot.</text>
+	</string>
+	<string id="ui_st_zm_f28_coming">
+		<text>%d in the trap.</text>
+	</string>
+	<string id="ui_st_zm_f28_passed">
+		<text>They are gone again.</text>
+	</string>
+	<string id="ui_st_zm_f28_found">
+		<text>They have seen us! Firing!</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f28">
+		<text>F28 Ambush</text>
+	</string>
+	<string id="ui_mcm_zm_f28_desc">
+		<text>On the paper map choose Squad: lie in ambush and click a place beside a path. They keep low, hold their fire and tell you how many are in the trap. Your first shot starts it: too early and the rest gets away. If they are found they fight at once.</text>
+	</string>
+</string_table>

@@ -12,7 +12,7 @@ local SEGMENTS, NUMBERS = 150, 34
 local FAR_MAX, SMOOTH = 4, 12
 local PAPER, PENCIL, RED, SOFT = { 255, 214, 205, 180 }, { 235, 30, 34, 60 }, { 235, 150, 24, 20 }, { 110, 118, 108, 92 }
 local EDGE = { 150, 236, 229, 208 }          -- light edge of every stroke: the sheets are dark
-local TOOLS = { "line", "cross", "way", "rub", "rally", "squad", "fire" }
+local TOOLS = { "line", "cross", "way", "rub", "rally", "squad", "ambush", "fire" }
 
 local floor, sin, cos, rad, max, min, sqrt, abs = math.floor, math.sin, math.cos, math.rad, math.max, math.min, math.sqrt, math.abs
 local fmt = string.format
@@ -251,7 +251,7 @@ function ZmF19Map:DrawSide(mx, my)
 	end
 	y = y + 12
 	for _, t in ipairs(TOOLS) do
-		if t ~= "line" and (t ~= "fire" or self.fire) and (t ~= "squad" or self.squad) and (t ~= "rally" or o) then row(gt("tool_" .. t), t, tool == t) end
+		if t ~= "line" and (t ~= "fire" or self.fire) and (t ~= "squad" or self.squad) and (t ~= "rally" or o) and (t ~= "ambush" or self.squad and zm_core.enabled("f28")) then row(gt("tool_" .. t), t, tool == t) end
 	end
 	if self.squad then row(gt("tool_follow"), "follow", false) end
 	if self.squad and o and M().rally() then row(gt("tool_back"), "back", false) end

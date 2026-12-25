@@ -1,0 +1,175 @@
+--[[
+	Zone Milsim - F28 Ambush (zm_f28_ambush)
+	On the paper map (F19) choose "Squad: lie in ambush" and click a place beside a path. They go there, keep low and
+	hold their fire, whoever walks by; lying still they are hard to see. Somebody tells you when a group comes and how
+	many. Your first shot starts it. If they are found before that, they fight at once.
+	Design: docs/features/f28.md
+--]]
+
+local FID = "f28"
+local ZONE_M = 60                          -- foes this near to the squad are in the trap
+local FULL_MS, EYE = 15000, 0.3            -- after so long in place an eye gathers only this much of them
+local FOUND_M = 25                         -- a foe who has one of them as his enemy this near: found
+local SAY_MS = 20000
+
+local sqrt = math.sqrt
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f28_" .. id) end
+function E.hearing() return zm_f22_orders.hearing() end
+function E.send(x, z) return zm_f22_orders.send(x, z, "to_ambush") end
+function E.on_the_way() return next(zm_f22_orders.current()) ~= nil end
+function E.place(id) local o = level.object_by_id(id) if o and o:alive() then local p = o:position() return p.x, p.z end end
+function E.say(id, text)
+	local o = id and level.object_by_id(id)
+	actor_menu.set_msg(1, (o and o:character_name() .. ": " or "") .. text, 6)
+end
+function E.low(id, on)                     -- keeps low and does not look for a fight
+	local o = level.object_by_id(id)
+	if not o then return end
+	if on then
+		axr_companions.set_companion_to_stealth_substate(o)
+		axr_companions.set_companion_to_ignore_combat_state(o)
+	else
+		axr_companions.set_companion_to_default_substate(o)
+		axr_companions.set_companion_to_attack_state(o)
+	end
+end
+function E.foes() return zm_f21_still.E.foes() end
+function E.hunted(id)                      -- does this foe go for one of yours?
+	local o = level.object_by_id(id)
+	local e = o and o:best_enemy()
+	return e ~= nil and (e:id() == 0 or zm_core.is_companion(e:id()))
+end
+function E.open_fire()
+	local q = zm_f07_callouts.look_point()
+	if q then zm_f07_callouts.order_suppressive_fire(q, true) end
+end
+function E.follow() zm_f22_orders.follow() end
+
+local lying = nil                  -- { [id] = true }: the squad in ambush
+local since, say_t, told = nil, 0, 0       -- in place since; the last word; how many were named
+local ours = false
+local sprung = false                 -- the fight that runs came out of the ambush: they come back after it
+
+function active() return lying ~= nil end
+function holds(id) return lying ~= nil and lying[id] == true end
+
+function lay(x, z)
+	local list = E.hearing()
+	if #list == 0 then return false end
+	ours = true
+	local ok = E.send(x, z)
+	ours = false
+	if not ok then return false end
+	lying, since, told, sprung = {}, nil, 0, false
+	for _, id in ipairs(list) do
+		lying[id] = true
+		E.low(id, true)
+	end
+	zm_core.emit("f28_laid", #list)
+	return true
+end
+
+local function up()                        -- they may fight again
+	local l = lying
+	lying, since = nil, nil
+	for id in pairs(l or {}) do E.low(id, false) end
+end
+
+-- Foes in the trap: how many, and whether one has found them.
+function trapped()
+	local cx, cz, n = 0, 0, 0
+	for id in pairs(lying or {}) do
+		local x, z = E.place(id)
+		if x then cx, cz, n = cx + x, cz + z, n + 1 end
+	end
+	if n == 0 then return 0, false end
+	cx, cz = cx / n, cz / n
+	local count, found = 0, false
+	for _, f in ipairs(E.foes()) do
+		local d = sqrt((f.x - cx) ^ 2 + (f.z - cz) ^ 2)
+		if d < ZONE_M then
+			count = count + 1
+			if d < FOUND_M and E.hunted(f.id) then found = true end
+		end
+	end
+	return count, found
+end
+
+local function spring(words)
+	local n = trapped()
+	local first = next(lying)
+	up()
+	if words then E.say(first, E.gt(words)) end
+	E.open_fire()
+	zm_core.emit("f28_sprung", n, words == nil)
+end
+
+function tick(now)
+	if not lying then return end
+	for id in pairs(lying) do if not E.place(id) then lying[id] = nil end end
+	local first = next(lying)
+	if not first then lying = nil return end
+	if not since then
+		if E.on_the_way() then return end
+		since, say_t = now, now
+		E.say(first, E.gt("ready"))
+	end
+	local n, found = trapped()
+	if found then return spring("found") end
+	if n > told or n > 0 and n < told and now - say_t > SAY_MS then
+		told, say_t = n, now
+		E.say(first, fmt(E.gt("coming"), n))
+	elseif n == 0 and told > 0 then
+		told = 0
+		E.say(first, E.gt("passed"))
+	end
+end
+
+-- Whoever lies still is hard to see.
+local eye = nil
+local function wrap()
+	local m = visual_memory_manager
+	if eye or type(m) ~= "table" or type(m.get_visible_value) ~= "function" then return end
+	eye = m.get_visible_value
+	m.get_visible_value = function(npc, who, ...)
+		local v = eye(npc, who, ...)
+		if since and lying and type(v) == "number" and v > 0 and who and lying[who:id()] and zm_core.enabled(FID) then
+			local k = math.min(1, (E.now() - since) / FULL_MS)
+			return v * (1 - (1 - EYE) * k)
+		end
+		return v
+	end
+end
+local function on_enemy_eval(obj, enemy, flags)
+	if lying and obj and flags and lying[obj:id()] and zm_core.enabled(FID) then flags.override, flags.result = true, false end
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f28",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f28_desc" } } end,
+	on_enable = wrap,
+	on_disable = up,
+	save = function(t) t.lying = lying end,
+	load = function(t)
+		lying, since, told = type(t) == "table" and type(t.lying) == "table" and next(t.lying) and t.lying or nil, nil, 0
+	end,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 500, tick)
+	zm_core.on("f22_move", function() if lying and not ours then up() end end, FID)
+	zm_core.on("f22_follow", function() if lying then up() end end, FID)
+	zm_core.on("f28_sprung", function() sprung = true end, FID)
+	zm_core.on("f16_report", function()
+		if sprung then sprung = false ; E.follow() end
+	end, FID)
+	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)
+	RegisterScriptCallback("actor_on_weapon_fired", function() if lying and zm_core.enabled(FID) then spring() end end)
+	RegisterScriptCallback("actor_on_net_destroy", function() since = nil end)
+end

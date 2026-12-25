@@ -168,6 +168,10 @@ function click(x, z, reach)
 		if not s then return nil end
 		close()
 		s.send(x, z)
+	elseif tool == "ambush" then
+		if not E.squad() or not zm_core.enabled("f28") then return nil end
+		close()
+		zm_f28_ambush.lay(x, z)
 	elseif tool == "fire" then
 		local f = E.fire(x, z)
 		if not f then return nil end

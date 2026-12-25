@@ -189,4 +189,10 @@
 	<string id="ui_mcm_zm_core_f27_enabled_desc">
 		<text>Hold the order key: the squad covers while you move, then you cover while they move.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f28_enabled">
+		<text>F28 Ambush</text>
+	</string>
+	<string id="ui_mcm_zm_core_f28_enabled_desc">
+		<text>The squad lies beside a path and holds its fire until your first shot.</text>
+	</string>
 </string_table>

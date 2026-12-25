@@ -114,4 +114,10 @@
 	<string id="ui_st_zm_f19_order_list">
 		<text>JOBS   x: on this sheet</text>
 	</string>
+	<string id="ui_st_zm_f19_tool_ambush">
+		<text>Squad: lie in ambush</text>
+	</string>
+	<string id="ui_st_zm_f19_do_ambush">
+		<text>Click a place beside the path. They hold their fire until your first shot.</text>
+	</string>
 </string_table>

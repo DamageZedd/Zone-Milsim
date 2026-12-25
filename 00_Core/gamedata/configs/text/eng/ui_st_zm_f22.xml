@@ -36,4 +36,7 @@
 	<string id="ui_st_zm_f22_bounding">
 		<text>Moving! Cover us!</text>
 	</string>
+	<string id="ui_st_zm_f22_to_ambush">
+		<text>Understood. Not a sound.</text>
+	</string>
 </string_table>
