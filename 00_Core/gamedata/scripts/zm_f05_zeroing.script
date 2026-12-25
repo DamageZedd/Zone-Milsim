@@ -232,6 +232,11 @@ function get_turret(weapon_id)
 end
 
 function can_dial(wpn) return is_zero_eligible(wpn) end
+function through_scope()                   -- looking through a real scope: not irons, not a red dot, not from the hip
+	local w = active_weapon()
+	local S = rawget(_G, "zm_f05_sights")
+	return w ~= nil and weapon_is_zoomed(w) and has_scope(w) and not (S and S.get(w)) or false
+end
 function is_aiming(wpn) return weapon_is_zoomed(wpn) end
 function message(id, value) hud_msg(value and (gt(id) .. ": " .. value) or gt(id)) end
 

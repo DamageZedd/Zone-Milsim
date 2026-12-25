@@ -243,7 +243,7 @@ test("f05 every gun fires our bullet only: from the hip, without a scope, not a 
 end)
 
 test("f05 impacts: hole and effect by material at any distance, larger farther away, never for people", function()
-	setup(nil) ; local I = H.load_script("zm_f05_impacts") ; I.on_game_start()
+	setup(nil) ; local I = H.load_script("zm_f05_impacts") ; I.on_game_start() ; local scoped = true ; I.through_scope = function() return scoped end
 	local played, holes = {}, {} ; I.play = function(n) played[#played + 1] = n end ; I.hole = function(s, _, _, z) holes[#holes + 1] = { s, z } end
 	rawset(_G, "device", function() return { cam_pos = { x = 0, y = 0, z = 0 } } end) ; rawset(_G, "IsStalker", function() return true end) ; rawset(_G, "IsMonster", function() return false end)
 	local function hit(m, d, target) H.clock = H.clock + 3000 ; I.tick(H.clock) ; played, holes = {}, {} ; H.fire("bullet_on_impact", { parent_id = 0, bullet_id = 5, target_id = target or 65535, material = "materials\\" .. m, position = { x = 0, y = 0, z = d }, direction = { x = 0, y = 0, z = 1 } }) ; return #played, holes[1] end
@@ -260,6 +260,9 @@ test("f05 impacts: hole and effect by material at any distance, larger farther a
 	local function kinds(m, d) hit(m, d) ; return table.concat(played, " ") end
 	ok(kinds("metal_plate", 200):find("sparks") and kinds("water", 200):find("water") and kinds("tree_trunk", 200):find("wood"), "each material its own")
 	ok(kinds("earth", 200) ~= kinds("concrete", 200) and kinds("concrete", 200) ~= kinds("bricks", 200)) ; ok(kinds("earth", 40) ~= kinds("earth", 200), "small up close")
+	scoped = false ; for _, m in ipairs({ "earth", "bricks", "metal_plate", "concrete", "tree_trunk" }) do
+		eq(hit(m, 40), 0, "over irons only the engine's own: " .. m) ; for _, d in ipairs({ 80, 200, 400 }) do local n1, h1 = hit(m, d) ; ok(h1, "still a hole") ; eq(n1, m == "metal_plate" and 0 or 1, m .. d) ; for _ = 1, 40 do H.clock = H.clock + 100 ; I.tick(H.clock) end ; eq(#played, n1, "nothing hangs") end
+	end
 	for _, k in ipairs({ "device", "IsStalker", "IsMonster" }) do rawset(_G, k, nil) end ; done()
 end)
 

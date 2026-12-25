@@ -3,7 +3,9 @@
 
 	The engine marks an impact with the hole, sound and effect of the material, but it leaves out
 	every hole farther than 100 m away, and its effects are too small to see from there. So each
-	impact of the player's bullet gets a hole and a puff of ours at the point it hit.
+	impact of the player's bullet gets a hole and a puff of ours at the point it hit. The large, long puffs are for
+	the magnified view of a scope only. Over iron sights, a red dot or from the hip a bullet does what it does in
+	life: the engine's own small effect, and farther out one short wisp of dust.
 	The holes are drawn by tools/make_holes.py: the game's own are too faint to correct a scope by.
 	Only effects of the vanilla game; a missing one would end the game.
 --]]
@@ -25,6 +27,7 @@ local WISP, SPARKS = "explosions\\effects\\expl_concrete_box_smoke", "explosions
 local EMBERS = "damage_fx\\effects\\expl_10_sparks_01"      -- glowing bits that fall for most of a second
 local HOLD_MS = { [EMBERS] = 500 }
 local LEAVES, CHIPS, WATER, GLASS = "hit_fx\\hit_leaves_01", "hit_fx\\hit_wood_01", "hit_fx\\hit_water_01", "hit_fx\\hit_glass_01"
+local BARE_MS = 120                  -- the wisp without a scope
 local FAR_M, AGAIN_MS, DRIFT = 60, 250, 0.15          -- from here on the large puffs, two to three metres wide
 
 -- COLUMN is half a metre wide, looked at through 10x at 122 m; DUST there hid the wall for metres.
@@ -122,10 +125,16 @@ function sheet(kind, size, dist_m)
 	end
 end
 
-function play(name, x, y, z)
+function through_scope()
+	local Z = rawget(_G, "zm_f05_zeroing")
+	return Z ~= nil and Z.through_scope() == true
+end
+local function dusty(look) return look.hole and look.hole ~= "metal" and look.hole ~= "glass" or look.near == EARTH[1] end
+
+function play(name, x, y, z, ms)
 	local o = particles_object(name)
 	o:play_at_pos(vector():set(x, y, z))
-	playing[#playing + 1] = { o, zm_core.now() + (HOLD_MS[name] or PUFF_MS) }      -- held, else it may be collected at once
+	playing[#playing + 1] = { o, zm_core.now() + (ms or HOLD_MS[name] or PUFF_MS) }      -- held, else it may be collected at once
 end
 
 -- A mark laid on a narrow edge, such as the seam between two wall panels, cannot be seen. When the
@@ -191,6 +200,10 @@ local function on_bullet_impact(b)
 			hole(sec, p, d, wide)
 		end
 		if dist < PUFF_FROM_M then return end
+		if not through_scope() then
+			if dist >= FAR_M and dusty(look) then play(WISP, p.x - d.x * 0.15, p.y - d.y * 0.15, p.z - d.z * 0.15, BARE_MS) end
+			return
+		end
 		-- in front of the surface: effects fade out where they touch it
 		local back = dist >= FAR_M and 0.5 or 0.15
 		local x, y, z = p.x - d.x * back, p.y - d.y * back + (dist >= FAR_M and 0.2 or 0), p.z - d.z * back
