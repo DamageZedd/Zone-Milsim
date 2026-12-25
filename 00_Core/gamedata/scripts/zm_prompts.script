@@ -217,8 +217,10 @@ local function prisoner_of(o)
 	local can = P and P.offers(o)
 	if not can then return nil end
 	local list = {}
-	if can.ask then list[1] = { limb = "head", state = "none", deed = "ask" } end
-	if can.aid then list[#list + 1] = { limb = "torso", state = "none", deed = "aid", n = can.aid } end
+	for _, k in ipairs({ "ask", "stay", "come" }) do if can[k] then list[1] = { limb = "head", state = "none", deed = k } end end
+	for _, k in ipairs({ "aid", "take", "hand" }) do
+		if can[k] then list[#list + 1] = { limb = "torso", state = "none", deed = k, n = k == "aid" and can.aid or nil } break end
+	end
 	return list
 end
 
@@ -242,7 +244,8 @@ local function look_at(id, target_id, cam, dir, here)
 	if not d or d > math.max(reach, tonumber(zm_core.cfg("f04", "range_m")) or 2) then return nil end
 	local list = {}
 	if d <= reach and zm_core.enabled("f02") and zm_core.cfg("f02", "limb_dots") ~= false and not E.is_enemy(o) then list = care_of(id) end
-	if E.is_enemy(o) then list = prisoner_of(o) or list end
+	local P = zm_core.enabled("f26") and mod("zm_f26_prisoners")
+	if E.is_enemy(o) or P and P.is_prisoner(id) then list = prisoner_of(o) or list end
 	local drag = zm_core.enabled("f04") and D().can_drag(o) == true
 	local revive = can_revive(o, d, reach)
 	if #list == 0 and not drag and not revive then return nil end
@@ -383,7 +386,7 @@ local function describe(t)
 	act = { kind = "body", id = body.id, drag = body.drag }
 	if e and e.deed then
 		act.deed = e.deed
-		o[1] = gt("prisoner")
+		o[1] = gt(zm_f26_prisoners.is_walking(body.id) and "captive" or "prisoner")
 		o[2] = tap_text(gt("deed_" .. e.deed) .. (e.n and " (" .. e.n .. ")" or ""))
 	elseif e then
 		o[1] = gt("limb_" .. e.limb) .. " - " .. gt("wound_" .. e.wound)

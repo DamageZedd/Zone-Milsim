@@ -99,4 +99,19 @@
 	<string id="ui_st_zm_prompt_deed_aid">
 		<text>Dress his wound</text>
 	</string>
+	<string id="ui_st_zm_prompt_captive">
+		<text>Prisoner</text>
+	</string>
+	<string id="ui_st_zm_prompt_deed_take">
+		<text>Take him along</text>
+	</string>
+	<string id="ui_st_zm_prompt_deed_hand">
+		<text>Hand him over</text>
+	</string>
+	<string id="ui_st_zm_prompt_deed_stay">
+		<text>Wait here</text>
+	</string>
+	<string id="ui_st_zm_prompt_deed_come">
+		<text>Come along</text>
+	</string>
 </string_table>

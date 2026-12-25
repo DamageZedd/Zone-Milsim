@@ -4,6 +4,9 @@
 	Whoever was helped tells the truth: where others of his people are and about how many. Whoever was not says nothing
 	as often as not, or a wrong place. What he says goes on the paper map (F19). A prisoner is out of the fight: nobody
 	shoots at him, he shoots at nobody. Your companions spare the wounded. Killing him costs you your good name.
+	Once his wound is dressed he can be taken along: unarmed, he walks with you and waits with his hands up when told.
+	Leave him unguarded and he may run. At a camp of your side he is handed over for money; two hours later the radio
+	brings what he told them: every group of his people where he was taken.
 	The prompt and the key are in zm_prompts. Design: docs/features/f26.md
 --]]
 
@@ -14,6 +17,16 @@ local TELL, LIE = 0.45, 0.75               -- not helped: up to the first he tel
 local MOST = 2                             -- places he knows
 local NO_TALK = { monolith = true, zombied = true }
 local GOOD, BAD = 20, -60                  -- good name for helping, for killing
+local TAKE_MS, HAND_MS = 3000, 3000
+local CAMP_M = 60
+local NEAR_M, HOT_M, GUARD_M = 25, 12, 15  -- you watch him this near, in a fight nearer; a companion this near guards him
+local LOOSE_MS, RUN = 20000, 0.15          -- unguarded so long: from then on he may run at every look
+local LOOK_MS = 5000
+local GONE_MS = 60000                      -- not seen by the game so long: he is gone
+local REPORT_H, REPORT_MOST = 2, 6
+local PAY, PAY_RANK = 1500, 750
+local LIMP = 0.55                          -- his health when he gets up
+local LOGIC, SECTION = "scripts\\zm_prisoner.ltx", "beh@prisoner"
 
 local floor, sin, cos, rad = math.floor, math.sin, math.cos, math.rad
 local fmt = string.format
@@ -79,21 +92,140 @@ function E.keep_down(id)
 end
 -- Your companions do not shoot a man who lies wounded and could still talk.
 function E.spares(obj, enemy) return zm_core.is_companion(obj:id()) and IsStalker(enemy) and enemy:id() ~= 0 and enemy:wounded() and not NO_TALK[E.comm(enemy)] end
+-- ---- taking him along: the game's own companion behaviour with a file of ours
+function E.disarm(o)                       -- what he carries to shoot with stays on the ground
+	local t = {}
+	o:iterate_inventory(function(_, it) if it and (IsWeapon(it) or IsGrenade(it)) then t[#t + 1] = it end end, o)
+	for _, it in ipairs(t) do pcall(function() o:drop_item(it) end) end
+end
+function E.logic(o)
+	local ini = ini_file(LOGIC)
+	xr_logic.configure_schemes(o, ini, LOGIC, modules.stype_stalker, "logic", "")
+	xr_logic.activate_by_section(o, ini, SECTION, "", false)
+end
+function E.has_logic(o) local st = db.storage[o:id()] return st ~= nil and st.active_section == SECTION end
+function E.own_squad(id)                   -- his comrades stay what they are
+	local s = alife_object(id)
+	local q = s and s.group_id and s.group_id < 65535 and alife_object(s.group_id)
+	if not q then return nil end
+	if q:npc_count() <= 1 then return q end
+	local n = alife_create(q:section_name(), s.position, s.m_level_vertex_id, s.m_game_vertex_id)
+	q:unregister_member(id)
+	n:register_member(id)
+	return n
+end
+function E.lead(o)
+	local id = o:id()
+	local q = E.own_squad(id)
+	local s = alife_object(id)
+	if not q or not s then return false end
+	local terrain = s.m_smart_terrain_id
+	if terrain and terrain ~= 65535 then
+		local t = alife_object(terrain)
+		if t then t:unregister_npc(s) end
+	end
+	axr_companions.companion_squads[q.id] = q
+	se_save_var(id, s:name(), "companion", true)
+	se_save_var(id, s:name(), "companion_cannot_dismiss", true)
+	o:give_info_portion("npcx_is_companion")
+	o:give_info_portion("npcx_beh_cannot_dismiss")
+	o:inactualize_patrol_path()
+	o:set_health_ex(LIMP)
+	E.disarm(o)
+	o:set_relation(game_object.neutral, db.actor)
+	E.logic(o)
+	return true
+end
+function E.wait(o, on) if on then o:give_info_portion("npcx_beh_wait") else o:disable_info_portion("npcx_beh_wait") end end
+function E.let_go(id)                      -- his own man again
+	local o = E.obj(id)
+	if o then
+		o:disable_info_portion("npcx_beh_wait")
+		pcall(axr_companions.remove_from_actor_squad, o)
+		o:set_relation(game_object.enemy, db.actor)
+	else
+		local s = alife_object(id)
+		if not s then return end
+		if s.group_id then axr_companions.companion_squads[s.group_id] = nil end
+		se_save_var(id, s:name(), "companion", nil)
+		alife():disable_info(id, "npcx_is_companion")
+		alife():disable_info(id, "npcx_beh_wait")
+	end
+end
+function E.remove(id)
+	local s = alife_object(id)
+	local q = s and s.group_id and s.group_id < 65535 and alife_object(s.group_id)
+	if q and q:npc_count() <= 1 then
+		axr_companions.companion_squads[q.id] = nil
+		q:remove_squad()
+	elseif s then safe_release_manager.release(s) end
+end
+function E.level() return level.name() end
+-- A camp here that is not hostile to you and not his own: the name of its people, else nil.
+function E.camp(comm)
+	local me, p = get_actor_true_community(), db.actor:position()
+	for _, c in ipairs(zm_f01_camp.CAMPS) do
+		local s = SIMBOARD.smarts_by_names[c.smart]
+		if s and simulation_objects.is_on_the_actor_level(s) and p:distance_to(s.position) < CAMP_M then
+			for _, f in ipairs(c.by) do
+				if f == comm or f ~= me and game_relations.is_factions_enemies(f, me) then return nil end
+			end
+			return c.by[1]
+		end
+	end
+end
+function E.guarded(o)                      -- by a companion on his feet
+	for _, id in ipairs(zm_core.get_companions()) do
+		local g = level.object_by_id(id)
+		if g and g:alive() and not zm_core.is_npc_downed(id) and zm_core.dist(g:position(), o:position()) < GUARD_M then return true end
+	end
+	return false
+end
+function E.fighting() return zm_f16_report.current() ~= nil end
+function E.rank(o)
+	local ok, n = pcall(function() return ranks.get_obj_rank_name(o) end)
+	for i, k in ipairs({ "novice", "trainee", "experienced", "professional", "veteran", "expert", "master", "legend" }) do if ok and n == k then return i - 1 end end
+	return 0
+end
+function E.pay(n) db.actor:give_money(n) end
+function E.hours() return game.get_game_time():diffSec(level.get_start_time()) / 3600 end
+function E.seen(o) return zm_f20_evac.E.seen(o) end
+function E.captive(id, on) zm_core.set_captive(id, on) end
+function E.level_text(n) return game.translate_string(n) end
+-- All groups of a faction on a level, wherever you are: { x, z, n }
+function E.groups(comm, lev)
+	local t, gg = {}, game_graph()
+	for sid in pairs(SIMBOARD.squads or {}) do
+		local q = alife_object(sid)
+		if q and q.player_id == comm and q.position and q:npc_count() > 0 and alife():level_name(gg:vertex(q.m_game_vertex_id):level_id()) == lev then
+			t[#t + 1] = { x = q.position.x, z = q.position.z, n = q:npc_count() }
+		end
+	end
+	table.sort(t, function(a, b) return a.n > b.n or a.n == b.n and a.x < b.x end)
+	return t
+end
+function E.mark_on(lev, x, z, text) if zm_core.enabled("f19") then zm_f19_map.info_mark(x, z, text, lev) end end
 function E.exists(id) return alife():object(id) ~= nil end
 
-local held = {}                    -- [id] = { aid, asked }: enemies who are prisoners now
+local held = {}                    -- [id] = { aid, asked, walk, wait, level }: enemies who are prisoners now
+local leaving = {}                 -- [id] = until when he is still seen at the camp
+local reports = {}                 -- { comm, level, due }: what the camp will tell you
 
 function is_prisoner(id) return held[id] ~= nil end
 function prisoners() return held end
+function is_walking(id) return held[id] ~= nil and held[id].walk == true end
+local function walking() for id, h in pairs(held) do if h.walk then return id end end end
 
 local job = nil                    -- { id, kind, t0, ms }
 -- What can be done with him: { aid = bandages or nil, ask = true or nil }, nil = nothing.
 function offers(o)
-	if job or not E.on() or not o:alive() or not E.enemy(o) or not E.down(o) or NO_TALK[E.comm(o)] or E.dist(o) > REACH_M then return nil end
+	if job or not E.on() or not o:alive() or NO_TALK[E.comm(o)] or E.dist(o) > REACH_M then return nil end
 	local h = held[o:id()] or {}
+	if h.walk then return { hand = E.camp(E.comm(o)) and true or nil, come = h.wait or nil, stay = not h.wait or nil } end
+	if not E.enemy(o) or not E.down(o) then return nil end
 	local n = not h.aid and not h.asked and E.bandages() or 0
-	local r = { aid = n > 0 and n or nil, ask = not h.asked or nil }
-	return (r.aid or r.ask) and r or nil
+	local r = { aid = n > 0 and n or nil, ask = not h.asked or nil, take = h.aid and not walking() or nil }
+	return (r.aid or r.ask or r.take) and r or nil
 end
 
 local function finish() if job then job = nil ; E.away(false) end end
@@ -102,13 +234,20 @@ function line()
 	if job then return E.gt("doing_" .. job.kind), math.max(0, math.min(1, (E.now() - job.t0) / job.ms)) end
 end
 
+local MS = { aid = AID_MS, ask = ASK_MS, take = TAKE_MS, hand = HAND_MS }
 function start(id, kind)
 	local o = E.obj(id)
 	local can = o and not job and not E.busy() and offers(o)
 	if not can or not can[kind] then return false end
-	job = { id = id, kind = kind, t0 = E.now(), ms = kind == "aid" and AID_MS or ASK_MS }
+	if kind == "stay" or kind == "come" then
+		held[id].wait = kind == "stay" or nil
+		E.wait(o, kind == "stay")
+		E.sound()
+		return true
+	end
+	job = { id = id, kind = kind, t0 = E.now(), ms = MS[kind] }
 	held[id] = held[id] or {}                          -- from now on nobody shoots at him
-	E.keep_down(id)
+	if not held[id].walk then E.keep_down(id) end
 	E.away(true)
 	return true
 end
@@ -139,11 +278,92 @@ local function answer(o, h)
 	E.say(name, fmt(E.gt("tells"), table.concat(words, "; ")))
 end
 
+function take(id, o, h)
+	if not E.lead(o) then return end
+	h.walk, h.wait, h.level = true, nil, E.level()
+	h.loose, h.gone = nil, nil
+	E.captive(id, true)
+	E.say(E.name(o), E.gt("comes"))
+	zm_core.emit("f26_taken", id)
+end
+
+function hand(id, o)
+	local comm = E.comm(o)
+	local camp = E.camp(comm)
+	if not camp then return end
+	local money = PAY + PAY_RANK * E.rank(o)
+	reports[#reports + 1] = { comm = comm, level = held[id].level or E.level(), due = E.hours() + REPORT_H }
+	held[id].walk, held[id].handed = nil, true
+	leaving[id] = E.now() + 12000
+	E.wait(o, true)
+	E.pay(money)
+	E.say(E.faction(camp), fmt(E.gt("handed"), money))
+	zm_core.emit("f26_handed", id, money)
+end
+
+local function escaped(id)
+	local o = E.obj(id)
+	held[id] = nil
+	E.captive(id, false)
+	E.let_go(id)
+	E.say(E.gt("radio"), E.gt("escaped"))
+	zm_core.emit("f26_escaped", id, o ~= nil)
+end
+
+-- Is somebody watching him? Every few seconds.
+local function guard(id, h, now)
+	local o = E.obj(id)
+	if not o then
+		h.gone = h.gone or now
+		if now - h.gone > GONE_MS then escaped(id) end
+		return
+	end
+	h.gone = nil
+	if not E.has_logic(o) then E.logic(o) end          -- after loading the game gives him the companions' one
+	E.captive(id, true)
+	local d = E.dist(o)
+	if not E.busy() and d < (E.fighting() and HOT_M or NEAR_M) or E.guarded(o) then h.loose = nil return end
+	if not h.loose then
+		h.loose = now
+		E.say(E.gt("radio"), E.gt("loose"))
+	elseif now - h.loose >= LOOSE_MS and E.random() < RUN then escaped(id) end
+end
+
+-- The camp has questioned him: all groups of his people on the level where he was taken.
+local function deliver(r)
+	local list, who = E.groups(r.comm, r.level), E.faction(r.comm)
+	for i = 1, math.min(REPORT_MOST, #list) do
+		local q = list[i]
+		local lo, hi = E.range(q.n)
+		E.mark_on(r.level, floor(q.x / 10 + 0.5) * 10, floor(q.z / 10 + 0.5) * 10, fmt(E.gt("mark"), who, lo, hi, E.clock()))
+	end
+	E.say(E.gt("radio"), #list == 0 and fmt(E.gt("report_none"), who, E.level_text(r.level)) or fmt(E.gt("report"), who, E.level_text(r.level), math.min(REPORT_MOST, #list)))
+	zm_core.emit("f26_report", r.level, #list)
+end
+
+local look_t = 0
+function escort(now)
+	for id, t in pairs(leaving) do
+		local o = E.obj(id)
+		if not o or now >= t or not E.seen(o) then
+			leaving[id], held[id] = nil, nil
+			E.captive(id, false)
+			E.remove(id)
+		end
+	end
+	for i = #reports, 1, -1 do
+		if E.hours() >= reports[i].due then deliver(table.remove(reports, i)) end
+	end
+	if now - look_t < LOOK_MS then return end
+	look_t = now
+	for id, h in pairs(held) do if h.walk then guard(id, h, now) end end
+end
+
 function tick(now)
 	local j = job
 	if not j then return end
 	local o = E.obj(j.id)
-	if not o or not o:alive() or not E.down(o) or E.busy() or E.dist(o) > LEAVE_M then return finish() end
+	if not o or not o:alive() or (j.kind ~= "hand" and not E.down(o)) or E.busy() or E.dist(o) > LEAVE_M then return finish() end
 	if now - j.t0 < j.ms then return end
 	finish()
 	local h = held[j.id]
@@ -153,12 +373,14 @@ function tick(now)
 		h.aid = true
 		E.reputation(GOOD)
 		E.say(E.name(o), E.gt("thanks"))
+	elseif j.kind == "take" then take(j.id, o, h)
+	elseif j.kind == "hand" then hand(j.id, o)
 	else answer(o, h) end
 end
 
 function watch()
-	for id in pairs(held) do
-		if not E.exists(id) then held[id] = nil else E.keep_down(id) end
+	for id, h in pairs(held) do
+		if not E.exists(id) then held[id] = nil ; E.captive(id, false) elseif not h.walk and not h.handed then E.keep_down(id) end
 	end
 end
 
@@ -178,7 +400,8 @@ end
 local function death(victim, who)
 	local id = victim and victim:id()
 	if not id or not held[id] then return end
-	held[id] = nil
+	held[id], leaving[id] = nil, nil
+	E.captive(id, false)
 	if job and job.id == id then finish() end
 	if who and who:id() == 0 then
 		E.reputation(BAD)
@@ -193,10 +416,18 @@ zm_feature = {
 	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f26_desc" } } end,
 	on_enable = function() end,
 	on_disable = finish,
-	save = function(t) t.held = held end,
+	save = function(t) t.held, t.reports = held, reports end,
 	load = function(t)
-		job = nil
-		held = type(t) == "table" and type(t.held) == "table" and t.held or {}
+		t = type(t) == "table" and t or {}
+		for id in pairs(held) do E.captive(id, false) end
+		job, leaving, look_t = nil, {}, 0
+		held = type(t.held) == "table" and t.held or {}
+		reports = type(t.reports) == "table" and t.reports or {}
+		for id, h in pairs(held) do                       -- times on the clock start anew
+			h.loose, h.gone = nil, nil
+			if h.walk or h.handed then E.captive(id, true) end
+			if h.handed then leaving[id] = 0 end
+		end
 	end,
 }
 
@@ -204,6 +435,7 @@ function on_game_start()
 	zm_core.on("actor_downed", finish, FID)
 	zm_core.tick(FID, 100, tick)
 	zm_core.tick(FID, 1000, watch)
+	zm_core.tick(FID, 1000, escort)
 	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)
 	RegisterScriptCallback("npc_on_before_hit", before_hit)
 	RegisterScriptCallback("npc_on_death_callback", death)

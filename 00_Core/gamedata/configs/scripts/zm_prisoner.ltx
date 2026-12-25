@@ -1,0 +1,25 @@
+; Zone Milsim F26 - a prisoner who walks with you: follows, unarmed, stands with his hands up, never fights.
+[logic]
+active = beh@prisoner
+post_combat_time = 0,0
+
+[beh@prisoner]
+behavior_state = {+npcx_beh_wait} beh_wait, beh_move
+target = actor
+walk_dist = 7
+jog_dist = 200
+keep_distance = near
+near_desired_dist = 3
+far_desired_dist = 3
+wait_anim = hands_up
+walk_anim = walk_noweap
+jog_anim = run
+run_anim = run
+delay_anim = hands_up
+meet = no_meet
+combat_ignore_cond = true
+combat_ignore_keep_when_attacked = true
+gather_items_enabled = false
+help_wounded_enabled = false
+corpse_detection_enabled = false
+use_camp = false

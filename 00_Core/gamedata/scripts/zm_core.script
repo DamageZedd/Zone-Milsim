@@ -459,6 +459,9 @@ end
 
 -- ----------------------------------------------------------------- companions
 local comp_cache, comp_set, comp_time = {}, {}, -1
+local captive = {}                 -- [id] = true: walks with the player, but is no companion (F26)
+
+function set_captive(id, on) captive[id] = on and true or nil ; comp_time = -1 end
 local COMP_MEMO_MS = 1000
 
 -- Array of companion NPC ids (memoized 1 s).
@@ -471,7 +474,7 @@ function get_companions()
 		for _, squad in pairs(squads) do
 			local ok2 = pcall(function()
 				for m in squad:squad_members() do
-					if m and m.id and not set[m.id] then
+					if m and m.id and not set[m.id] and not captive[m.id] then
 						set[m.id] = true
 						tinsert(list, m.id)
 					end
@@ -484,7 +487,7 @@ function get_companions()
 	local online = db and db.OnlineStalkers
 	if type(online) == "table" and level and level.object_by_id then
 		for _, id in ipairs(online) do
-			if not set[id] then
+			if not set[id] and not captive[id] then
 				local ok3, has = pcall(function() return level.object_by_id(id):has_info("npcx_is_companion") end)
 				if ok3 and has == true then
 					set[id] = true
@@ -498,7 +501,7 @@ function get_companions()
 end
 
 function is_companion(x)
-	if x == nil then return false end
+	if x == nil or next(captive) and captive[to_id(x) or -1] then return false end
 	if type(x) ~= "number" then
 		local ok, has = pcall(function() return x:has_info("npcx_is_companion") end)
 		if ok and has then return true end

@@ -36,4 +36,28 @@
 	<string id="ui_mcm_zm_f26_desc">
 		<text>Look at the head of a wounded enemy to question him, at his body to dress his wound first. Whoever was helped tells the truth, others may lie or say nothing. The places go on your paper map.</text>
 	</string>
+	<string id="ui_st_zm_f26_doing_take">
+		<text>Helping him up</text>
+	</string>
+	<string id="ui_st_zm_f26_doing_hand">
+		<text>Handing him over</text>
+	</string>
+	<string id="ui_st_zm_f26_comes">
+		<text>Don't shoot. I am coming.</text>
+	</string>
+	<string id="ui_st_zm_f26_handed">
+		<text>We take him from here. %d RU for you. We will tell you what he says.</text>
+	</string>
+	<string id="ui_st_zm_f26_loose">
+		<text>Nobody is watching the prisoner.</text>
+	</string>
+	<string id="ui_st_zm_f26_escaped">
+		<text>The prisoner has run away.</text>
+	</string>
+	<string id="ui_st_zm_f26_report">
+		<text>The prisoner has talked. %s, %s: %d groups, they are on your map.</text>
+	</string>
+	<string id="ui_st_zm_f26_report_none">
+		<text>The prisoner has talked. %s, %s: nobody else is there.</text>
+	</string>
 </string_table>
