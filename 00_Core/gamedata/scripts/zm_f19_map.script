@@ -168,6 +168,10 @@ function click(x, z, reach)
 		if not s then return nil end
 		close()
 		s.send(x, z)
+	elseif tool == "raid" then
+		if not zm_core.enabled("f29") or not zm_f29_raid.plan(x, z) then return nil end
+		tool = "line"
+		return "raid"
 	elseif tool == "ambush" then
 		if not E.squad() or not zm_core.enabled("f28") then return nil end
 		close()

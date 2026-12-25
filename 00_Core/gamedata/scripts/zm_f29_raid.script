@@ -1,0 +1,195 @@
+--[[
+	Zone Milsim - F29 Raid with a plan (zm_f29_raid)
+	On the paper map (F19) mark a raid's objective. It becomes an order of its own (F24), and what that order knows of the
+	enemy is only what you or your squad have seen of him there: look at the place through a scope, the Vector 21 or
+	binoculars. Post your squad, set H-hour, take the mortar in if you like. Until H-hour the squad holds its fire (F28);
+	then everything starts at once. The place is yours when nobody hostile stands there any more.
+	Design: docs/features/f29.md
+--]]
+
+local FID = "f29"
+local JOB = "zm_raid"
+local PLACE_M, TAKEN_M = 90, 70            -- foes this near to the mark belong to it; you have to be this near
+local CONE = 0.9962                        -- cosine of 5 degrees: what you look at through glass
+local WAITS = { 3, 5, 10, 0 }              -- minutes to H-hour, 0 = at once
+local CALLS = { 60, 30, 10 }               -- seconds before H-hour that are called out
+local CLEAR_MS = 6000
+local PAY, PAY_MOST = 1000, 15000
+
+local floor, ceil, sqrt = math.floor, math.ceil, math.sqrt
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f29_" .. id) end
+function E.clock() return fmt("%02d:%02d", level.get_time_hours(), level.get_time_minutes()) end
+function E.hours() return game.get_game_time():diffSec(level.get_start_time()) / 3600 end
+function E.level() return level.name() end
+function E.me() local p = db.actor:position() return p.x, p.y, p.z end
+function E.ok() return db.actor:alive() and not zm_core.is_actor_downed() end
+function E.say(text) actor_menu.set_msg(1, text, 5) end
+function E.foes() return zm_f21_still.E.foes() end       -- { id, x, y, z }
+function E.comm(id) local o = level.object_by_id(id) return o and o:character_community() or "none" end
+function E.view()                          -- through glass: eye and direction, else nil
+	local w = db.actor:active_item()
+	local glass = zm_core.enabled("f06") and zm_f06_rangefinding.looking() or w and zm_f05_zeroing.is_aiming(w) and device().fov < 40
+	if not glass then return nil end
+	local d = device()
+	return d.cam_pos, d.cam_dir
+end
+function E.clear(a, b) return zm_f21_still.E.clear(a, b) end
+function E.mortar() return zm_core.enabled("f14") and zm_f14_fires.E.radio() and zm_f14_fires.cooldown() <= 0 end
+function E.fire_plan(x, z) return zm_f14_fires.fire_plan(x, z) end
+function E.hold() if zm_core.enabled("f28") and zm_core.enabled("f22") then zm_f28_ambush.hold() end end
+function E.go(p) if zm_core.enabled("f28") and zm_core.enabled("f22") then zm_f28_ambush.go(p) end end
+function E.free() if zm_core.enabled("f28") and zm_f28_ambush.active() then zm_f28_ambush.stand_down() end end
+function E.pay(n) db.actor:give_money(n) end
+
+local raid = nil                   -- { x, z, level, seen = { [id] = { comm, x, z } }, wait, left, mortar, on, clear, count }
+local ended = "failed"
+local last_t = nil
+
+function current() return raid end
+function plan(x, z)
+	if raid and raid.on then return false end
+	raid = { x = x, z = z, level = E.level(), seen = {}, t = E.hours(), clock = E.clock(), count = 0 }
+	ended = "failed"
+	zm_core.emit("f29_planned", x, z)
+	return true
+end
+function call_off()
+	if not raid then return end
+	raid = nil
+	ended = nil                                              -- no debrief
+	E.free()
+	zm_core.emit("f29_off")
+end
+-- H-hour: another wait at each click. Until then nobody of yours fires.
+function next_wait()
+	local r = raid
+	if not r or r.on then return end
+	r.pick = (r.pick or 0) % (#WAITS + 1) + 1
+	r.wait = WAITS[r.pick]
+	r.left = r.wait and r.wait * 60000 or nil
+	r.said = nil
+	if r.left then E.hold() else E.free() end
+end
+function toggle_mortar() if raid and not raid.on then raid.mortar = not raid.mortar or nil end end
+function can_mortar() return E.mortar() == true end
+
+function wait_text()
+	local r = raid
+	if not r or not r.left then return E.gt("not_set") end
+	return r.on and E.gt("running") or fmt(E.gt("in_min"), floor(r.left / 60000), floor(r.left / 1000) % 60)
+end
+
+-- What F24 writes down: the place, and only what was seen there.
+function job()
+	local r = raid
+	if not r then return nil end
+	local n, who = {}, {}
+	for _, s in pairs(r.seen) do n[s.comm] = (n[s.comm] or 0) + 1 end
+	for comm, k in pairs(n) do who[#who + 1] = { comm = comm, lo = k, hi = k } end
+	table.sort(who, function(a, b) return a.hi > b.hi or a.hi == b.hi and a.comm < b.comm end)
+	return { id = JOB, title = E.gt("title"), x = r.x, z = r.z, level = r.level, who = who, t = r.t, clock = r.clock,
+		more = fmt(E.gt("h_hour"), wait_text()) .. (r.mortar and "\\n" .. E.gt("with_mortar") or "") }
+end
+function outcome() return ended end
+
+local function near(f) return (f.x - raid.x) ^ 2 + (f.z - raid.z) ^ 2 < PLACE_M ^ 2 end
+local function note(f)
+	if raid.seen[f.id] then return end
+	raid.seen[f.id] = { comm = E.comm(f.id), x = f.x, y = f.y, z = f.z }
+	raid.t, raid.clock = E.hours(), E.clock()
+	raid.count = raid.count + 1
+	E.say(fmt(E.gt("seen"), raid.count))
+	zm_core.emit("f29_seen", raid.count)
+end
+local function scout()
+	local eye, d = E.view()
+	if not eye then return end
+	for _, f in ipairs(E.foes()) do
+		if near(f) and not raid.seen[f.id] then
+			local x, y, z = f.x - eye.x, f.y - eye.y, f.z - eye.z
+			local l = sqrt(x * x + y * y + z * z)
+			if l > 1 and (x * d.x + y * d.y + z * d.z) / l > CONE and E.clear(eye, f) then return note(f) end      -- one at a time
+		end
+	end
+end
+local function reported(id)                -- by the squad
+	if not raid or raid.level ~= E.level() then return end
+	for _, f in ipairs(E.foes()) do if f.id == id and near(f) then return note(f) end end
+end
+
+-- Where the first fire goes: the middle of those seen, else the mark.
+function centre()
+	local x, y, z, n = 0, 0, 0, 0
+	for _, s in pairs(raid.seen) do x, y, z, n = x + s.x, y + s.y, z + s.z, n + 1 end
+	if n == 0 then local _, my = E.me() return { x = raid.x, y = my + 1, z = raid.z } end
+	return { x = x / n, y = y / n, z = z / n }
+end
+
+local function strike(words)
+	local r = raid
+	r.on, r.left, r.start = true, r.left or 0, 0
+	for _, f in ipairs(E.foes()) do if near(f) then r.start = r.start + 1 end end
+	if words then E.say(E.gt(words)) end
+	local c = centre()
+	if r.mortar and E.mortar() then E.fire_plan(c.x, c.z) end
+	E.go(c)
+	zm_core.emit("f29_h_hour", r.start)
+end
+
+local function taken(now)
+	local r = raid
+	local x, _, z = E.me()
+	if (x - r.x) ^ 2 + (z - r.z) ^ 2 > TAKEN_M ^ 2 or not E.ok() then r.clear = nil return end
+	for _, f in ipairs(E.foes()) do if near(f) then r.clear = nil return end end
+	r.clear = r.clear or now
+	if now - r.clear < CLEAR_MS then return end
+	local pay = math.min(PAY_MOST, PAY * math.max(r.start, r.count))
+	raid, ended = nil, "done"
+	if pay > 0 then E.pay(pay) end
+	E.say(fmt(E.gt("taken"), pay))
+	zm_core.emit("f29_taken", pay)
+end
+
+function tick(now)
+	local dt = last_t and math.min(1000, now - last_t) or 0
+	last_t = now
+	local r = raid
+	if not r or r.level ~= E.level() then return end
+	if r.on then return taken(now) end
+	if E.ok() then scout() end
+	if not r.left then return end
+	r.left = r.left - dt
+	if r.left <= 0 then return strike("now") end
+	for _, s in ipairs(CALLS) do
+		if r.left <= s * 1000 and (not r.said or r.said > s) then
+			r.said = s
+			if r.left > s * 1000 - 2000 then E.say(fmt(E.gt("minus"), s)) end
+		end
+	end
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f29",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f29_desc" } } end,
+	on_enable = function() end,
+	on_disable = call_off,
+	save = function(t) t.raid = raid end,
+	load = function(t)
+		raid, last_t, ended = type(t) == "table" and type(t.raid) == "table" and t.raid.x and t.raid or nil, nil, "failed"
+		if raid then raid.clear = nil end
+	end,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 250, tick)
+	zm_core.on("contact_spotted", function(e) reported(e.npc_id) end, FID)
+	zm_core.on("f21_contact", function(e) reported(e.npc_id) end, FID)
+	zm_core.on("f28_sprung", function() if raid and raid.left and not raid.on then strike("early") end end, FID)      -- somebody could not wait
+	RegisterScriptCallback("actor_on_net_destroy", function() last_t = nil end)
+end

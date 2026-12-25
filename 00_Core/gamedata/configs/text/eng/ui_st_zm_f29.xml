@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f29_title">
+		<text>Raid</text>
+	</string>
+	<string id="ui_st_zm_f29_h_hour">
+		<text>H-hour: %s</text>
+	</string>
+	<string id="ui_st_zm_f29_not_set">
+		<text>not set</text>
+	</string>
+	<string id="ui_st_zm_f29_in_min">
+		<text>in %d:%02d</text>
+	</string>
+	<string id="ui_st_zm_f29_running">
+		<text>under way</text>
+	</string>
+	<string id="ui_st_zm_f29_with_mortar">
+		<text>The mortar opens at H-hour</text>
+	</string>
+	<string id="ui_st_zm_f29_seen">
+		<text>Noted. Seen at the objective: %d</text>
+	</string>
+	<string id="ui_st_zm_f29_minus">
+		<text>H-hour in %d seconds</text>
+	</string>
+	<string id="ui_st_zm_f29_now">
+		<text>H-hour!</text>
+	</string>
+	<string id="ui_st_zm_f29_early">
+		<text>Too early! Everybody go!</text>
+	</string>
+	<string id="ui_st_zm_f29_taken">
+		<text>Objective taken. %d RU</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f29">
+		<text>F29 Raid With a Plan</text>
+	</string>
+	<string id="ui_mcm_zm_f29_desc">
+		<text>On the paper map choose Raid: objective and click the place. Look at it through a scope or the Vector 21: only what you have seen stands in the order. Post your squad, click H-hour until the time suits you. Until then they hold their fire; then squad and mortar start together.</text>
+	</string>
+</string_table>

@@ -195,4 +195,10 @@
 	<string id="ui_mcm_zm_core_f28_enabled_desc">
 		<text>The squad lies beside a path and holds its fire until your first shot.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f29_enabled">
+		<text>F29 Raid with a plan</text>
+	</string>
+	<string id="ui_mcm_zm_core_f29_enabled_desc">
+		<text>Mark an objective, scout it, set H-hour: squad and mortar start together.</text>
+	</string>
 </string_table>

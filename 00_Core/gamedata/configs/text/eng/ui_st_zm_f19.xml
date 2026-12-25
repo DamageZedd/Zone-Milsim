@@ -120,4 +120,25 @@
 	<string id="ui_st_zm_f19_do_ambush">
 		<text>Click a place beside the path. They hold their fire until your first shot.</text>
 	</string>
+	<string id="ui_st_zm_f19_tool_raid">
+		<text>Raid: objective</text>
+	</string>
+	<string id="ui_st_zm_f19_do_raid">
+		<text>Click the place you want to take. Then scout it through glass.</text>
+	</string>
+	<string id="ui_st_zm_f19_raid">
+		<text>Objective</text>
+	</string>
+	<string id="ui_st_zm_f19_h_hour">
+		<text>H-hour: %s</text>
+	</string>
+	<string id="ui_st_zm_f19_mortar_yes">
+		<text>Mortar at H-hour: yes</text>
+	</string>
+	<string id="ui_st_zm_f19_mortar_no">
+		<text>Mortar at H-hour: no</text>
+	</string>
+	<string id="ui_st_zm_f19_raid_off">
+		<text>Raid: call off</text>
+	</string>
 </string_table>

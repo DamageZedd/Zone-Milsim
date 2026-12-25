@@ -189,6 +189,24 @@ local function order(now)
 	zm_core.emit("f14_effect")
 end
 
+-- A fire plan (F29): six rounds at a set time on a place reported before. True when the crew fires.
+function fire_plan(x, z)
+	if mission or not E.radio() or not E.outdoors() then return false end
+	local free, ox, oz = E.camp(), E.me()
+	if not free and cooldown() > 0 then E.say(fmt(E.gt("no_rounds"), math.ceil(cooldown()))) return false end
+	if E.friends_near(x, z) or (x - ox) ^ 2 + (z - oz) ^ 2 < TOO_CLOSE_M ^ 2 then E.say(E.gt("friends")) return false end
+	local price = free and 0 or tonumber(E.cfg("price")) or 0
+	if E.money() < price then E.say(fmt(E.gt("no_money"), price)) return false end
+	if price > 0 then E.pay(price) end
+	if not free then next_hour = E.hours() + (tonumber(E.cfg("wait_h")) or 12) end
+	local a, r = E.random() * 2 * pi, 6 + E.random() * 14
+	mission = { x = x, y = E.ground(x, E.height(), z), z = z, ex = cos(a) * r, ez = sin(a) * r, corrected = 0 }
+	shoot(E.now(), EFFECT_N)
+	E.say(E.gt("for_effect"))
+	zm_core.emit("f14_effect")
+	return true
+end
+
 -- The order key was pressed. True: it was meant for the crew.
 function call()
 	if not E.looking() then return false end

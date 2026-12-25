@@ -43,10 +43,12 @@ function E.hunted(id)                      -- does this foe go for one of yours?
 	local e = o and o:best_enemy()
 	return e ~= nil and (e:id() == 0 or zm_core.is_companion(e:id()))
 end
+function E.h_hour() local r = zm_core.enabled("f29") and zm_f29_raid.current() return r ~= nil and r ~= false and r.left ~= nil and not r.on end
 function E.open_fire()
 	local q = zm_f07_callouts.look_point()
 	if q then zm_f07_callouts.order_suppressive_fire(q, true) end
 end
+function E.fire_at(p) zm_f07_callouts.order_suppressive_fire(p, true) end
 function E.follow() zm_f22_orders.follow() end
 
 local lying = nil                  -- { [id] = true }: the squad in ambush
@@ -98,6 +100,25 @@ function trapped()
 	end
 	return count, found
 end
+
+-- For a raid (F29): they hold their fire where they are, and open it when told.
+function hold()
+	if lying then return end
+	local list = E.hearing()
+	if #list == 0 then return end
+	lying, since, told, sprung = {}, nil, 0, false
+	for _, id in ipairs(list) do
+		lying[id] = true
+		E.low(id, true)
+	end
+end
+function go(p)
+	local was = lying
+	up()
+	sprung = true
+	if was and next(was) then E.fire_at(p) end
+end
+function stand_down() up() end
 
 local function spring(words)
 	local n = trapped()
@@ -163,7 +184,11 @@ zm_feature = {
 
 function on_game_start()
 	zm_core.tick(FID, 500, tick)
-	zm_core.on("f22_move", function() if lying and not ours then up() end end, FID)
+	-- New places while the fire is held for H-hour (F29) do not end the holding.
+	zm_core.on("f22_move", function()
+		if not lying or ours then return end
+		if E.h_hour() then since = nil else up() end
+	end, FID)
 	zm_core.on("f22_follow", function() if lying then up() end end, FID)
 	zm_core.on("f28_sprung", function() sprung = true end, FID)
 	zm_core.on("f16_report", function()
