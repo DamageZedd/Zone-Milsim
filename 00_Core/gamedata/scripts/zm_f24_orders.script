@@ -156,9 +156,16 @@ function turn()
 	if shown == LIST or #t == 0 then shown = nil
 	elseif #t == 1 then shown = not shown and t[1].id or nil
 	else shown = LIST end
+	if shown and shown ~= LIST then zm_core.emit("f24_read", shown) end
 	return shown
 end
-function pick(id) if find(id) then shown = id end return shown end
+function pick(id)
+	if find(id) then
+		shown = id
+		zm_core.emit("f24_read", id)
+	end
+	return shown
+end
 function listing() return shown == LIST end
 function put_away() shown = nil end
 function sheet() return shown and briefs[shown] or nil end

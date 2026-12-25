@@ -477,6 +477,9 @@
 	<string id="ui_st_zm_camp_about_vest">
 		<text>Six quick reloads, then you dig in the pack. Learn what to do when the vest is empty.</text>
 	</string>
+	<string id="ui_st_zm_camp_v_take">
+		<text>Take the short rifle into your hands.</text>
+	</string>
 	<string id="ui_st_zm_camp_v_reload">
 		<text>Fire at the plates at 100 m, then reload [%s]. The magazine comes out of the vest.</text>
 	</string>

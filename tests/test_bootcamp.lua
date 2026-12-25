@@ -162,12 +162,12 @@ do
 		for i = 1, 3 do at = C.current().ctx.way[i] ; go(200) end ; go(2000) ; assert(best.map) ; at = { 500, 500 } ; go(9000)
 	end)
 	T.test("camp: mission orders: read, rally point, target, smoke, then there and back", function()
-		local job, rally, read ; E.on_feature = function() return true end ; E.has_map = function() return true end ; E.wipe_marks = function() end ; E.job = function(j) job = j read = false end ; E.order_read = function() return read end ; E.rally = function() if rally then return rally[1], rally[2] end end
-		begin("orders") ; assert(job and job.who.bandit == 4) ; go(500) ; on_step(1) ; read = true ; go(1800) ; on_step(2) ; rally = { 100, 22 } ; go(1800) ; on_step(2) ; rally = { -48, 24 } ; go(1800) ; on_step(3) ; at = { job.x, job.z } ; go(1800) ; on_step(4) ; assert(job.fight)
+		local job, rally ; E.on_feature = function() return true end ; E.has_map = function() return true end ; E.wipe_marks = function() end ; E.job = function(j) job = j end ; E.rally = function() if rally then return rally[1], rally[2] end end
+		begin("orders") ; assert(job and job.who.bandit == 4) ; go(500) ; on_step(1) ; C.event("f24_read", "zm_camp") ; go(1800) ; on_step(2) ; rally = { 100, 22 } ; go(1800) ; on_step(2) ; rally = { -48, 24 } ; go(1800) ; on_step(3) ; at = { job.x, job.z } ; go(1800) ; on_step(4) ; assert(job.fight)
 		C.event("f24_fall_back") ; go(1800) ; on_step(5) ; local first = job ; assert(not job.fight) ; at = { job.x, job.z } ; go(300) ; at = { -48, 24 } ; go(2000) ; assert(best.orders) ; at = { 500, 500 } ; go(9000)
 	end)
 	T.test("camp: vest and pack: from the vest, from the pack, the pistol, the lull, ten hits", function()
-		local packed, on ; E.pouches = function(o) on = o end ; E.pack = function(n) packed = n return true end ; E.packed = function() return packed, 180 end
+		local packed, on ; E.pouches = function(o) on = o end ; E.pack = function(n) packed = n return true end ; E.packed = function() return packed, 180 end ; E.idle = function() return true end
 		local r = { section = function() return "wpn_ak74u" end, id = function() return 6 end } ; local p = { section = function() return "wpn_pm" end, id = function() return 7 end }
 		item = nil ; begin("vest") ; assert(on) ; go(500) ; on_step(1) ; item = r ; go(1800) ; on_step(2) ; assert(packed == 60) ; C.event("f25_loaded", 30, 30) ; go(1800) ; on_step(3) ; assert(packed == 0) ; C.event("f25_dig", 60) ; go(300) ; C.event("f25_dug", 60) ; go(1800) ; on_step(4)
 		C.event("f25_dig", 60) ; C.event("f25_dug", 60) ; go(300) ; on_step(4) ; C.event("f25_dig", 60) ; item = p ; go(1800) ; on_step(5) ; item = r ; go(300) ; assert(packed == 120) ; packed = 180 ; go(1800) ; on_step(6) ; go(200) ; assert(packed == 15)
@@ -177,6 +177,10 @@ do
 		local n, dead, gone = 0, false, 0 ; E.jail = function() end ; E.wounded = function() n = n + 1 dead = false return 40 + n end ; E.lives = function() return not dead end ; E.takes_leave = function() gone = gone + 1 end
 		begin("prisoner") ; go(300) ; assert(n == 1) ; go(4000) ; dead = true ; go(300) ; assert(n == 2, "another one") ; C.event("f26_aided", 41) ; go(300) ; on_step(1)
 		for i, e in ipairs({ "f26_aided", "f26_asked", "f26_taken", "f26_handed" }) do on_step(i) ; C.event(e, 42) ; go(1800) end ; on_step(5) ; assert(gone == 1 and n == 3) ; C.event("f26_handed", 43) ; go(2000) ; assert(best.prisoner) ; at = { 500, 500 } ; go(9000)
+	end)
+	T.test("camp: every event a lesson waits for reaches it", function()
+		local on = {} ; local real = zm_core.on ; zm_core.on = function(n) on[n] = true end ; local ok1, err = pcall(C.begin) ; zm_core.on = real ; assert(ok1, err)
+		for _, s in ipairs(C.STATIONS) do for _, q in ipairs(s.steps) do for n in pairs(q.on or {}) do assert(n == "shot" or on[n], s.id .. " waits for " .. n) end end end ; assert(on.f26_taken and on.f25_dug and on.f24_read)
 	end)
 	T.test("camp: a lesson out of the menu: noted outside, begun at its board inside", function()
 		local M = H.load_script("zm_bootcamp_menu") ; local C = H.load_script("zm_bootcamp_course") ; local kept, went, cmd = nil, nil, {}

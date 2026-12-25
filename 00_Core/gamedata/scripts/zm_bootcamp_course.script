@@ -160,10 +160,10 @@ function E.pulse() return zm_core.enabled("f17") and math.floor(zm_f17_pulse.rat
 function E.heat(id) return zm_f12_weapons.get_heat(id) end
 -- lessons 15 to 17
 function E.job(p) if zm_core.enabled("f24") then zm_f24_orders.train(p) end end
-function E.order_read() return zm_f24_orders.sheet() ~= nil end
 function E.rally() return zm_f19_map.rally() end
 function E.pouches(on) if zm_core.enabled("f25") then zm_f25_pouches.train(on) end end
 function E.pack(n) return zm_f25_pouches.pack(n) end
+function E.idle() local w = E.weapon() return w ~= nil and w:get_state() == 0 end
 function E.packed() return zm_f25_pouches.have() end
 function E.jail(place) if zm_core.enabled("f26") then zm_f26_prisoners.train(place) end end
 function E.wounded(x, z) return zm_bootcamp_people.wounded(x, z) end
@@ -666,8 +666,9 @@ STATIONS = {
 			return supply({ "grenade_smoke" }, 2)
 		end, steps = {
 		{ text = "r_read", args = function() return E.key("f19", "key") end,
-			start = function(ctx) ctx.k = E.random(1, #PLACES) ; E.wipe_marks() ; ctx.job = PLACES[ctx.k] ; E.job({ title = E.gt("r_job"), x = ctx.job[1], z = ctx.job[2], who = { bandit = 4 } }) end,
-			test = function() return E.order_read() end },
+			start = function(ctx) ctx.read = nil ; ctx.k = E.random(1, #PLACES) ; E.wipe_marks() ; ctx.job = PLACES[ctx.k] ; E.job({ title = E.gt("r_job"), x = ctx.job[1], z = ctx.job[2], who = { bandit = 4 } }) end,
+			test = function(ctx) return ctx.read == true end,      -- lessons stand still while the map is open
+			on = { f24_read = function(ctx) ctx.read = true end } },
 		{ text = "r_rally", test = function() local x, z = E.rally() return x ~= nil and (x + 46) ^ 2 + (z - 22) ^ 2 < 225 end },
 		{ text = "r_go", test = function(ctx) return there(ctx.job[1], ctx.job[2], 10) end },
 		{ text = "r_smoke", args = function() return E.bind("kWPN_FIRE") end,
@@ -696,7 +697,7 @@ STATIONS = {
 			E.pouches(true)
 			return true
 		end, steps = {
-		TAKE,
+		{ text = "v_take", test = TAKE.test },
 		{ text = "v_reload", args = function() return E.bind("kWPN_RELOAD") end, start = function(ctx) ctx.done = false ; E.only(function(t) return t.dist == 100 end) ; E.load(5) ; E.pack(60) end,
 			test = function(ctx) return ctx.done end, on = { f25_loaded = function(ctx, n) if n >= 10 then ctx.done = true end end } },
 		{ text = "v_empty", args = function() return E.bind("kWPN_RELOAD") end, start = function(ctx) ctx.done = false ; E.load(0) ; E.pack(0) end,
@@ -704,16 +705,17 @@ STATIONS = {
 		{ text = "v_pistol", args = function() return E.bind("kWPN_RELOAD"), E.bind("kWPN_2") end, start = function(ctx) ctx.dug, ctx.set = nil, nil end,
 			test = function(ctx)
 				local w = E.weapon()
-				if not ctx.set and rifle(ctx) then ctx.set = true ; E.load(0) ; E.pack(0) end
+				if not ctx.set and rifle(ctx) and E.idle() then ctx.set = true ; E.load(0) ; E.pack(0) end
 				return ctx.dug ~= nil and w ~= nil and w:section() == ctx.pistol
 			end,
 			again = function(ctx) return ctx.late end,
-			on = { f25_dig = function(ctx) ctx.dug, ctx.late = true, false end, f25_dug = function(ctx) ctx.late = true end } },
+			on = { f25_dig = function(ctx) ctx.dug, ctx.late = true, false end, f25_dug = function(ctx) ctx.late = true end, f25_loaded = function(ctx) ctx.set = nil end } },
 		{ text = "v_lull", args = function() local n, cap = E.packed() return n or 0, cap or 0 end, start = function(ctx) ctx.set = nil end,
 			test = function(ctx)
 				if not rifle(ctx) then return false end
-				if not ctx.set then ctx.set = true ; E.pack(120) end
 				local n, cap = E.packed()
+				if not n then return false end
+				if not ctx.set then ctx.set = true ; E.pack(max(0, cap - 60)) return false end
 				return n ~= nil and n >= cap
 			end },
 		(function()
@@ -879,6 +881,20 @@ function use()
 	return true
 end
 
+-- Every event a lesson waits for. "shot" comes from this file itself.
+function events()
+	local t, seen = {}, { shot = true }
+	for _, st in ipairs(STATIONS) do
+		for _, step in ipairs(st.steps) do
+			for n in pairs(step.on or {}) do
+				if not seen[n] then seen[n] = true ; t[#t + 1] = n end
+			end
+		end
+	end
+	table.sort(t)
+	return t
+end
+
 function event(name, ...)
 	local s = run and not run.passed and run.st.steps[run.i]
 	local fn = s and s.on and s.on[name]
@@ -982,8 +998,7 @@ function begin()
 		if use() then flags.ret_value = false end
 	end)
 	RegisterScriptCallback("actor_on_net_destroy", function() run, note, close_to, flying = nil, nil, nil, {} ; zm_bootcamp_ui.reset() end)
-	for _, n in ipairs({ "camp_hit", "vector21_lased", "f11_splash", "f11_weapon_trued", "contact_spotted", "f07_suppress_order", "suppressed", "camp_tag", "limb_treated",
-		"f14_corrected", "f14_effect", "f14_done", "npc_revived", "npc_died", "npc_bled_out", "f03_revived", "f12_mag_checked", "f13_comtac_vol_changed" }) do zm_core.on(n, function(...) event(n, ...) end, "core") end
+	for _, n in ipairs(events()) do zm_core.on(n, function(...) event(n, ...) end, "core") end
 	local ok, id = pcall(zm_bootcamp_menu.E.next)
 	if ok and id then go(id) end
 	zm_core.tick("core", 100, function(now)
