@@ -13,8 +13,10 @@ local PREP_MS, AWAY_MS = 300000, 60000
 local WAVES = 3
 local NEXT_MS, REST_MS = 240000, 60000     -- the next wave comes after so long, or so long after the last was beaten
 local BEATEN = 1                           -- so many may be left of a wave that counts as beaten
+local HEADS, SQUADS_MOST = { 3, 5, 7 }, 5   -- at least so many in each wave
 local FAR, NEAR = 170, 110                 -- metres they start from
 local URGE_MS, URGE_M = 10000, 50          -- so often those farther away than this are reminded where you are
+local STUCK_MS, STUCK_M, FAR_OFF_M = 40000, 4, 70   -- so long hardly moved, that far away: the ground there has no way out
 local AGAIN_H = 12                         -- game hours before the same level sees the next one
 local PAY = { 3000, 5000, 8000 }           -- for each wave beaten
 local GRADE = { "novice", "advanced", "veteran" }
@@ -80,6 +82,11 @@ function E.urge(id)
 	end
 	return t
 end
+function E.place(id)
+	local o = level.object_by_id(id)
+	if o and o:alive() and not zm_core.is_npc_downed(id) then local p = o:position() return p.x, p.z end
+end
+function E.put(id, v) local o = level.object_by_id(id) if o then o:set_npc_position(level.vertex_position(v)) end end
 function E.left(id)                        -- heads alive in a squad
 	local s = alife_object(id)
 	return s and s.npc_count and s:npc_count() or 0
@@ -96,6 +103,7 @@ local hold = nil                   -- { x, z, level, left, wave, squads = { id }
 local ended = "failed"
 local next_h = {}                  -- [level] = game hour
 local last_t = nil
+local at = {}                      -- [id] = { x, z, t }: where an attacker stood when he last got on
 local attackers, urge_t = {}, 0            -- [id] = true: they go for you from any distance
 
 function current() return hold end
@@ -125,7 +133,7 @@ end
 function is_attacker(id) return attackers[id] == true end
 
 local function close(how)
-	attackers = {}
+	attackers, at = {}, {}
 	for _, id in ipairs(hold.squads) do E.dismiss(id) end
 	next_h[hold.level] = E.hours() + AGAIN_H
 	hold, ended = nil, how
@@ -146,31 +154,59 @@ function job()
 end
 function outcome() return ended end
 
--- Each wave from another side: a third of the circle on from the last, and one squad more in the last two.
+-- Ground to come from on this side, else on the next one round the circle: vertex, bearing. Out of sight before in sight.
+local function way_in(turn)
+	local h, open_v, open_az = hold, nil, nil
+	for k = 0, 11 do
+		local side = turn + (k % 2 == 0 and 1 or -1) * math.ceil(k / 2) * 30
+		for _, r in ipairs({ FAR, (FAR + NEAR) / 2, NEAR }) do
+			local q, x, z, hidden = E.start(h.x + sin(rad(side)) * r, h.z + cos(rad(side)) * r)
+			if q then
+				local az = deg(atan2(x - h.x, z - h.z)) % 360
+				if hidden then return q, az end
+				if not open_v then open_v, open_az = q, az end
+			end
+		end
+	end
+	return open_v, open_az
+end
+
+-- Whoever does not get on starts again from somewhere else.
+local function unstick(now)
+	local h = hold
+	for id in pairs(attackers) do
+		local x, z = E.place(id)
+		local q = at[id]
+		if not x then at[id] = nil
+		elseif not q or (x - q.x) ^ 2 + (z - q.z) ^ 2 > STUCK_M ^ 2 or (x - h.x) ^ 2 + (z - h.z) ^ 2 < FAR_OFF_M ^ 2 then at[id] = { x = x, z = z, t = now }
+		elseif now - q.t >= STUCK_MS then
+			local v = way_in(E.random(0, 359))
+			if v then E.put(id, v) end
+			at[id] = nil
+		end
+	end
+end
+
+-- Each wave from another side, and stronger: squads until there are heads enough.
 local function send_wave()
 	local h = hold
-	h.wave = h.wave + 1
 	h.turn = (h.turn + 100 + E.random(0, 40)) % 360
-	h.squads = {}
-	local n, az = h.wave == 1 and 1 or 2, nil
-	for i = 1, n do
-		local v, seen_v = nil, nil
-		for try = 0, 11 do
-			local a, r = rad(h.turn + (i - 1) * 25 + (try % 4) * 12), FAR - floor(try / 4) * (FAR - NEAR) / 2
-			local q, x, z, hidden = E.start(h.x + sin(a) * r, h.z + cos(a) * r)
-			if q and hidden then v, az = q, deg(atan2(x - h.x, z - h.z)) % 360 break end
-			if q and not seen_v then seen_v, az = q, az or deg(atan2(x - h.x, z - h.z)) % 360 end
-		end
-		v = v or seen_v
-		local id = v and E.squad(h.side[2] .. "_sim_squad_" .. GRADE[h.wave], v)
-		if id then h.squads[#h.squads + 1] = id end
+	local squads, strength, first = {}, 0, nil
+	for i = 0, SQUADS_MOST - 1 do
+		if strength >= HEADS[h.wave + 1] then break end
+		local v, az = way_in(h.turn + i * 25)
+		local id = v and E.squad(h.side[2] .. "_sim_squad_" .. GRADE[h.wave + 1], v)
+		local n = id and E.left(id) or 0
+		if n > 0 then squads[#squads + 1], strength, first = id, strength + n, first or az end
 	end
-	h.left, h.beaten = NEXT_MS, nil
-	h.strength = 0
-	for _, id in ipairs(h.squads) do h.strength = h.strength + E.left(id) end
+	if strength == 0 then                                   -- no way in anywhere: nobody comes, nobody pays
+		E.say(E.gt("nobody"))
+		return close(nil)
+	end
+	h.wave, h.squads, h.strength, h.left, h.beaten = h.wave + 1, squads, strength, NEXT_MS, nil
 	local who = E.watcher()
-	if az and who then E.say(who .. ": " .. fmt(E.gt("bearing"), floor(az / 10 + 0.5) * 10 % 360)) else E.say(E.gt("they_come")) end
-	zm_core.emit("f30_wave", h.wave, h.strength)
+	if who then E.say(who .. ": " .. fmt(E.gt("bearing"), floor(first / 10 + 0.5) * 10 % 360)) else E.say(E.gt("they_come")) end
+	zm_core.emit("f30_wave", h.wave, strength)
 end
 
 local function alive()
@@ -194,7 +230,10 @@ function tick(now)
 		if h.left <= 0 then send_wave() end
 		return
 	end
-	if now - urge_t >= URGE_MS then urge(now) end
+	if now - urge_t >= URGE_MS then
+		urge(now)
+		unstick(now)
+	end
 	if (x - h.x) ^ 2 + (z - h.z) ^ 2 > PLACE_M ^ 2 then
 		if h.away == 0 then E.say(E.gt("come_back")) end
 		h.away = h.away + dt

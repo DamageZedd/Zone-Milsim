@@ -45,4 +45,7 @@
 	<string id="ui_mcm_zm_f30_desc">
 		<text>On the paper map choose Hold a place and click it. Five minutes to prepare, then three waves of a hostile faction, each from another side. Stay within 60 m. Pays for every wave beaten. Once in 12 game hours on each level.</text>
 	</string>
+	<string id="ui_st_zm_f30_nobody">
+		<text>Nobody can get to this place. Choose another one.</text>
+	</string>
 </string_table>
