@@ -52,6 +52,7 @@ Press **Milsim Boot Camp** in the main menu or the pause menu. Walk to a board a
 | 11 Fire and smoke | mortar fire by laser and radio, hiding behind smoke |
 | 12 Final exercise | everything in one run |
 | 13 Obstacle course | shooting with a racing pulse |
+| 14 Map and compass | finding yourself and a grid reference without the PDA |
 
 The last step of each lesson is a timed drill; your best time is kept.
 
@@ -221,6 +222,18 @@ After a sprint your sights jump with every heartbeat. Crouch and wait, or brace 
 ### 3.12 Data book (F18)
 
 Carry it, shoot at 150 m or more and watch the impact: distance and true elevation are written down for that rifle and ammo. With the rifle in hand choose **Read** on the book in the inventory. Dial what it says when the Nomad's battery is dead.
+
+### 3.13 Map and compass (F19)
+
+The PDA no longer shows where you are. Look at something that is also on the map, press **M** and click it: you stand on the line. Do it again with a second landmark at about a right angle to the first: you stand where the lines cross. After a lase with the Vector 21 choose its entry on the right: it knows the distance, so one line is enough. Wheel zooms, the right button moves the sheet.
+
+### 3.14 Casualty evacuation (F20)
+
+A companion who goes down twice in a short time cannot walk any more. The radio names a pickup by grid reference. Drag him there, throw smoke, keep the enemy away for half a minute. Then fetch him at the camp.
+
+### 3.15 Keeping still (F21)
+
+Lie flat, lamp off, do not move for half a minute: enemies need about three times as long to notice you. A companion beside you quietly tells you bearing, distance and number of those he sees. Put it on the map.
 
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 

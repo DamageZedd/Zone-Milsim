@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Zone Milsim F19 map: templates, placed by zm_f19_map_ui in 1024x768 -->
+<w>
+	<fill x="0" y="0" width="10" height="10" stretch="1">
+		<texture>ui_zm_prompt_fill</texture>
+	</fill>
+	<sheet x="0" y="0" width="10" height="10" stretch="1">
+		<texture>map\map_escape</texture>
+	</sheet>
+	<number x="0" y="0" width="30" height="16">
+		<text font="letterica16" r="40" g="34" b="28" align="l" vert_align="c"/>
+	</number>
+	<item x="0" y="0" width="190" height="22">
+		<text font="letterica16" r="60" g="50" b="40" align="l" vert_align="c"/>
+	</item>
+	<title x="0" y="0" width="190" height="22">
+		<text font="letterica18" r="40" g="32" b="24" align="l" vert_align="c"/>
+	</title>
+	<note x="0" y="0" width="190" height="110">
+		<text font="letterica16" r="80" g="68" b="54" align="l" vert_align="t" complex_mode="1"/>
+	</note>
+</w>

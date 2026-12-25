@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f21_settled">
+		<text>You have settled in: you are harder to see.</text>
+	</string>
+	<string id="ui_st_zm_f21_contact">
+		<text>Contact. Bearing %03d, %d metres, one man.</text>
+	</string>
+	<string id="ui_st_zm_f21_contacts">
+		<text>Contact. Bearing %03d, %d metres, %d men.</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f21">
+		<text>F21 Keeping Still</text>
+	</string>
+	<string id="ui_mcm_zm_f21_desc">
+		<text>Crouch or lie flat and do not move: after half a minute you are noticed much later. A companion beside you then watches and quietly tells you what he sees. Moving, a shot or your lamp ends it.</text>
+	</string>
+</string_table>

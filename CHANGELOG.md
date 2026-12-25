@@ -13,10 +13,16 @@ All notable changes to **Zone Milsim** are documented in this file.
 - **Pulse (F17):** running, load, wounds and incoming fire drive it up, and while you aim each heartbeat and breath moves the sights. Rest, crouch or brace the weapon.
 - **Data book (F18):** a notebook that writes down the true elevation of every shot whose impact was seen. Read it with the rifle in hand; it needs no battery.
 
+### Added: map and compass, casualty evacuation, observation post
+- **Map and compass (F19):** a paper map with a 100 m grid that does not know where you are. Look at a landmark, open the map (`M`), click the landmark: a line leads back to you, two lines cross where you stand. Marks, distances, mortar targets by map. The PDA no longer shows your own position (option).
+- **Casualty evacuation (F20):** a companion who goes down twice in a short time cannot walk any more. Drag him to the pickup named by grid reference, mark it with smoke and hold it until the bearers are there.
+- **Keeping still (F21):** crouch or lie flat without moving and you are noticed much later; a companion beside you reports what he sees.
+
 ### Added: Milsim Boot Camp
+- Lesson 14 Map and compass: find out where you are, then find three places by their grid reference.
 - Lesson 13 Obstacle course: a run over the course, then three plates at 50 m with a racing pulse. Your best times hang by the flag. The camp has a loading picture.
 - Lesson 11 Fire and smoke, lesson 12 Final exercise: one run through the camp against the clock, with a report of its parts. Five soldiers now live in the camp.
-- A training camp on a map of its own, reached from the main menu and the pause menu, with thirteen lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol, fire and smoke, final exercise, obstacle course. The map is part of the download (about 60 MB unpacked).
+- A training camp on a map of its own, reached from the main menu and the pause menu, with fourteen lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol, fire and smoke, final exercise, obstacle course, map and compass. The map is part of the download (about 60 MB unpacked).
 
 ### Changed: every device has a job
 - **Kestrel** is the only source of wind and air. It measures while you hold it; the last reading stays and gets old. Its own solution uses the rifle's book speed.

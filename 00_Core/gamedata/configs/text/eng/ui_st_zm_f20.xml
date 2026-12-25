@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f20_bearers">
+		<text>Bearers</text>
+	</string>
+	<string id="ui_st_zm_f20_cannot_walk">
+		<text>That holds, but I can't walk any more. Get me out of here.</text>
+	</string>
+	<string id="ui_st_zm_f20_l_pickup">
+		<text>Pickup at grid %s: %d m, bearing %03d</text>
+	</string>
+	<string id="ui_st_zm_f20_l_here">
+		<text>Pickup: lay him down and throw smoke</text>
+	</string>
+	<string id="ui_st_zm_f20_l_coming">
+		<text>The bearers are on the way</text>
+	</string>
+	<string id="ui_st_zm_f20_mark_it">
+		<text>We are close. Mark the place with smoke!</text>
+	</string>
+	<string id="ui_st_zm_f20_see_smoke">
+		<text>We see your smoke. Half a minute, keep them off us.</text>
+	</string>
+	<string id="ui_st_zm_f20_too_hot">
+		<text>Too hot! Clear the place first.</text>
+	</string>
+	<string id="ui_st_zm_f20_take_him">
+		<text>We have him.</text>
+	</string>
+	<string id="ui_st_zm_f20_gone">
+		<text>%s is on his way to a camp.</text>
+	</string>
+	<string id="ui_st_zm_f20_bleeds_again">
+		<text>It's bleeding again... hurry!</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f20">
+		<text>F20 Casualty Evacuation</text>
+	</string>
+	<string id="ui_mcm_zm_f20_desc">
+		<text>A companion who goes down again soon after the first time cannot walk any more. Drag him to the pickup point the radio names and mark it with smoke; bearers take him to a camp.</text>
+	</string>
+	<string id="ui_mcm_zm_f20_hours">
+		<text>Second time down within (game hours)</text>
+	</string>
+	<string id="ui_mcm_zm_f20_hours_desc">
+		<text>Going down again within this time means he has to be carried out.</text>
+	</string>
+	<string id="ui_mcm_zm_f20_minutes">
+		<text>Minutes to bring him out</text>
+	</string>
+	<string id="ui_mcm_zm_f20_minutes_desc">
+		<text>After this time he starts to bleed again.</text>
+	</string>
+</string_table>

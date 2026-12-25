@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f19_item">
+		<text>Paper map and compass</text>
+	</string>
+	<string id="ui_st_zm_f19_item_descr">
+		<text>A map of the Zone, sheet by sheet, with a grid of 100 metres, and a hand compass. It does not know where you are. Look at something you can also find on the map, open the map and click that place: a line is drawn back towards you. Two lines cross where you stand. Needs no battery.</text>
+	</string>
+	<string id="ui_st_zm_f19_read">
+		<text>Read</text>
+	</string>
+	<string id="ui_st_zm_f19_none">
+		<text>You carry no paper map.</text>
+	</string>
+	<string id="ui_st_zm_f19_no_sheet">
+		<text>There is no sheet of this place.</text>
+	</string>
+	<string id="ui_st_zm_f19_given">
+		<text>You have a paper map and a compass. The PDA no longer shows where you are.</text>
+	</string>
+	<string id="ui_st_zm_f19_compass">
+		<text>Compass</text>
+	</string>
+	<string id="ui_st_zm_f19_grid">
+		<text>Grid</text>
+	</string>
+	<string id="ui_st_zm_f19_tool_cross">
+		<text>Cross</text>
+	</string>
+	<string id="ui_st_zm_f19_tool_way">
+		<text>Distance and bearing</text>
+	</string>
+	<string id="ui_st_zm_f19_tool_rub">
+		<text>Rubber</text>
+	</string>
+	<string id="ui_st_zm_f19_tool_fire">
+		<text>Mortar target</text>
+	</string>
+	<string id="ui_st_zm_f19_tool_wipe">
+		<text>Rub out everything</text>
+	</string>
+	<string id="ui_st_zm_f19_do_line">
+		<text>Click the place you were looking at. You stand somewhere on the line. Do it again with a second place: you stand where the lines cross.</text>
+	</string>
+	<string id="ui_st_zm_f19_do_cross">
+		<text>Click to make a cross with its grid reference.</text>
+	</string>
+	<string id="ui_st_zm_f19_do_way">
+		<text>Click the start, then the end.</text>
+	</string>
+	<string id="ui_st_zm_f19_do_rub">
+		<text>Click a mark to rub it out.</text>
+	</string>
+	<string id="ui_st_zm_f19_do_fire">
+		<text>Click the target. The mortar crew fires at that grid reference.</text>
+	</string>
+	<string id="ui_st_zm_f19_keys">
+		<text>Wheel: zoom. Hold right button: move the sheet. Esc: put it away.</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f19">
+		<text>F19 Map and Compass</text>
+	</string>
+	<string id="ui_mcm_zm_f19_desc">
+		<text>A paper map that does not show where you are. Look at a landmark, open the map and click the landmark: a line leads back to you. Two lines cross where you stand.</text>
+	</string>
+	<string id="ui_mcm_zm_f19_key">
+		<text>Open the map</text>
+	</string>
+	<string id="ui_mcm_zm_f19_key_desc">
+		<text>Only works while you carry the paper map.</text>
+	</string>
+	<string id="ui_mcm_zm_f19_pda_position">
+		<text>PDA shows where you are</text>
+	</string>
+	<string id="ui_mcm_zm_f19_pda_position_desc">
+		<text>Off: the arrow with your own position is taken off the PDA's map.</text>
+	</string>
+</string_table>

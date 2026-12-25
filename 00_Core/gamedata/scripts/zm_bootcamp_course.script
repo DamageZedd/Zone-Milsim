@@ -122,6 +122,10 @@ function E.heal()
 	if zm_core.is_actor_downed() then zm_core.set_actor_downed(false) end
 	db.actor:change_health(1)
 end
+function E.marks() return zm_core.enabled("f19") and zm_f19_map.list() or {} end
+function E.wipe_marks() zm_f19_map.wipe() end
+function E.grid(x, z) return zm_f19_map.grid(x, z) end
+function E.has_map() return zm_core.enabled("f19") end
 function E.hold_fire() zm_bootcamp_people.hold_fire() end
 function E.night(on)
 	zm_bootcamp.night(on)
@@ -279,6 +283,14 @@ local function there(x, z, r) local a, b = E.me() return (a - x) ^ 2 + (b - z) ^
 
 -- The way over the obstacle course: x, z, how near one has to come.
 local GATES = { { -92, -110, 1.6 }, { -92, -101.5, 1.8 }, { -89.3, -95, 1.3 }, { -92, -88.5, 1.8 }, { -84.5, -85, 1.8 }, { -84, -77, 2.5 } }
+
+-- Lesson 14: what one takes a bearing on, and places to be found by their grid reference (all on the roads).
+local TANK, TOWER = { -108, 98 }, { -20, 30 }
+local PLACES = { { -55, 98 }, { -150, 0 }, { -55, -98 }, { -96, 50 }, { -112, -45 } }
+local function drawn(kind, x, z, r)
+	for _, m in ipairs(E.marks()) do if m.k == kind and (m.x - x) ^ 2 + (m.z - z) ^ 2 < r * r then return true end end
+	return false
+end
 
 local POST = { -91, -42.5 }
 local NIGHT_EYES = { "device_torch_nv_2", "device_torch_nv_1", "device_torch_nv_3" }
@@ -573,6 +585,27 @@ STATIONS = {
 				return ctx.n
 			end,
 			on = { camp_hit = function(ctx, e) if e.dist == "course" and ctx.n >= #GATES then ctx.n = ctx.n + 1 ; ctx.say = E.gt(e.zone) end end } },
+	} },
+	{ id = "map", x = -46, z = 12, gear = function()
+			if not E.has_map() then return false end
+			if not E.has("zm_f19_map") then E.give("zm_f19_map") end
+			return true
+		end, steps = {
+		{ text = "m_first", args = function() return E.key("f19", "key") end, start = function() E.wipe_marks() end, test = function() return drawn("line", TANK[1], TANK[2], 14) end },
+		{ text = "m_second", args = function() return E.key("f19", "key") end, test = function() return drawn("line", TOWER[1], TOWER[2], 14) end },
+		{ text = "m_cross", test = function() local x, z = E.me() return drawn("cross", x, z, 15) end },
+		{ text = "drill_map", need = 3,
+			args = function(ctx) local p = ctx.way[math.min(ctx.n + 1, 3)] return E.grid(p[1], p[2]) end,
+			start = function(ctx)
+				local k = E.random(1, #PLACES)
+				ctx.n, ctx.way = 0, {}
+				for i = 0, 2 do ctx.way[i + 1] = PLACES[(k + i * 2 - 1) % #PLACES + 1] end
+			end,
+			test = function(ctx)
+				local p = ctx.way[ctx.n + 1]
+				if p and there(p[1], p[2], 8) then ctx.n = ctx.n + 1 end
+				return ctx.n
+			end },
 	} },
 }
 for _, s in ipairs(STATIONS) do s.steps[#s.steps].drill = true end

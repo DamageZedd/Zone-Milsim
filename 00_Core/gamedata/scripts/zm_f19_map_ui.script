@@ -1,0 +1,313 @@
+--[[
+	Zone Milsim - F19 the paper on the screen (zm_f19_map_ui)
+	The sheet fills the screen: grid of 100 m, pencil marks and a margin with tools and bearings.
+	Wheel or + and - zoom, hold the right button to move the sheet, the left button works the tool, Escape or the map key puts it away.
+	What a click means is decided in zm_f19_map. The sheet is placed in metres; x and y of the 1024x768 layout are not equally long.
+--]]
+
+local GUI = nil
+local MARGIN, TOP = 208, 70                -- margin on the right
+local GRID, LABELS = 40, 40
+local SEGMENTS, NUMBERS = 74, 34
+local FAR_MAX, SMOOTH = 4, 12
+local PAPER, PENCIL, RED, SOFT = { 255, 214, 205, 180 }, { 235, 30, 34, 60 }, { 235, 150, 24, 20 }, { 80, 40, 40, 60 }
+local TOOLS = { "line", "cross", "way", "rub", "fire" }
+
+local floor, sin, cos, rad, max, min, sqrt, abs = math.floor, math.sin, math.cos, math.rad, math.max, math.min, math.sqrt, math.abs
+local fmt = string.format
+
+local function M() return zm_f19_map end
+local function gt(id) return game.translate_string("ui_st_zm_f19_" .. id) end
+local function argb(c) return GetARGB(c[1], c[2], c[3], c[4]) end
+local function put(w, x, y, ww, h)
+	w:SetWndPos(vector2():set(x, y))
+	w:SetWndSize(vector2():set(ww, h))
+end
+
+class "ZmF19Map" (CUIScriptWnd)
+
+function ZmF19Map:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self:SetAutoDelete(true)
+	local ok, r = pcall(utils_xml.screen_ratio)
+	self.r = ok and type(r) == "number" and r > 0 and r or 1       -- a width is this much of the same height
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_f19_map.xml")
+	local function pool(n, what, colour)
+		local t = {}
+		for i = 1, n do
+			t[i] = xml["Init" .. (what == "fill" and "Static" or "TextWnd")](xml, what, self)
+			if colour then t[i]:SetTextureColor(argb(colour)) end
+			t[i]:Show(false)
+		end
+		return t
+	end
+	self.paper = xml:InitStatic("fill", self)
+	self.paper:SetTextureColor(argb(PAPER))
+	put(self.paper, 0, 0, 1024, 768)
+	self.sheet = xml:InitStatic("sheet", self)
+	self.grid = pool(GRID, "fill", SOFT)
+	self.seg = pool(SEGMENTS, "fill")
+	for _, s in ipairs(self.seg) do s:EnableHeading(true) ; s:SetConstHeading(true) end
+	self.num = pool(NUMBERS, "number")
+	self.border = { xml:InitStatic("fill", self), xml:InitStatic("fill", self) }
+	for _, b in ipairs(self.border) do b:SetTextureColor(argb({ 235, 226, 218, 194 })) end
+	put(self.border[1], 0, 0, 1024, 20)
+	put(self.border[2], 0, 20, 30 * self.r, 748)
+	self.label = pool(LABELS, "number")
+	self.side = xml:InitStatic("fill", self)
+	self.side:SetTextureColor(argb({ 245, 232, 225, 203 }))
+	self.sx = 1024 - (MARGIN + 12) * self.r
+	put(self.side, self.sx - 12 * self.r, 0, 1024 - self.sx + 12 * self.r, 768)
+	self.title = xml:InitTextWnd("title", self)
+	put(self.title, self.sx, 24, MARGIN * self.r, 22)
+	self.place = xml:InitTextWnd("title", self)
+	put(self.place, self.sx, 46, MARGIN * self.r, 22)
+	self.rows = {}
+	for i = 1, #TOOLS + 6 do
+		self.rows[i] = { back = xml:InitStatic("fill", self), txt = xml:InitTextWnd("item", self) }
+	end
+	self.note = xml:InitTextWnd("note", self)
+end
+
+function ZmF19Map:__finalize() GUI = nil end
+
+-- A new look at a sheet: the whole of it.
+function ZmF19Map:Start()
+	local s = M().sheet()
+	self.s = s
+	self.sheet:InitTexture(s[1])
+	self.sheet:SetStretchTexture(true)
+	local w, h = s[4] - s[2], s[5] - s[3]
+	self.vw, self.vh = self.sx - 12 * self.r, 768            -- the part of the screen that is map
+	self.least = min(self.vw / self.r / w, (self.vh - 24) / h)
+	if self.name ~= s[1] then
+		self.name = s[1]
+		self.zoom, self.cx, self.cz = self.least, (s[2] + s[4]) / 2, (s[3] + s[5]) / 2
+	end
+	self.zoom_to, self.drag, self.t = self.zoom, nil, time_global()
+	self.title:SetText(game.translate_string(level.name()))
+end
+
+
+function ZmF19Map:ToScreen(x, z) return self.vw / 2 + (x - self.cx) * self.zoom * self.r, self.vh / 2 - (z - self.cz) * self.zoom end
+function ZmF19Map:ToWorld(x, y) return self.cx + (x - self.vw / 2) / self.zoom / self.r, self.cz - (y - self.vh / 2) / self.zoom end
+
+function ZmF19Map:Zoom(k) self.zoom_to = max(self.least * 0.9, min(FAR_MAX, self.zoom_to * k)) ; self.zp = GetCursorPosition() end
+
+-- A straight pencil line between two places on the screen.
+function ZmF19Map:Line(x1, y1, x2, y2, thick, colour)
+	local n = self.used + 1
+	local w = self.seg[n]
+	if not w then return end
+	self.used = n
+	local dx, dy = (x2 - x1) / self.r, y2 - y1
+	local l = sqrt(dx * dx + dy * dy)
+	put(w, (x1 + x2) / 2 - l / 2, (y1 + y2) / 2 - thick / 2, l, thick)
+	w:SetHeading(math.atan2(-dy, dx))
+	w:SetTextureColor(argb(colour))
+	w:Show(true)
+end
+function ZmF19Map:Number(x, y, text)
+	local n = self.named + 1
+	local w = self.num[n]
+	if not w then return end
+	self.named = n
+	w:SetWndPos(vector2():set(x, y))
+	w:SetWndSize(vector2():set(140 * self.r, 16))
+	w:SetText(text)
+	w:Show(true)
+end
+local function hide(t, from) for i = from + 1, #t do t[i]:Show(false) end end
+
+function ZmF19Map:DrawGrid()
+	local x0, z1 = self:ToWorld(30 * self.r, 20)
+	local x1, z0 = self:ToWorld(self.vw, 768)
+	local n, k = 0, 0
+	local function one(vertical, v)
+		local x, y = self:ToScreen(v, v)
+		n = n + 1
+		local g = self.grid[n]
+		if g then
+			if vertical then put(g, 30 * self.r, y, self.vw - 30 * self.r, 1) else put(g, x, 20, self.r, 748) end
+			g:Show(true)
+		end
+		k = k + 1
+		local l = self.label[k]
+		if l then
+			if vertical then put(l, 6 * self.r, y - 8, 30 * self.r, 16) else put(l, x - 7 * self.r, 2, 30 * self.r, 16) end
+			l:SetText(M().square(v, vertical))
+			l:Show(true)
+		end
+	end
+	for v = math.ceil(x0 / 100) * 100, x1, 100 do one(false, v) end
+	for v = math.ceil(z0 / 100) * 100, z1, 100 do one(true, v) end
+	hide(self.grid, n)
+	hide(self.label, k)
+end
+
+function ZmF19Map:DrawMarks(mx, my)
+	self.used, self.named = 0, 0
+	local r = self.r
+	local function cross(x, y, s, c) self:Line(x - s * r, y - s, x + s * r, y + s, 2, c) ; self:Line(x - s * r, y + s, x + s * r, y - s, 2, c) end
+	local function measured(x, z, x2, z2, c)
+		local a, b = self:ToScreen(x, z)
+		local e, f = self:ToScreen(x2, z2)
+		self:Line(a, b, e, f, 2, c)
+		local d, az = M().way(x, z, x2, z2)
+		self:Number((a + e) / 2 + 8 * r, (b + f) / 2 - 8, fmt("%d m  %03d\176", floor(d + 0.5), floor(az + 0.5) % 360))
+	end
+	for _, m in ipairs(M().list()) do
+		local x, y = self:ToScreen(m.x, m.z)
+		if m.k == "cross" then
+			cross(x, y, 6, RED)
+			self:Number(x + 9 * r, y - 8, M().grid(m.x, m.z))
+		elseif m.k == "way" then measured(m.x, m.z, m.x2, m.z2, RED)
+		else
+			local ex, ez = M().line_end(m)
+			local a, b = self:ToScreen(ex, ez)
+			self:Line(x, y, a, b, 1.5, PENCIL)
+			if m.r then                                    -- the distance is known: a stroke across the line where you stand
+				local ux, uy = (a - x) / r, b - y
+				local l = max(1, sqrt(ux * ux + uy * uy))
+				self:Line(a - uy / l * 8 * r, b + ux / l * 8, a + uy / l * 8 * r, b - ux / l * 8, 2, PENCIL)
+			end
+			self:Number(x + 6 * r, y + 2, fmt("%03d\176%s", m.az, m.r and fmt("  %d m", m.r) or ""))
+		end
+	end
+	local tool, _, first = M().state()
+	if tool == "way" and first and mx < self.vw then
+		local x, z = self:ToWorld(mx, my)
+		measured(first.x, first.z, x, z, RED)
+	end
+	hide(self.seg, self.used)
+	hide(self.num, self.named)
+end
+
+-- The margin: bearings first, then the tools. Each row knows its place for the click.
+function ZmF19Map:DrawSide(mx, my)
+	local tool, chosen = M().state()
+	local r, y, n = self.r, TOP + 12, 0
+	local hot = nil
+	local function row(text, act, on)
+		n = n + 1
+		local w = self.rows[n]
+		if not w then return end
+		w.act, w.y = act, y
+		local over = mx >= self.sx - 6 * r and my >= y and my < y + 24
+		if over then hot = act end
+		put(w.back, self.sx - 6 * r, y, MARGIN * r, 24)
+		put(w.txt, self.sx, y + 1, MARGIN * r, 22)
+		w.back:SetTextureColor(GetARGB(on and 90 or over and 45 or 0, 120, 84, 40))
+		w.txt:SetText(text)
+		w.back:Show(true) ; w.txt:Show(true)
+		y = y + 26
+	end
+	for i, s in ipairs(M().sight_list()) do
+		row(s.r and fmt("Vector 21  %03d\176  %d m", s.az, s.r) or fmt("%s  %03d\176", gt("compass"), s.az), "s" .. i, tool == "line" and chosen == i)
+	end
+	y = y + 12
+	for _, t in ipairs(TOOLS) do
+		if t ~= "line" and (t ~= "fire" or self.fire) then row(gt("tool_" .. t), t, tool == t) end
+	end
+	row(gt("tool_wipe"), "wipe", false)
+	for i = n + 1, #self.rows do self.rows[i].back:Show(false) ; self.rows[i].txt:Show(false) ; self.rows[i].act = nil end
+	put(self.note, self.sx, y + 14, (MARGIN - 6) * r, 220)
+	self.note:SetText(gt("do_" .. tool) .. "\\n \\n" .. gt("keys"))
+	self.hot = hot
+end
+
+function ZmF19Map:Draw()
+	local now = time_global()
+	local dt = min(0.1, (now - (self.t or now)) / 1000)
+	self.t = now
+	local c = GetCursorPosition()
+	local s = self.s
+	if self.drag then
+		self.cx = self.cx - (c.x - self.drag.x) / self.zoom / self.r
+		self.cz = self.cz + (c.y - self.drag.y) / self.zoom
+		self.drag = { x = c.x, y = c.y }
+	end
+	if abs(self.zoom_to / self.zoom - 1) > 0.002 then              -- the place under the pointer stays there
+		local p = self.zp or c
+		local x, z = self:ToWorld(p.x, p.y)
+		self.zoom = self.zoom * (self.zoom_to / self.zoom) ^ min(1, dt * SMOOTH)
+		local x2, z2 = self:ToWorld(p.x, p.y)
+		self.cx, self.cz = self.cx + x - x2, self.cz + z - z2
+	end
+	self.cx, self.cz = max(s[2], min(s[4], self.cx)), max(s[3], min(s[5], self.cz))
+	local x, y = self:ToScreen(s[2], s[5])
+	put(self.sheet, x, y, (s[4] - s[2]) * self.zoom * self.r, (s[5] - s[3]) * self.zoom)
+	self:DrawGrid()
+	self:DrawMarks(c.x, c.y)
+	self:DrawSide(c.x, c.y)
+	local wx, wz = self:ToWorld(c.x, c.y)
+	self.place:SetText(c.x < self.vw and gt("grid") .. "  " .. M().grid(wx, wz) or "")
+end
+
+function ZmF19Map:Update()
+	CUIScriptWnd.Update(self)
+	if self.failed then return end
+	local ok, err = pcall(self.Draw, self)
+	if not ok then
+		self.failed = true
+		zm_core.log("f19", "drawing stopped: %s", tostring(err))
+	end
+end
+
+function ZmF19Map:OnKeyboard(dik, action)
+	CUIScriptWnd.OnKeyboard(self, dik, action)
+	local K = DIK_keys
+	if action == ui_events.WINDOW_KEY_RELEASED then
+		if dik == K.MOUSE_2 then self.drag = nil end
+		return true
+	elseif action ~= ui_events.WINDOW_KEY_PRESSED then return true end
+	if dik == K.DIK_ESCAPE then M().close()
+	elseif zm_core.is_key(dik, "f19", "key") then
+		if time_global() - self.shown > 300 then M().close() end      -- the press that opened it arrives here too
+	elseif dik == K.DIK_ADD or dik == K.DIK_EQUALS then self:Zoom(1.4)
+	elseif dik == K.DIK_SUBTRACT or dik == K.DIK_MINUS then self:Zoom(1 / 1.4)
+	elseif dik == K.MOUSE_2 then
+		local c = GetCursorPosition()
+		self.drag = { x = c.x, y = c.y }
+	elseif dik == K.MOUSE_1 then
+		local c = GetCursorPosition()
+		if c.x >= self.vw then self:Press(self.hot)
+		else
+			local x, z = self:ToWorld(c.x, c.y)
+			if M().click(x, z, 12 / self.zoom) then utils_obj.play_sound("interface\\inv_properties") end
+		end
+	end
+	return true
+end
+
+function ZmF19Map:Press(act)
+	if not act then return end
+	if act == "wipe" then M().wipe()
+	elseif act:sub(1, 1) == "s" then M().choose(tonumber(act:sub(2)))
+	else M().set_tool(act) end
+end
+
+function is_shown() return GUI ~= nil and GUI:IsShown() end
+function show(on)
+	if on then
+		GUI = GUI or ZmF19Map()
+		GUI.fire, GUI.failed = M().can_fire(), false
+		GUI:Start()
+		GUI.shown = time_global()
+		if not GUI:IsShown() then GUI:ShowDialog(true) end
+	elseif is_shown() then GUI:HideDialog() end
+end
+function reset()
+	if is_shown() then pcall(function() GUI:HideDialog() end) end
+	GUI = nil
+end
+
+function on_game_start()
+	if not AddScriptCallback then return end
+	pcall(RegisterScriptCallback, "on_mouse_wheel", function(dir, flags)
+		if not is_shown() then return end
+		if type(flags) == "table" then flags.ret_value = false end
+		GUI:Zoom(dir == 1 and 1.25 or 0.8)
+	end)
+end

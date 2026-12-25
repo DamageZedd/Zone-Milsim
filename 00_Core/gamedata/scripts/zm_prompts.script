@@ -205,10 +205,17 @@ local function candidates(t, target)
 	return list
 end
 
+-- Where to bring somebody who cannot walk any more (F20).
+local function evac_line(id)
+	local m = zm_core.enabled("f20") and mod("zm_f20_evac")
+	return m and m.line(id) or nil
+end
+
 -- A companion who is down gets up from one medkit, whichever limb it is used on.
 local function can_revive(o, d, reach)
 	local C = mod("zm_f01_camp")
 	if C and C.left_to_other(o) then return false end          -- another mod revives them its own way
+	if evac_line(o:id()) then return false end                -- F20: he does not get up again here
 	return d <= reach and zm_core.enabled("f02") and zm_core.is_npc_downed(o) and zm_core.is_companion(o) and not E.is_enemy(o)
 end
 
@@ -390,6 +397,7 @@ local function describe(t)
 	end
 	if body.drag then o[#o + 1] = hold_text(gt("drag")) end
 	if body.revive and not e and not act.treat and not act.busy then o[#o + 1] = gt("no_medkit") end
+	if not e then o[#o + 1] = evac_line(body.id) end
 	if not (act.treat or act.drag or act.busy) then act = nil end   -- nothing to offer: the key stays the game's
 	text = o
 end

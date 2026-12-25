@@ -245,14 +245,14 @@ function E.actor_effects(on)
 	if not a then return end
 	local s = rawget(_G, "speed")
 	if on then
-		try(function() a:hide_weapon() end)
+		try(function() zm_core.weapon_away(true) end)
 		if type(s) == "table" and type(s.add_speed) == "function" then
 			local m = num("speed_mult", 0.4)
 			pcall(s.add_speed, SPEED_RUN, m, false, true)
 			pcall(s.add_speed, SPEED_SPRINT, m, true, true)
 		end
 	else
-		try(function() a:restore_weapon() end)
+		try(function() zm_core.weapon_away(false) end)
 		if type(s) == "table" and type(s.remove_speed) == "function" then
 			pcall(s.remove_speed, SPEED_RUN)
 			pcall(s.remove_speed, SPEED_SPRINT)

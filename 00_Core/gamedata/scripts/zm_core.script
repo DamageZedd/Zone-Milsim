@@ -36,6 +36,9 @@ FEATURES = {
 	{ id = "f16", module = "zm_f16_report" },
 	{ id = "f17", module = "zm_f17_pulse" },
 	{ id = "f18", module = "zm_f18_databook" },
+	{ id = "f19", module = "zm_f19_map" },
+	{ id = "f20", module = "zm_f20_evac" },
+	{ id = "f21", module = "zm_f21_still" },
 }
 
 LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }
@@ -699,6 +702,37 @@ local function split_shared_keys()
 	end
 end
 
+-- ----------------------------------------------------------------- weapon away and back
+-- The game's own pair, plus the way back: some mods (Wearable Devices) put empty hands into their place, and
+-- then the engine does not give the weapon back. Calls must come in pairs: one restore too many blocks weapons.
+local BACK_MS, EMPTY_SLOT = 2500, 15
+local away_slot, back_until = nil, nil
+
+function weapon_away(on)
+	local a = db.actor
+	if not a then return end
+	if on then
+		if not back_until then away_slot = a:active_slot() end      -- still on its way back: the slot is known
+		back_until = nil
+		a:hide_weapon()
+	else
+		a:restore_weapon()
+		back_until = time_global() + BACK_MS
+	end
+end
+
+local function weapon_back(now)
+	if not back_until then return end
+	local a, slot = db.actor, away_slot
+	if not a or now >= back_until or not slot or slot < 1 or slot > 5 then
+		back_until, away_slot = nil, nil
+		return
+	end
+	local is = a:active_slot()
+	if (is == 0 or is == EMPTY_SLOT) and a:item_in_slot(slot) then a:activate_slot(slot) end
+	if is ~= 0 and is ~= EMPTY_SLOT then back_until, away_slot = nil, nil end
+end
+
 local function actor_on_first_update()
 	refresh_settings()
 	split_shared_keys()
@@ -723,6 +757,7 @@ end
 
 function on_game_start()
 	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+	tick("core", 500, weapon_back)
 	RegisterScriptCallback("actor_on_update", actor_on_update)
 	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
 	RegisterScriptCallback("on_option_change", on_option_change)

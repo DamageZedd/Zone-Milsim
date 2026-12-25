@@ -178,7 +178,7 @@ local function apply_effects()
 		local mult = num("crawl_speed", 0.35)
 		if orig.crouch then try(function() a:set_actor_crouch_coef(orig.crouch * mult) end) end
 		if orig.accel then try(function() a:set_actor_walk_accel(orig.accel * mult) end) end
-		try(function() a:hide_weapon() end)
+		try(function() zm_core.weapon_away(true) end)
 		try(function() local f = zm_core.anim_file(PPE_FILE) ; if f then level.add_pp_effector(f, PPE_ID, true) end end)
 		applied = true
 	end
@@ -190,7 +190,7 @@ local function clear_effects()
 	applied = false
 	local a = db.actor
 	if a then
-		try(function() a:restore_weapon() end)
+		try(function() zm_core.weapon_away(false) end)
 		if orig then
 			if orig.crouch then try(function() a:set_actor_crouch_coef(orig.crouch) end) end
 			if orig.accel then try(function() a:set_actor_walk_accel(orig.accel) end) end
@@ -493,6 +493,12 @@ local function fall_back(id, npc)
 	zm_core.log(FID, "companion %s %s", tostring(id), ids and "falls back to " .. camp or "gets up, no camp takes them")
 end
 
+-- F20: the bearers take him along.
+function send_back(id, npc) fall_back(id, npc) end
+local function E20() local m = zm_core.enabled("f20") and rawget(_G, "zm_f20_evac") return type(m) == "table" and m or nil end
+local function held(id) local m = E20() return m ~= nil and m.holds(id) end
+local function evac(id, npc) local m = E20() return m ~= nil and m.takes(id, npc) end
+
 local function squad_in_hands(npc)
 	for _, m in ipairs(zm_f01_camp.squad_ids(npc)) do if zm_f01_camp.in_hands(m) then return true end end
 	return false
@@ -523,6 +529,9 @@ local function npc_tick(t)
 			elseif zm_f01_camp.left_to_other(npc) then
 				forget(id)
 				zm_core.mark_npc_downed(id, false, nil, "silent")
+			elseif h > up_hp(npc) and evac(id, npc) then      -- F20: stable, but he cannot walk
+				comp_floor[id] = NPC_DOWNED_HP
+				set_health(npc, NPC_DOWNED_HP)
 			elseif h > up_hp(npc) then
 				forget(id)
 				zm_core.mark_npc_downed(id, false)
@@ -535,7 +544,7 @@ local function npc_tick(t)
 				-- keep vanilla xr_wounded autoheal (90 s, free full health) from firing;
 				-- help from a friendly NPC (unlock_medkit) still revives
 				pcall(save_var, npc, "begin_wounded", t)
-				if not zm_f01_camp.in_hands(id) then     -- the player is on it: time stands still
+				if not zm_f01_camp.in_hands(id) and not held(id) then     -- the player is on it, or F20 has him stable: time stands still
 					comp[id] = ms - dt
 					if comp[id] <= 0 then out_of_time(id, npc) else tell_time(id, npc, comp[id]) end
 				end

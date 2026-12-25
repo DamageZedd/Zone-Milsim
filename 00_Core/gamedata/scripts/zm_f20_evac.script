@@ -1,0 +1,222 @@
+--[[
+	Zone Milsim - F20 Casualty evacuation (zm_f20_evac)
+	A companion who goes down a second time within a few hours does not get up again from a medkit: he is stable, but
+	he cannot walk. The radio names a pickup point by its grid reference. Drag him there and mark it with smoke; the
+	bearers come for him and he waits at a camp (zm_f01_camp) until you fetch him. Nobody brings him in time: he bleeds again.
+	Design: docs/features/f20.md
+--]]
+
+local FID = "f20"
+local NEAR_M = 8                           -- he lies at the pickup
+local SMOKE_M, SMOKE_MS = 25, 60000        -- smoke this near and not older marks it
+local WALK_MS, WALK_BLIND_MS = 25000, 75000 -- how long the bearers need, with smoke and without
+local HOT_M, HOT_MS = 30, 10000            -- an enemy this near keeps them away
+local SAY_MS = 45000                       -- the pickup is named again this often
+local AWAY_MS = 12000                      -- they go while nobody looks, or after this
+
+local floor, sin, cos, rad, deg, atan2, sqrt = math.floor, math.sin, math.cos, math.rad, math.deg, math.atan2, math.sqrt
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f20_" .. id) end
+function E.cfg(k) return zm_core.cfg(FID, k) end
+function E.hours() return game.get_game_time():diffSec(level.get_start_time()) / 3600 end
+function E.random() return math.random() end
+function E.npc(id) return level.object_by_id(id) end
+function E.pos(o) local p = o:position() return p.x, p.y, p.z end
+function E.me() return E.pos(db.actor) end
+function E.name(o) return o:character_name() end
+function E.dragged(id) return zm_core.enabled("f04") and zm_f04_drag.target_id() == id end
+function E.camp(o) return not zm_bootcamp.here() and zm_f01_camp.find_camp(o) ~= nil end      -- lessons keep their casualty
+function E.outdoors() return not level_weathers.bLevelUnderground end
+function E.send_back(id, o) zm_f01_downed.send_back(id, o) end
+function E.ours(o) return zm_core.is_companion(o) end
+function E.say(name, text)
+	actor_menu.set_msg(1, name .. ": " .. text, 6)
+	db.actor:give_game_news(name, text, "ui_inGame2_PD_Lider", 0, 8000)
+end
+function E.grid(x, z) return zm_f19_map.grid(x, z) end
+function E.enemy_near(x, z, r)
+	for _, id in ipairs(db.OnlineStalkers or {}) do
+		local o = id ~= 0 and level.object_by_id(id)
+		if o and o:alive() and o:relation(db.actor) == game_object.enemy and not zm_core.is_npc_downed(id) then
+			local p = o:position()
+			if (p.x - x) ^ 2 + (p.z - z) ^ 2 < r * r then return true end
+		end
+	end
+	return false
+end
+-- Ground beside (x, z) one can walk to, under open sky; nil when there is none.
+function E.spot(x, y, z)
+	local v = level.vertex_id(vector():set(x, y, z))
+	if v > 16777214 then return nil end
+	local p = level.vertex_position(v)
+	if (p.x - x) ^ 2 + (p.z - z) ^ 2 > 9 or math.abs(p.y - y) > 8 then return nil end
+	if ray_pick(vector():set(p.x, p.y + 1, p.z), vector():set(0, 1, 0), 60, rq_target.rqtStatic, db.actor):query() then return nil end
+	return p.x, p.y, p.z
+end
+function E.seen(o)                         -- by the player
+	local p, d, c = o:position(), device().cam_dir, device().cam_pos
+	local x, y, z = p.x - c.x, p.y - c.y, p.z - c.z
+	local l = sqrt(x * x + y * y + z * z)
+	return l < 60 and (x * d.x + y * d.y + z * d.z) / math.max(0.1, l) > 0.5
+end
+
+local cases = {}                   -- [id] = { x, y, z, left_ms, state, ... }
+local downs = {}                   -- [id] = game hour he went down last
+local smokes = {}                  -- { x, z, t }
+local last_t = nil
+
+local function dist(x, z, x2, z2) return sqrt((x - x2) ^ 2 + (z - z2) ^ 2) end
+
+-- The nearest good place, in no fixed direction.
+function pickup(x, y, z)
+	local start = floor(E.random() * 12) * 30
+	for _, r in ipairs({ 70, 90, 110, 50 }) do
+		for a = start, start + 330, 30 do
+			local px, py, pz = E.spot(x + sin(rad(a)) * r, y, z + cos(rad(a)) * r)
+			if px and not E.enemy_near(px, pz, 60) then return px, py, pz end
+		end
+	end
+	return nil
+end
+
+function holds(id) return cases[id] ~= nil end
+function case(id) return cases[id] end
+
+-- "Pickup at grid 187 213: 80 m, bearing 045"
+function line(id)
+	local c = cases[id]
+	if not c then return nil end
+	local x, _, z = E.me()
+	local d = dist(x, z, c.x, c.z)
+	if d < NEAR_M then return E.gt(c.come and "l_coming" or "l_here") end
+	return fmt(E.gt("l_pickup"), E.grid(c.x, c.z), floor(d / 10 + 0.5) * 10, floor(deg(atan2(c.x - x, c.z - z)) + 0.5) % 360)
+end
+
+-- F01 asks before a medkit gets a companion up. True: he stays down and is ours now.
+function takes(id, o)
+	if cases[id] then return true end
+	if not zm_core.enabled(FID) or not downs[id] or not downs[id].again then return false end
+	if not E.outdoors() or not E.camp(o) then return false end
+	local x, y, z = E.pos(o)
+	local px, py, pz = pickup(x, y, z)
+	if not px then return false end
+	cases[id] = { x = px, y = py, z = pz, left_ms = (tonumber(E.cfg("minutes")) or 15) * 60000, name = E.name(o), say_t = E.now() + 5000 }
+	E.say(cases[id].name, E.gt("cannot_walk"))
+	zm_core.emit("f20_case", id, px, pz)
+	return true
+end
+
+local function on_down(id)
+	local o = E.npc(id)
+	if not o or not E.ours(o) or cases[id] then return end
+	local h, d = E.hours(), downs[id]
+	downs[id] = { h = h, again = d ~= nil and h - d.h <= (tonumber(E.cfg("hours")) or 6) }
+end
+
+local function marked(c, now)
+	for i = #smokes, 1, -1 do
+		if now - smokes[i].t > SMOKE_MS then table.remove(smokes, i)
+		elseif dist(smokes[i].x, smokes[i].z, c.x, c.z) < SMOKE_M then return true end
+	end
+	return false
+end
+
+local function one(id, c, o, now, dt)
+	local x, _, z = E.pos(o)
+	local there = dist(x, z, c.x, c.z) < NEAR_M
+	if c.go then                                             -- the bearers have him
+		if not E.seen(o) or now >= c.go then
+			cases[id], downs[id] = nil, nil
+			E.say(E.gt("bearers"), fmt(E.gt("gone"), c.name))
+			E.send_back(id, o)
+			zm_core.emit("f20_done", id)
+		end
+		return
+	end
+	if there then
+		if E.dragged(id) then return end
+		if not c.told then
+			c.told, c.come = true, now + WALK_BLIND_MS
+			E.say(E.gt("bearers"), E.gt("mark_it"))
+		end
+		if not c.smoke and marked(c, now) then
+			c.smoke, c.come = true, math.min(c.come, now + WALK_MS)
+			E.say(E.gt("bearers"), E.gt("see_smoke"))
+		end
+		if now >= c.come then
+			if E.enemy_near(c.x, c.z, HOT_M) then
+				c.come = now + HOT_MS
+				E.say(E.gt("bearers"), E.gt("too_hot"))
+			else
+				c.go = now + AWAY_MS
+				E.say(E.gt("bearers"), E.gt("take_him"))
+			end
+		end
+		return
+	end
+	c.told, c.come, c.smoke = nil, nil, nil
+	if now >= c.say_t then
+		c.say_t = now + SAY_MS
+		E.say(E.gt("bearers"), line(id))
+	end
+	if not E.dragged(id) then c.left_ms = c.left_ms - dt end
+	if c.left_ms <= 0 then
+		cases[id] = nil
+		E.say(c.name, E.gt("bleeds_again"))
+		zm_core.emit("f20_lost", id)
+	end
+end
+
+function tick(now)
+	local dt = last_t and math.min(2000, now - last_t) or 0
+	last_t = now
+	for id, c in pairs(cases) do
+		local o = E.npc(id)
+		if o then
+			if not o:alive() or not E.ours(o) then cases[id] = nil
+			else one(id, c, o, now, dt) end
+		end
+	end
+end
+
+local function reset() cases, downs, smokes, last_t = {}, {}, {}, nil end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f20",
+	defaults = { hours = 6, minutes = 15 },
+	mcm_options = function()
+		return {
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f20_desc" },
+			{ id = "hours", type = "track", val = 2, min = 1, max = 48, step = 1, def = 6 },
+			{ id = "minutes", type = "track", val = 2, min = 5, max = 60, step = 5, def = 15 },
+		}
+	end,
+	on_enable = function() last_t = nil end,
+	on_disable = function() cases = {} end,
+	save = function(t)
+		t.downs, t.cases = downs, {}
+		for id, c in pairs(cases) do t.cases[id] = { x = c.x, y = c.y, z = c.z, left_ms = c.left_ms, name = c.name } end
+	end,
+	load = function(t)
+		reset()
+		if type(t) ~= "table" then return end
+		downs = type(t.downs) == "table" and t.downs or {}
+		for id, c in pairs(type(t.cases) == "table" and t.cases or {}) do
+			if c.x and c.z and c.left_ms then
+				c.say_t = 0
+				cases[id] = c
+			end
+		end
+	end,
+}
+
+function on_game_start()
+	zm_core.on("npc_downed", on_down, FID)
+	zm_core.on("f15_smoke", function(p) smokes[#smokes + 1] = { x = p.x, z = p.z, t = E.now() } end, FID)
+	zm_core.tick(FID, 500, tick)
+	RegisterScriptCallback("actor_on_net_destroy", function() last_t, smokes = nil, {} end)
+end

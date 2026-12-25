@@ -27,6 +27,7 @@ function E.gt(id) return game.translate_string("ui_st_zm_f14_" .. id) end
 function E.cfg(k) return zm_core.cfg(FID, k) end
 function E.random() return math.random() end
 function E.me() local p = db.actor:position() return p.x, p.z end
+function E.height() return db.actor:position().y end
 function E.looking() return zm_core.enabled("f06") and zm_f06_rangefinding.looking() end
 function E.radio() return db.actor:object(RADIO) ~= nil end
 function E.outdoors() return not level_weathers.bLevelUnderground end
@@ -195,6 +196,13 @@ function call()
 	local now = E.now()
 	if mission then order(now) else request(now) end
 	return true
+end
+
+-- The same by map (F19): the place on the paper is the target, or where the round struck.
+function call_at(x, z)
+	local now = E.now()
+	lased = { x = x, y = E.ground(x, E.height(), z), z = z, t = now }
+	if mission then order(now) else request(now) end
 end
 
 local function finish(id)

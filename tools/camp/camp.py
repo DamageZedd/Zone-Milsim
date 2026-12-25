@@ -640,7 +640,7 @@ def camp():
     for i, (x, y, k) in enumerate(((-66, 84, 2), (-64.4, 84.2, 3), (-66.2, 86, 0), (-62.6, 84, 1), (-48, -20, 2), (-27, -34, 1), (-22, 46, 2), (-22, 47.6, 1))): pallet(x, y, i * .13, k)
     water_tower(-108, 98); aerial(-40, 96); generator(-40, -62, .1); generator(-36.6, -62.2, .05); generator(-128, 98)
     for i in range(5): box(-150 + 1.5 * i, 92, 0, 1.25, 1.35, 2.2, "tan"); box(-150 + 1.5 * i, 91.3, .1, .8, .04, 1.95, "grey", block=False); box(-150 + 1.5 * i, 92, 2.2, 1.35, 1.45, .12, "grey", block=False)
-    obstacle_course(-92, -114.5); board(-94, -76.5, 0, name="OBSTACLE COURSE")
+    obstacle_course(-92, -114.5); board(-94, -76.5, 0, name="OBSTACLE COURSE"); board(-46, 12, math.pi / 2, name="14 MAP AND COMPASS")
     M = [(-130, 8), (-64, 8), (-24, 62)]; [cable((*a, 10.6), (*b, 10.6), 1.6) for a, b in zip(M, M[1:])]; cable((-130, -8, 10.6), (-64, -8, 10.6), 1.6); cable((-64, -8, 10.6), (-24, -62, 10.6), 1.6)
 
 

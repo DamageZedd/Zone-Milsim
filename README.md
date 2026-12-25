@@ -24,12 +24,15 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 | **F16** | After-Action Report | A page after each fight: rounds, hits, longest hit, bleeding time, hits on friends, who saved you, what to train. |
 | **F17** | Pulse | Running, load, wounds and fire drive it up; heartbeats and breathing move the sights while you aim. |
 | **F18** | Data Book | A notebook of the true elevations of your rifles, without a battery. |
+| **F19** | Map & Compass | A paper map with a grid that does not show where you are; bearings to landmarks do. |
+| **F20** | Casualty Evacuation | Down twice: drag him to the pickup, mark it with smoke, hold it. |
+| **F21** | Keeping Still | Harder to see while you do not move; a companion keeps watch and reports. |
 
 ## Milsim Boot Camp
 
 ![The gate of the boot camp](docs/previews/boot_camp_gate.jpg)
 
-A training camp on its own map, reached from the main menu and the pause menu: a 1000 m firing range with pop-up and moving targets, a kill house, an aid post, a street for squad and night work, and thirteen lessons, each ending in a timed drill. Your running game is saved before you leave and loaded when you come back. The map uses the base game's textures and grass.
+A training camp on its own map, reached from the main menu and the pause menu: a 1000 m firing range with pop-up and moving targets, a kill house, an aid post, a street for squad and night work, and fourteen lessons, each ending in a timed drill. Your running game is saved before you leave and loaded when you come back. The map uses the base game's textures and grass.
 
 ## Custom AAA 3D Device Models (`assets/blend/`)
 

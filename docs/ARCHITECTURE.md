@@ -49,6 +49,9 @@ docs/features/fNN.md                                                        [fea
 | f16 | `zm_f16_report.script` | `ui_st_zm_f16.xml` | `docs/features/f16.md` |
 | f17 | `zm_f17_pulse.script` | `ui_st_zm_f17.xml` | `docs/features/f17.md` |
 | f18 | `zm_f18_databook.script` | `ui_st_zm_f18.xml` | `docs/features/f18.md` |
+| f19 | `zm_f19_map.script`, `zm_f19_map_ui.script` | `ui_st_zm_f19.xml` | `docs/features/f19.md` |
+| f20 | `zm_f20_evac.script` | `ui_st_zm_f20.xml` | `docs/features/f20.md` |
+| f21 | `zm_f21_still.script` | `ui_st_zm_f21.xml` | `docs/features/f21.md` |
 
 **A feature `fNN` may create/edit only** (under `00_Core/gamedata/` unless noted):
 

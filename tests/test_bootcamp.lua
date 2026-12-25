@@ -155,6 +155,12 @@ do
 		for _ = 1, 3 do C.event("camp_hit", { dist = "course", zone = "torso" }) end ; go(2000) ; assert(best.course)
 		at = { 500, 500 } ; go(9000) ; at = { -76, 34 } ; go(200) ; assert(#C.frame().lines == 7 and C.frame().title == "st_times", "times by the flag") ; at = { 500, 500 } ; go(200) ; assert(C.frame() == nil)
 	end)
+	T.test("camp: map and compass: two lines, a cross, three places", function()
+		local marks = {} ; E.marks = function() return marks end ; E.wipe_marks = function() marks = {} end ; E.grid = function(x, z) return x .. " " .. z end ; E.has_map = function() return true end
+		begin("map") ; at = { -46, 12 } ; marks[1] = { k = "line", x = -20, z = 30 } ; go(500) ; on_step(1) ; marks[2] = { k = "line", x = -105, z = 95 } ; go(1800) ; on_step(2) ; go(1800) ; on_step(3)
+		marks[3] = { k = "cross", x = -90, z = 12 } ; go(1800) ; on_step(3) ; marks[4] = { k = "cross", x = -50, z = 8 } ; go(1800) ; on_step(4)
+		for i = 1, 3 do at = C.current().ctx.way[i] ; go(200) end ; go(2000) ; assert(best.map) ; at = { 500, 500 } ; go(9000)
+	end)
 	T.test("camp: way in saves first, way back disconnects first", function()
 		local M = H.load_script("zm_bootcamp_menu") ; local E, cmd, back, files = M.E, {}, nil, { ["zm_bootcamp\\level"] = true, ["zm_camp\\zm_bootcamp.spawn"] = true }
 		local game, camp, live = true, false, true

@@ -5,11 +5,12 @@ ignoring it costs something, and it needs no pile of new keys.
 
 ## Next, best first
 
-Built since: call for fire, smoke that hides, final exercise, after-action report, people in the camp, obstacle course, pulse, data book.
+Built since: call for fire, smoke that hides, final exercise, after-action report, people in the camp, obstacle course, pulse, data book, map and compass, casualty evacuation, keeping still.
 
-1. **Map and compass.** A paper map with a grid and no "you are here" dot. Two bearings with the Vector 21 to known points give your place.
-2. **Casualty evacuation.** A companion who cannot walk any more has to be brought to a pickup point, or somebody has to come for him.
-3. **Observation post.** Two people, one looks and one rests; lying still and well hidden for longer makes enemies notice you later.
+1. **Orders.** A mission sheet before a job: task, enemy, own people, grid references, signal for falling back. Kept at the map.
+2. **Rally points.** A place marked on the map where companions go when told to fall back, one covers while the other moves.
+3. **Ammunition by weight and pouch.** Reloading from the vest is quick, from the pack it takes a pause behind cover.
+4. **Traps.** A trip wire with a flare at the approach to the camp or the observation post.
 
 ## Small
 

@@ -1,0 +1,226 @@
+--[[
+	Zone Milsim - F19 Map and compass (zm_f19_map)
+	A paper map without a "you are here". Look at something you also find on the map and open the map: the compass has
+	taken its bearing. Click that place on the map and a line is drawn back towards you; you stand somewhere on it. Two
+	lines cross where you stand. A place lased with the Vector 21 comes with its distance: one line is enough then.
+	The own position is taken off the PDA's map (option). With the radio a mortar target can be given from the map (F14).
+	Drawing and mouse: zm_f19_map_ui. Design: docs/features/f19.md
+--]]
+
+local FID = "f19"
+local MAP = "zm_f19_map"
+local SPOT = "actor_location"
+local SIGHTS, SIGHT_MS = 4, 600000        -- bearings kept, and for how long
+local LINE_M = 1200                       -- a bearing without distance is drawn this long
+local MARKS = 30                          -- per sheet; the oldest is rubbed out
+local OFF_X, OFF_Z = 2000, 2000           -- the grid's zero lies south-west of every sheet
+
+local floor, sin, cos, rad, deg, atan2, sqrt, abs = math.floor, math.sin, math.cos, math.rad, math.deg, math.atan2, math.sqrt, math.abs
+local fmt = string.format
+
+-- The game's own sheets by name: picture, west, south, east, north (from each level's level.ltx).
+SHEETS = {
+	jupiter               = { "map\\map_jupiter", -600, -600, 600, 600 },
+	jupiter_underground   = { "map\\map_jupiter_underground", -390.8, -265.1, 349.2, 474.9 },
+	k00_marsh             = { "map\\map_marsh", -445, -445, 755, 755 },
+	k01_darkscape         = { "map\\map_k01_darkscape", -702, -704.1, 708.5, 716.8 },
+	k02_trucks_cemetery   = { "map\\map_k02_trucks_cemetery", -543.9, -472.7, 387.1, 467 },
+	l01_escape            = { "map\\map_escape", -335, -630, 415, 870 },
+	l02_garbage           = { "map\\map_garbage", -370, -422, 370, 327.9 },
+	l03_agroprom          = { "map\\map_agroprom", -275, -370, 335, 240 },
+	l04_darkvalley        = { "map\\map_l04_darkvalley", -215, -665, 235, 235 },
+	l05_bar               = { "map\\map_l05_bar", 0, -512, 512, 512 },
+	l06_rostok            = { "map\\map_l06_rostok", -512, -512, 0, 512 },
+	l07_military          = { "map\\map_l07_military", -420, -105, 180, 495 },
+	l08_yantar            = { "map\\map_l08_yantar", -270, -405, 270, 135 },
+	l09_deadcity          = { "map\\map_l09_deadcity", -481.5, -412.3, 380, 474.5 },
+	l10_limansk           = { "map\\map_limansk", -210, -415, 210, 425 },
+	l10_radar             = { "map\\map_l10_radar", -136.3, -503.1, 714.4, 353.5 },
+	l10_red_forest        = { "map\\map_red_forest", -285, -485, 375, 175 },
+	l11_hospital          = { "map\\map_hospital", -180, 537, 10, 917 },
+	l11_pripyat           = { "map\\map_l11_pripyat", -529.4, -457.5, 574.9, 769.1 },
+	l12_stancia           = { "map\\map_aes_1", -254.8, -747.8, 1398.4, 52.9 },
+	l12_stancia_2         = { "map\\map_aes_2", -255.8, 51, 1398.4, 851.5 },
+	l13_generators        = { "map\\map_l13_generators", -525.2, -853.2, 540.9, 209.5 },
+	pripyat               = { "map\\map_pripyat", -550, -550, 550, 550 },
+	y04_pole              = { "map\\map_y04_pole", -544.5, -615.3, 555.5, 484.7 },
+	zaton                 = { "map\\map_zaton", -600, -615, 600, 585 },
+	zm_bootcamp           = { "ui\\zm\\f19\\camp_map", -420, -330, 1280, 330 },
+}
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f19_" .. id) end
+function E.cfg(k) return zm_core.cfg(FID, k) end
+function E.random() return math.random() end
+function E.carried() return db.actor:object(MAP) ~= nil end
+function E.level() return level.name() end
+function E.heading() local d = device().cam_dir return deg(atan2(d.x, d.z)) % 360 end
+function E.free() return db.actor:alive() and not zm_core.is_actor_downed() and not zm_prompts.E.menu_open() end
+function E.window(on) zm_f19_map_ui.show(on) end
+function E.msg(id) actor_menu.set_msg(1, E.gt(id), 4) end
+function E.sound() utils_obj.play_sound("interface\\inv_open") end
+function E.give() alife_create_item(MAP, db.actor) end
+function E.spot(on)                      -- the arrow with your own place on the PDA's map
+	local n = level.map_has_object_spot(0, SPOT)
+	if on and n == 0 then level.map_add_object_spot(0, SPOT, "") end
+	if not on and n > 0 then level.map_remove_object_spot(0, SPOT) end
+end
+function E.fire(x, z)                    -- nil: no radio, or F14 is off
+	if not (zm_core.enabled("f14") and zm_f14_fires.E.radio()) then return nil end
+	return function() zm_f14_fires.call_at(x, z) end
+end
+
+local sights = {}                  -- newest first: { az, r = metres or nil, t }
+local marks = {}                   -- [level] = { { k = "line"|"cross"|"way", x, z, az, r, x2, z2 } }
+local given = false
+local open_now = false
+local tool, chosen, first = "line", 1, nil
+
+-- ----------------------------------------------------------------- geometry
+function sheet() return SHEETS[E.level()] end
+function grid(x, z) return fmt("%03d %03d", floor((x + OFF_X) / 10) % 1000, floor((z + OFF_Z) / 10) % 1000) end
+function square(v, vertical) return fmt("%02d", floor((v + (vertical and OFF_Z or OFF_X)) / 100) % 100) end
+function way(x, z, x2, z2) return sqrt((x2 - x) ^ 2 + (z2 - z) ^ 2), deg(atan2(x2 - x, z2 - z)) % 360 end
+
+-- Where the line of a bearing ends that was taken towards (x, z): you stand on it.
+function line_end(m) local r = m.r or LINE_M return m.x - sin(rad(m.az)) * r, m.z - cos(rad(m.az)) * r end
+
+function list()
+	local n = E.level()
+	marks[n] = marks[n] or {}
+	return marks[n]
+end
+local function add(m)
+	local l = list()
+	l[#l + 1] = m
+	if #l > MARKS then table.remove(l, 1) end
+end
+
+local function off(m, x, z)               -- how far (x, z) is from a mark
+	if m.k == "cross" then return way(x, z, m.x, m.z) end
+	local x2, z2 = m.x2, m.z2
+	if m.k == "line" then x2, z2 = line_end(m) end
+	local dx, dz = x2 - m.x, z2 - m.z
+	local l = dx * dx + dz * dz
+	local t = l > 0 and math.max(0, math.min(1, ((x - m.x) * dx + (z - m.z) * dz) / l)) or 0
+	return (way(x, z, m.x + dx * t, m.z + dz * t))
+end
+
+-- ----------------------------------------------------------------- what the window asks and orders
+function sight_list() return sights end
+function state() return tool, chosen, first end
+function choose(i) if sights[i] then tool, chosen, first = "line", i, nil end end
+function set_tool(t) tool, first = t, nil end
+
+-- A click on the paper; reach = how many metres off the rubber still takes a mark. Returns what was done.
+function click(x, z, reach)
+	if tool == "line" then
+		local s = sights[chosen]
+		if not s then return nil end
+		add({ k = "line", x = x, z = z, az = s.az, r = s.r })
+	elseif tool == "cross" then add({ k = "cross", x = x, z = z })
+	elseif tool == "way" then
+		if not first then first = { x = x, z = z } return "first" end
+		add({ k = "way", x = first.x, z = first.z, x2 = x, z2 = z })
+		first = nil
+	elseif tool == "rub" then
+		local l, best, d = list(), nil, reach
+		for i, m in ipairs(l) do
+			local q = off(m, x, z)
+			if q <= d then best, d = i, q end
+		end
+		if not best then return nil end
+		table.remove(l, best)
+	elseif tool == "fire" then
+		local f = E.fire(x, z)
+		if not f then return nil end
+		close()
+		f()
+	end
+	return tool
+end
+function wipe() marks[E.level()] = nil end
+function can_fire() return E.fire(0, 0) ~= nil end
+
+local function note(s)
+	for i = #sights, 1, -1 do if sights[i].az == s.az and sights[i].r == s.r then table.remove(sights, i) end end
+	table.insert(sights, 1, s)
+	while #sights > SIGHTS do table.remove(sights) end
+end
+local function lased(e)
+	if type(e) == "table" and e.azim_deg then note({ az = floor(e.azim_deg + 0.5) % 360, r = e.range, t = E.now() }) end
+end
+
+function is_open() return open_now end
+function close()
+	if not open_now then return end
+	open_now, first = false, nil
+	E.window(false)
+end
+function open()
+	if open_now then return close() end
+	if not E.carried() then return E.msg("none") end
+	if not sheet() then return E.msg("no_sheet") end
+	if not E.free() then return end
+	local now = E.now()
+	for i = #sights, 1, -1 do if now - sights[i].t > SIGHT_MS or not sights[i].r then table.remove(sights, i) end end
+	-- A hand compass is read to a degree and is a little off.
+	note({ az = floor(E.heading() + (E.random() * 2 - 1) + 0.5) % 360, t = now })
+	tool, chosen, first = "line", 1, nil
+	open_now = true
+	E.sound()
+	E.window(true)
+end
+
+local function on_key(dik)
+	if zm_core.enabled(FID) and not open_now and zm_core.is_key(dik, FID, "key") and E.carried() and E.free() then open() end
+end
+
+-- "Read" in the inventory
+function menu(_) return E.gt("read") end
+function use(_)
+	if hide_hud_inventory then hide_hud_inventory() end
+	open()
+end
+
+-- Every few seconds: the game puts the arrow back on a new level, and the option may change.
+local function watch()
+	if not given then
+		given = true
+		if not E.carried() then
+			E.give()
+			E.msg("given")
+		end
+	end
+	E.spot(E.cfg("pda_position") == true)
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f19",
+	defaults = { key = DIK_keys and DIK_keys.DIK_M or 50, pda_position = false },
+	mcm_options = function()
+		return {
+			{ id = "desc", type = "desc", text = "ui_mcm_zm_f19_desc" },
+			{ id = "key", type = "key_bind", val = 2, def = DIK_keys and DIK_keys.DIK_M or 50 },
+			{ id = "pda_position", type = "check", val = 1, def = false },
+		}
+	end,
+	on_enable = function() end,
+	on_disable = function() close() ; pcall(E.spot, true) end,
+	save = function(t) t.marks, t.given = marks, given end,
+	load = function(t)
+		t = type(t) == "table" and t or {}
+		marks, given = type(t.marks) == "table" and t.marks or {}, t.given == true
+		sights, first, open_now = {}, nil, false
+	end,
+}
+
+function on_game_start()
+	zm_core.on("vector21_lased", lased, FID)
+	zm_core.on("actor_downed", close, FID)
+	zm_core.tick(FID, 3000, watch)
+	RegisterScriptCallback("on_key_press", on_key)
+	RegisterScriptCallback("actor_on_net_destroy", function() open_now, sights, first = false, {}, nil ; zm_f19_map_ui.reset() end)
+end

@@ -135,4 +135,22 @@
 	<string id="ui_mcm_zm_core_f18_enabled_desc">
 		<text>A notebook of the true elevations of your rifles.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f19_enabled">
+		<text>F19 Map and compass</text>
+	</string>
+	<string id="ui_mcm_zm_core_f19_enabled_desc">
+		<text>A paper map that does not show where you are.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f20_enabled">
+		<text>F20 Casualty evacuation</text>
+	</string>
+	<string id="ui_mcm_zm_core_f20_enabled_desc">
+		<text>Down twice in a short time: he has to be carried out.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f21_enabled">
+		<text>F21 Keeping still</text>
+	</string>
+	<string id="ui_mcm_zm_core_f21_enabled_desc">
+		<text>Harder to see while you do not move; a companion keeps watch.</text>
+	</string>
 </string_table>

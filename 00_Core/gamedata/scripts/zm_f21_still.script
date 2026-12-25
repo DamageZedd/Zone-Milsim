@@ -1,0 +1,146 @@
+--[[
+	Zone Milsim - F21 Keeping still, observation post (zm_f21_still)
+	Whoever crouches and does not move is noticed later, whoever lies flat much later. It takes half a minute to settle;
+	moving, standing up, the lamp or a shot end it at once. While you lie still a companion beside you watches the ground
+	and tells you quietly what he sees: bearing, distance and how many.
+	Design: docs/features/f21.md
+--]]
+
+local FID = "f21"
+local FROM_S, FULL_S = 5, 30
+local CROUCH, FLAT = 0.6, 0.35             -- what is left of an eye's gain
+local MOVED_M = 0.6
+local MATE_M = 12
+local LOOK_MS, AGAIN_MS = 6000, 90000      -- between two looks; before the same group is named again
+local FAR_M, NEAR_M, GROUP_M = 300, 25, 25
+local TELL_MS = 600000
+
+local floor, deg, atan2, max, min, sqrt = math.floor, math.deg, math.atan2, math.max, math.min, math.sqrt
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f21_" .. id) end
+function E.me() local p = db.actor:position() return p.x, p.y, p.z end
+function E.low() return IsMoveState("mcCrouch") and (IsMoveState("mcAccel") and "flat" or "crouch") or nil end
+function E.lamp()
+	local t = db.actor:item_in_slot(10)
+	return t ~= nil and type(item_device) == "table" and item_device.is_torch_active and item_device.is_torch_active() == true
+end
+function E.ok() return db.actor:alive() and not zm_core.is_actor_downed() end
+function E.tell(name, text, s) actor_menu.set_msg(1, name and name .. ": " .. text or text, s or 4) end
+function E.mate()                          -- a companion on his feet beside you: id, name, eye
+	local x, y, z = E.me()
+	for _, id in ipairs(zm_core.get_companions()) do
+		local o = level.object_by_id(id)
+		if o and o:alive() and not zm_core.is_npc_downed(id) and not o:best_enemy() then
+			local p = o:position()
+			if (p.x - x) ^ 2 + (p.z - z) ^ 2 < MATE_M ^ 2 and math.abs(p.y - y) < 4 then return id, o:character_name(), { x = p.x, y = p.y + 1.5, z = p.z } end
+		end
+	end
+end
+function E.foes()                          -- { id, x, y, z }
+	local t = {}
+	for _, id in ipairs(db.OnlineStalkers or {}) do
+		local o = id ~= 0 and level.object_by_id(id)
+		if o and o:alive() and o:relation(db.actor) == game_object.enemy and not zm_core.is_npc_downed(id) then
+			local p = o:position()
+			t[#t + 1] = { id = id, x = p.x, y = p.y + 1.2, z = p.z }
+		end
+	end
+	return t
+end
+function E.clear(a, b)
+	local x, y, z = b.x - a.x, b.y - a.y, b.z - a.z
+	local l = sqrt(x * x + y * y + z * z)
+	return not ray_pick(vector():set(a.x, a.y, a.z), vector():set(x / l, y / l, z / l), l, rq_target.rqtStatic, db.actor):query()
+end
+
+local at, since, low, lamp = nil, 0, nil, false
+local told_t, look_t = -TELL_MS, 0
+local named = {}                   -- [foe id] = time he was named
+
+function seconds(now) return at and ((now or E.now()) - since) / 1000 or 0 end
+
+-- What is left of an eye's gain on you, 1 = everything.
+function factor(now)
+	if not at or not low or lamp then return 1 end
+	local k = max(0, min(1, (seconds(now) - FROM_S) / (FULL_S - FROM_S)))
+	return 1 - (1 - (low == "flat" and FLAT or CROUCH)) * k
+end
+function settled(now) return at ~= nil and low ~= nil and not lamp and seconds(now) >= FULL_S end
+
+local function stir() at = nil end
+
+-- The nearest group he has not named lately.
+function spot(eye, foes, now)
+	local best, d
+	for _, f in ipairs(foes) do
+		local r = sqrt((f.x - eye.x) ^ 2 + (f.z - eye.z) ^ 2)
+		if r > NEAR_M and r < FAR_M and now - (named[f.id] or -AGAIN_MS) >= AGAIN_MS and (not d or r < d) and E.clear(eye, f) then best, d = f, r end
+	end
+	if not best then return nil end
+	local n = 0
+	for _, f in ipairs(foes) do
+		if (f.x - best.x) ^ 2 + (f.z - best.z) ^ 2 < GROUP_M ^ 2 then
+			n = n + 1
+			named[f.id] = now
+		end
+	end
+	return best, d, n
+end
+
+function tick(now)
+	if not E.ok() then return stir() end
+	local x, y, z = E.me()
+	low, lamp = E.low(), E.lamp()
+	if not low then return stir() end
+	if not at or (x - at.x) ^ 2 + (y - at.y) ^ 2 + (z - at.z) ^ 2 > MOVED_M ^ 2 then at, since = { x = x, y = y, z = z }, now return end
+	if not settled(now) then return end
+	if now - told_t >= TELL_MS and zm_core.cfg("core", "hints") ~= false then
+		told_t = now
+		E.tell(nil, E.gt("settled"))
+	end
+	if now < look_t then return end
+	look_t = now + LOOK_MS
+	local id, name, eye = E.mate()
+	if not id then return end
+	local f, d, n = spot(eye, E.foes(), now)
+	if not f then return end
+	local az = floor(deg(atan2(f.x - x, f.z - z)) + 0.5) % 360
+	d = sqrt((f.x - x) ^ 2 + (f.z - z) ^ 2)
+	E.tell(name, fmt(E.gt(n > 1 and "contacts" or "contact"), az, floor(d / 10 + 0.5) * 10, n), 7)
+	zm_core.emit("f21_contact", { npc_id = f.id, dir_deg = az, dist_m = d, count = n, by_id = id })
+end
+
+-- Around whatever other mods made of the engine's question how much an eye gathers.
+local wrapped = nil
+local function wrap()
+	local m = visual_memory_manager
+	if wrapped or type(m) ~= "table" or type(m.get_visible_value) ~= "function" then return end
+	wrapped = m.get_visible_value
+	m.get_visible_value = function(npc, who, ...)
+		local v = wrapped(npc, who, ...)
+		if at and type(v) == "number" and v > 0 and who and db.actor and who:id() == db.actor:id() and zm_core.enabled(FID) then return v * factor() end
+		return v
+	end
+end
+
+local function reset() at, named, told_t, look_t = nil, {}, -TELL_MS, 0 end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f21",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f21_desc" } } end,
+	on_enable = wrap,
+	on_disable = reset,
+	save = function() end,
+	load = reset,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 500, tick)
+	RegisterScriptCallback("actor_on_weapon_fired", stir)
+	RegisterScriptCallback("actor_on_net_destroy", reset)
+end

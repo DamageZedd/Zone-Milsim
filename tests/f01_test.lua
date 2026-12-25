@@ -22,6 +22,7 @@ local function make_actor()
 	a._killed = false
 	a._items = {}
 	function a:set_health_ex(v) self.health = v end
+	function a:active_slot() return 2 end
 	function a:hide_weapon() self._weapon_hidden = true end
 	function a:restore_weapon() self._weapon_hidden = false end
 	function a:get_actor_crouch_coef() return self._crouch end

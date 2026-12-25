@@ -405,4 +405,25 @@
 	<string id="ui_st_zm_camp_no_time">
 		<text>-</text>
 	</string>
+	<string id="zm_bootcamp">
+		<text>Boot Camp</text>
+	</string>
+	<string id="ui_st_zm_camp_st_map">
+		<text>14  Map and compass</text>
+	</string>
+	<string id="ui_st_zm_camp_about_map">
+		<text>Find out where you are without the PDA, then find three places by their grid reference.</text>
+	</string>
+	<string id="ui_st_zm_camp_m_first">
+		<text>Look at the water tower in the north-west and press [%s]. Click the water tower on the map.</text>
+	</string>
+	<string id="ui_st_zm_camp_m_second">
+		<text>Close the map. Look at the watchtower at the left of the firing line, press [%s] and click it on the map.</text>
+	</string>
+	<string id="ui_st_zm_camp_m_cross">
+		<text>Open the map again. The lines cross where you stand: choose Cross on the right and mark the place.</text>
+	</string>
+	<string id="ui_st_zm_camp_drill_map">
+		<text>Go to grid %s</text>
+	</string>
 </string_table>
