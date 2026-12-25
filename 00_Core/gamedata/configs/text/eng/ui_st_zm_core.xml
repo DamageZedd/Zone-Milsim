@@ -213,4 +213,10 @@
 	<string id="ui_mcm_zm_core_f31_enabled_desc">
 		<text>Hold the map key to raise a military compass with a floating dial.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f32_enabled">
+		<text>F32 Forward base</text>
+	</string>
+	<string id="ui_mcm_zm_core_f32_enabled_desc">
+		<text>Carry a radio and sandbags to a place and dig in: supplies, bearers, and enemies who find it.</text>
+	</string>
 </string_table>

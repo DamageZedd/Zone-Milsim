@@ -29,6 +29,7 @@ function E.me() return E.pos(db.actor) end
 function E.name(o) return o:character_name() end
 function E.dragged(id) return zm_core.enabled("f04") and zm_f04_drag.target_id() == id end
 function E.camp(o) return not zm_bootcamp.here() and zm_f01_camp.find_camp(o) ~= nil end      -- lessons keep their casualty
+function E.base(x, z) if zm_core.enabled("f32") then return zm_f32_base.pickup(x, z) end end      -- your forward base, when it is near
 function E.outdoors() return not level_weathers.bLevelUnderground end
 function E.send_back(id, o) zm_f01_downed.send_back(id, o) end
 function E.ours(o) return zm_core.is_companion(o) end
@@ -101,10 +102,12 @@ function takes(id, o)
 	if not zm_core.enabled(FID) or not downs[id] or not downs[id].again then return false end
 	if not E.outdoors() or not E.camp(o) then return false end
 	local x, y, z = E.pos(o)
-	local px, py, pz = pickup(x, y, z)
+	local px, py, pz = E.base(x, z)
+	local base = px ~= nil
+	if not px then px, py, pz = pickup(x, y, z) end
 	if not px then return false end
-	cases[id] = { x = px, y = py, z = pz, left_ms = (tonumber(E.cfg("minutes")) or 15) * 60000, name = E.name(o), say_t = E.now() + 5000 }
-	E.say(cases[id].name, E.gt("cannot_walk"))
+	cases[id] = { x = px, y = py, z = pz, left_ms = (tonumber(E.cfg("minutes")) or 15) * 60000, name = E.name(o), say_t = E.now() + 5000, base = base or nil }
+	E.say(cases[id].name, E.gt(base and "to_base" or "cannot_walk"))
 	zm_core.emit("f20_case", id, px, pz)
 	return true
 end
@@ -139,8 +142,9 @@ local function one(id, c, o, now, dt)
 	if there then
 		if E.dragged(id) then return end
 		if not c.told then
-			c.told, c.come = true, now + WALK_BLIND_MS
-			E.say(E.gt("bearers"), E.gt("mark_it"))
+			c.told, c.come = true, now + (c.base and WALK_MS or WALK_BLIND_MS)
+			c.smoke = c.base                                     -- they know the way to the base
+			E.say(E.gt("bearers"), E.gt(c.base and "at_base" or "mark_it"))
 		end
 		if not c.smoke and marked(c, now) then
 			c.smoke, c.come = true, math.min(c.come, now + WALK_MS)
@@ -199,7 +203,7 @@ zm_feature = {
 	on_disable = function() cases = {} end,
 	save = function(t)
 		t.downs, t.cases = downs, {}
-		for id, c in pairs(cases) do t.cases[id] = { x = c.x, y = c.y, z = c.z, left_ms = c.left_ms, name = c.name } end
+		for id, c in pairs(cases) do t.cases[id] = { x = c.x, y = c.y, z = c.z, left_ms = c.left_ms, name = c.name, base = c.base } end
 	end,
 	load = function(t)
 		reset()

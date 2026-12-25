@@ -51,4 +51,10 @@
 	<string id="ui_mcm_zm_f20_minutes_desc">
 		<text>After this time he starts to bleed again.</text>
 	</string>
+	<string id="ui_st_zm_f20_to_base">
+		<text>I cannot walk any more. Bring me to our base, the bearers come there.</text>
+	</string>
+	<string id="ui_st_zm_f20_at_base">
+		<text>We are on our way to your base. No smoke needed.</text>
+	</string>
 </string_table>

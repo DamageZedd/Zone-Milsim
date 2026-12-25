@@ -1,0 +1,9 @@
+;	Zone Milsim F32 - forward base. Models and icon cells of the base game; the wall of sandbags is tools/make_sandbags.py.
+[zm_f32_object]:physic_object
+class                    = O_PHYS_S
+$spawn                   = "physics\zm_f32_object"
+fixed_bones              = link
+
+;	A wall of filled sandbags, 1.7 m
+[zm_f32_wall]:zm_f32_object
+visual                   = zm\zm_sandbags.ogf

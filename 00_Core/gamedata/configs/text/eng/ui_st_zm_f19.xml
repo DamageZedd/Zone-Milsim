@@ -159,4 +159,16 @@
 	<string id="ui_st_zm_f19_hands">
 		<text>You need a free left hand for the compass.</text>
 	</string>
+	<string id="ui_st_zm_f19_base">
+		<text>Base</text>
+	</string>
+	<string id="ui_st_zm_f19_base_state">
+		<text>Base: %s</text>
+	</string>
+	<string id="ui_st_zm_f19_base_order">
+		<text>Base: order supplies, 2500 RU</text>
+	</string>
+	<string id="ui_st_zm_f19_base_pack">
+		<text>Base: pack up</text>
+	</string>
 </string_table>

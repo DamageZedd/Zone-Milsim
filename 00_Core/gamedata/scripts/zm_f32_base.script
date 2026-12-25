@@ -1,0 +1,408 @@
+--[[
+	Zone Milsim - F32 Forward base (zm_f32_base)
+	Carry a base radio and empty sandbags to a place and dig in. The radio brings supplies for money: ammunition for the
+	gun in your hands and bandages, and the bearers of F20 come there. Hostile squads near it find it sooner or later, and
+	each call for supplies helps them. Then they come for the radio: be there, or it is lost.
+	Near and risky, or far and safe. Design: docs/features/f32.md
+--]]
+
+local FID = "f32"
+local SET, WALL = "zm_f32_set", "zm_f32_wall"          -- what stands in the world
+local RADIO, BAGS = "zm_f32_radio", "zm_f32_bags"      -- what you carry
+local AHEAD_M, QUIET_M = 1.2, 40           -- set up in front of you; no foe nearer than this
+local REACH_M, WALLS = 25, 8               -- sandbags belong to the base
+local DIG_MS, HELP_MS, DIG_LEAST_MS = 20000, 4000, 8000
+local HELP_M, STAY_M, HURT = 10, 2.5, 0.03
+local PRICE, WAIT_H, LOAD, STOCK = 2500, 0.75, 4, 8
+local HOT_M, HAND_M = 60, 5
+local EVAC_M = 250
+-- found: a squad at the radio adds NEAR a minute, one FOUND_M away nothing
+local FOUND_M, NEAR, CALL, FADE, TOLD = 250, 0.10, 0.15, 0.01, 0.5
+local THERE_M, BACK_MS, AGAIN_H = 120, 300000, 6
+local HEADS, SQUADS_MOST, BEATEN = 5, 2, 1
+local FAR, CLOSE = 170, 110                -- metres they start from
+local URGE_MS = 10000
+local SMASH_M, GUARD_M, SMASH_MS = 12, 25, 15000
+-- faction, name of its squads
+local SQUADS = { bandit = "bandit", killer = "merc", renegade = "renegade", army = "army", freedom = "freedom", dolg = "duty", stalker = "stalker", csky = "csky", monolith = "monolith" }
+
+local floor, ceil, sin, cos, rad, deg, atan2, sqrt, max, min = math.floor, math.ceil, math.sin, math.cos, math.rad, math.deg, math.atan2, math.sqrt, math.max, math.min
+local fmt = string.format
+
+E = {}
+local function hold() return zm_f30_hold.E end
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f32_" .. id) end
+function E.random(a, b) if a then return math.random(a, b) end return math.random() end
+function E.hours() return game.get_game_time():diffSec(level.get_start_time()) / 3600 end
+function E.level() return level.name() end
+function E.me() local p = db.actor:position() return p.x, p.y, p.z end
+function E.view() return zm_f23_tripflare.E.view() end
+function E.ground(x, y, z) return zm_f23_tripflare.E.ground(x, y, z) end
+function E.outdoors() return hold().outdoors() end
+function E.peaceful(x, z) return hold().peaceful(x, z) end
+function E.say(text) actor_menu.set_msg(1, text, 6) end
+function E.fit() return db.actor:alive() and not zm_core.is_actor_downed() end
+function E.health() return tonumber(db.actor.health) or 1 end
+function E.hands(away) zm_core.weapon_away(away) end
+function E.radio() return db.actor:object("zm_f07_radio") ~= nil end
+function E.pay(n)
+	if db.actor:money() < n then return false end
+	db.actor:give_money(-n)
+	return true
+end
+function E.carried(id) local s = alife_object(id) return s ~= nil and s.parent_id == 0 end
+function E.spend_item(id) alife_release_id(id) end
+function E.give(section) alife_create_item(section, db.actor) end
+function E.put(section, x, y, z, heading)
+	local o = zm_bootcamp.put(section, x, z, heading, y)
+	return o and o.id or nil
+end
+function E.is(id, section) local s = id and alife_object(id) return s ~= nil and s ~= false and s:section_name() == section end
+function E.remove(id) alife_release_id(id) end
+function E.rounds()                        -- for the gun in your hands
+	local w = db.actor:active_item()
+	if not w or not IsWeapon(w) or IsMelee(w) then return false end
+	local ammo = (ini_sys:r_string_ex(w:section(), "ammo_class") or ""):match("^[^,%s]+")
+	if not ammo or not ini_sys:section_exist(ammo) or (ini_sys:r_string_ex(ammo, "class") or ""):find("^G_") then return false end
+	local n = max(1, ini_sys:r_float_ex(ammo, "box_size") or 1)
+	local p = db.actor:position()
+	create_ammo(ammo, p, db.actor:level_vertex_id(), db.actor:game_vertex_id(), 0, n < 10 and 3 * n or 60)
+	return true
+end
+-- The use key at the radio. Set again each time the object comes back online.
+function E.bind(id)
+	local o = level.object_by_id(id)
+	if not o then return false end
+	o:set_tip_text(E.gt("tip"))
+	o:set_callback(callback.use_object, function() take() end)
+	return true
+end
+function E.mates(x, z, r)
+	local n = 0
+	for _, id in ipairs(zm_f22_orders.E.squad()) do
+		local p = level.object_by_id(id):position()
+		if (p.x - x) ^ 2 + (p.z - z) ^ 2 < r * r then n = n + 1 end
+	end
+	return n
+end
+function E.foes() return zm_f21_still.E.foes() end       -- { id, x, y, z }
+-- Hostile squads on this level, also those that are far away: { comm, x, z }
+function E.squads()
+	local t, here = {}, level.name()
+	for id in pairs(SIMBOARD.squads or {}) do
+		local q = alife_object(id)
+		local comm = q and q.player_id
+		if comm and SQUADS[comm] and q.position and hold().hostile(comm) and q:npc_count() > 0 and alife():level_name(game_graph():vertex(q.m_game_vertex_id):level_id()) == here then
+			t[#t + 1] = { comm = comm, x = q.position.x, z = q.position.z }
+		end
+	end
+	return t
+end
+function E.held() return zm_core.enabled("f30") and zm_f30_hold.current() ~= nil end
+function E.start(x, z) return hold().start(x, z) end
+function E.squad(section, v) return hold().squad(section, v) end
+function E.urge(id) return hold().urge(id) end
+function E.left(id) return hold().left(id) end
+function E.dismiss(id) hold().dismiss(id) end
+
+local base = nil                   -- { x, y, z, level, id, walls = { id }, stock, order = hour, exposure, foe, attack, next_h }
+local ruins = {}                   -- walls of a base that was lost: cleared away when the next one is set up
+local dig = nil                    -- { item, x, z, wx, wy, wz, heading, t, need, health }
+local last_t, bound = nil, false
+local attackers, urge_t = {}, 0
+
+function current() return base end
+function is_attacker(id) return attackers[id] == true end
+local function dist2(x, z) return (x - base.x) ^ 2 + (z - base.z) ^ 2 end
+local function away()                      -- how far you are from it
+	if not base or base.level ~= E.level() then return 1e9 end
+	local x, _, z = E.me()
+	return sqrt(dist2(x, z))
+end
+local function item_id(obj) return obj.id and obj:id() or 0 end
+
+-- ----------------------------------------------------------------- setting up
+function menu_radio(_) return zm_core.enabled(FID) and E.gt("set_radio") or nil end
+function menu_bags(_) return zm_core.enabled(FID) and base and E.gt("lay") or nil end
+local function shut() if hide_hud_inventory then hide_hud_inventory() end end
+
+local function clear_away(list)
+	for _, id in ipairs(list) do if E.is(id, WALL) then E.remove(id) end end
+end
+
+function use_radio(obj)
+	shut()
+	if base then return E.say(E.gt("one_only")) end
+	local x, y, z, dx, dz = E.view()
+	x, z = x + dx * AHEAD_M, z + dz * AHEAD_M
+	if not E.outdoors() or E.peaceful(x, z) then return E.say(E.gt("not_here")) end
+	for _, f in ipairs(E.foes()) do if (f.x - x) ^ 2 + (f.z - z) ^ 2 < QUIET_M ^ 2 then return E.say(E.gt("foes")) end end
+	local g = E.ground(x, y, z)
+	if not g then return E.say(E.gt("no_ground")) end
+	local id = E.put(SET, x, g, z, deg(atan2(dx, dz)))
+	if not id then return end
+	E.spend_item(item_id(obj))
+	clear_away(ruins)
+	ruins = {}
+	base = { x = x, y = g, z = z, level = E.level(), id = id, walls = {}, stock = 0, exposure = 0, next_h = 0, ms = 0 }
+	bound = false
+	E.say(E.gt("set"))
+	zm_core.emit("f32_set", x, z)
+end
+
+function use_bags(obj)
+	shut()
+	if not base or dig then return end
+	if away() > REACH_M then return E.say(E.gt("too_far")) end
+	if #base.walls >= WALLS then return E.say(E.gt("enough")) end
+	local x, y, z, dx, dz = E.view()
+	local wx, wz = x + dx * AHEAD_M, z + dz * AHEAD_M
+	local g = E.ground(wx, y, wz)
+	if not g then return E.say(E.gt("no_ground")) end
+	local need = max(DIG_LEAST_MS, DIG_MS - HELP_MS * E.mates(x, z, HELP_M))
+	dig = { item = item_id(obj), x = x, z = z, wx = wx, wy = g, wz = wz, heading = deg(atan2(dx, dz)), t = E.now(), need = need, health = E.health() }
+	E.hands(true)
+	E.say(fmt(E.gt("digging"), need / 1000))
+end
+local function stop_digging(words)
+	dig = nil
+	E.hands(false)
+	if words then E.say(E.gt(words)) end
+end
+local function work(now)
+	local d = dig
+	local x, _, z = E.me()
+	if not base or not E.fit() or (x - d.x) ^ 2 + (z - d.z) ^ 2 > STAY_M ^ 2 or E.health() < d.health - HURT or not E.carried(d.item) then return stop_digging("stopped") end
+	if now - d.t < d.need then return end
+	local id = E.put(WALL, d.wx, d.wy, d.wz, d.heading)
+	if id then
+		E.spend_item(d.item)
+		base.walls[#base.walls + 1] = id
+		zm_core.emit("f32_wall", #base.walls)
+	end
+	stop_digging(id and "laid" or "no_ground")
+end
+
+function can_pack() return base ~= nil and not base.attack and away() <= HAND_M end
+function pack()
+	if not can_pack() then return false end
+	local b = base
+	base = nil
+	if dig then stop_digging() end
+	E.remove(b.id)
+	E.give(RADIO)
+	for _, id in ipairs(b.walls) do
+		if E.is(id, WALL) then
+			E.remove(id)
+			E.give(BAGS)
+		end
+	end
+	E.say(E.gt("packed"))
+	zm_core.emit("f32_packed")
+	return true
+end
+
+-- ----------------------------------------------------------------- supplies
+function can_order()
+	local b = base
+	return b ~= nil and not b.order and not b.attack and b.stock + LOAD <= STOCK and b.level == E.level() and (E.radio() or away() <= HAND_M)
+end
+function order()
+	if not can_order() then return false end
+	if not E.pay(PRICE) then E.say(E.gt("no_money")) return false end
+	base.order = E.hours() + WAIT_H
+	base.exposure = min(1, base.exposure + CALL)
+	E.say(E.gt("ordered"))
+	zm_core.emit("f32_ordered")
+	return true
+end
+local function deliver()
+	local b = base
+	if not b.order or E.hours() < b.order or b.attack then return end
+	if b.level == E.level() then
+		for _, f in ipairs(E.foes()) do
+			if dist2(f.x, f.z) < HOT_M ^ 2 then
+				if not b.hot then E.say(E.gt("too_hot")) end
+				b.hot = true
+				return
+			end
+		end
+	end
+	b.order, b.hot = nil, nil
+	b.stock = min(STOCK, b.stock + LOAD)
+	E.say(E.gt("delivered"))
+	zm_core.emit("f32_supplied", b.stock)
+end
+function take()                            -- the use key at the radio
+	local b = base
+	if not b or not zm_core.enabled(FID) then return end
+	if b.stock <= 0 then return E.say(E.gt("empty")) end
+	if not E.rounds() then return E.say(E.gt("no_gun")) end
+	for _ = 1, 2 do E.give("bandage") end
+	b.stock = b.stock - 1
+	E.say(fmt(E.gt("taken"), b.stock))
+	zm_core.emit("f32_taken", b.stock)
+end
+-- F20: the bearers come here when it is near enough.
+function pickup(x, z)
+	local b = base
+	if b and not b.attack and b.level == E.level() and dist2(x, z) < EVAC_M ^ 2 then return b.x, b.y, b.z end
+end
+
+-- ----------------------------------------------------------------- being found
+function state_text()
+	local b = base
+	return b and E.gt(b.attack and "found" or b.exposure >= TOLD and "noticed" or "quiet") or nil
+end
+function stock_text() return base and fmt(E.gt(base.order and "stock_order" or "stock"), base.stock) or nil end
+
+-- Ground to come from on this side, else on the next one round the circle. Out of sight before in sight.
+local function way_in(turn)
+	local open_v = nil
+	for k = 0, 11 do
+		local side = rad(turn + (k % 2 == 0 and 1 or -1) * ceil(k / 2) * 30)
+		for _, r in ipairs({ FAR, (FAR + CLOSE) / 2, CLOSE }) do
+			local v, _, _, hidden = E.start(base.x + sin(side) * r, base.z + cos(side) * r)
+			if v and hidden then return v end
+			open_v = open_v or v
+		end
+	end
+	return open_v
+end
+local function quiet_again()
+	local b = base
+	b.attack, b.exposure, b.told, b.foe, b.next_h = nil, 0, nil, nil, E.hours() + AGAIN_H
+	attackers = {}
+end
+local function let_go() for _, id in ipairs(base.attack and base.attack.squads or {}) do E.dismiss(id) end end
+local function send()                      -- you are there: they come
+	local a, turn = base.attack, E.random(0, 359)
+	a.on, a.squads, a.strength = true, {}, 0
+	for i = 0, SQUADS_MOST - 1 do
+		if a.strength >= HEADS then break end
+		local v = way_in(turn + i * 40)
+		local id = v and E.squad(SQUADS[a.comm] .. "_sim_squad_advanced", v)
+		local n = id and E.left(id) or 0
+		if n > 0 then a.squads[#a.squads + 1], a.strength = id, a.strength + n end
+	end
+	if a.strength == 0 then return quiet_again() end
+	urge_t = 0
+	E.say(E.gt("they_come"))
+	zm_core.emit("f32_attack", a.strength)
+end
+local function lose()
+	let_go()
+	local b = base
+	base, attackers = nil, {}
+	if dig then stop_digging() end
+	if E.is(b.id, SET) then E.remove(b.id) end
+	for _, id in ipairs(b.walls) do ruins[#ruins + 1] = id end
+	E.say(E.gt("lost"))
+	zm_core.emit("f32_lost")
+end
+
+local function found()                     -- once a minute on its level
+	local b = base
+	local sum, near, foe = 0, FOUND_M, nil
+	for _, s in ipairs(E.squads()) do
+		local d = sqrt(dist2(s.x, s.z))
+		if d < FOUND_M then
+			sum = sum + NEAR * (1 - d / FOUND_M) ^ 2
+			if d < near then near, foe = d, s.comm end
+		end
+	end
+	if b.exposure < 1 then b.exposure = max(0, min(1, b.exposure + (sum > 0 and sum or -FADE))) end      -- once found it stays found
+	b.foe = foe or b.foe
+	if b.exposure >= TOLD and not b.told then
+		b.told = true
+		E.say(E.gt("scouted"))
+	elseif b.exposure == 0 then b.told = nil end
+	if b.exposure < 1 or not b.foe or E.hours() < b.next_h or E.held() then return end
+	b.attack = { comm = b.foe, left = BACK_MS, smash = 0 }
+	if away() <= THERE_M then return send() end
+	if E.radio() then E.say(E.gt("attacked")) end
+end
+
+local function fight(now, dt)
+	local b, a, far = base, base.attack, away()
+	if far > THERE_M then
+		a.left = a.left - dt
+		if a.left <= 0 then return lose() end
+	elseif not a.on then return send() end
+	if not a.on or b.level ~= E.level() then return end
+	local n = 0
+	for _, id in ipairs(a.squads) do n = n + E.left(id) end
+	if n <= (a.strength > 3 and BEATEN or 0) then
+		let_go()
+		quiet_again()
+		E.say(E.gt("held"))
+		return zm_core.emit("f32_held")
+	end
+	if now - urge_t >= URGE_MS then
+		urge_t, attackers = now, {}
+		for _, id in ipairs(a.squads) do for _, m in ipairs(E.urge(id)) do attackers[m] = true end end
+	end
+	local at_it = false
+	for _, f in ipairs(E.foes()) do at_it = at_it or dist2(f.x, f.z) < SMASH_M ^ 2 end
+	if at_it and far > GUARD_M and E.mates(b.x, b.z, GUARD_M) == 0 then
+		if a.smash == 0 then E.say(E.gt("at_radio")) end
+		a.smash = a.smash + dt
+		if a.smash >= SMASH_MS then return lose() end
+	else a.smash = 0 end
+end
+
+function tick(now)
+	local dt = last_t and min(2000, now - last_t) or 0
+	last_t = now
+	if dig then work(now) end
+	local b = base
+	if not b then return end
+	if not E.is(b.id, SET) then                              -- its id belongs to something else now
+		let_go()
+		clear_away(b.walls)
+		base, attackers = nil, {}
+		return
+	end
+	if b.level == E.level() then
+		if not bound then bound = E.bind(b.id) end
+	else bound = false end
+	deliver()
+	if b.attack then return fight(now, dt) end
+	if b.level ~= E.level() then return end
+	b.ms = (b.ms or 0) + dt
+	if b.ms >= 60000 then
+		b.ms = 0
+		found()
+	end
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f32",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f32_desc" } } end,
+	on_enable = function() end,
+	on_disable = function()
+		if dig then stop_digging() end
+		if base and base.attack then
+			let_go()
+			quiet_again()
+		end
+	end,
+	save = function(t) t.base, t.ruins = base, ruins end,
+	load = function(t)
+		t = type(t) == "table" and t or {}
+		base = type(t.base) == "table" and t.base.x and t.base.id and type(t.base.walls) == "table" and t.base or nil
+		ruins = type(t.ruins) == "table" and t.ruins or {}
+		dig, last_t, bound, attackers, urge_t = nil, nil, false, {}, 0
+	end,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 1000, tick)
+	RegisterScriptCallback("on_enemy_eval", function(obj, enemy, flags)
+		if next(attackers) and obj and enemy and flags and attackers[obj:id()] and enemy:id() == 0 and zm_core.enabled(FID) then flags.override, flags.result = true, true end
+	end)
+	RegisterScriptCallback("actor_on_net_destroy", function() last_t, bound, dig = nil, false, nil end)
+end

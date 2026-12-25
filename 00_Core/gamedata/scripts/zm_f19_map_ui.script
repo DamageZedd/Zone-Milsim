@@ -66,7 +66,7 @@ function ZmF19Map:__init() super()
 	self.place = xml:InitTextWnd("title", self)
 	put(self.place, self.sx, 46, MARGIN * self.r, 22)
 	self.rows = {}
-	for i = 1, #TOOLS + 16 do
+	for i = 1, #TOOLS + 20 do
 		self.rows[i] = { back = xml:InitStatic("fill", self), txt = xml:InitTextWnd("item", self) }
 	end
 	self.note = xml:InitTextWnd("note", self)
@@ -215,6 +215,12 @@ function ZmF19Map:DrawMarks(mx, my)
 		self:Line(x - 12 * r, y, x, y - 12, 2, RED) ; self:Line(x, y - 12, x + 12 * r, y, 2, RED) ; self:Line(x + 12 * r, y, x, y + 12, 2, RED) ; self:Line(x, y + 12, x - 12 * r, y, 2, RED)
 		self:Number(x + 16 * r, y - 8, gt("post") .. "  " .. M().grid(post.x, post.z))
 	end
+	local camp = zm_core.enabled("f32") and zm_f32_base.current()
+	if camp and camp.level == level.name() then              -- the forward base: a flag on its pole
+		local x, y = self:ToScreen(camp.x, camp.z)
+		self:Line(x, y, x, y - 20, 2, RED) ; self:Line(x, y - 20, x + 14 * r, y - 20, 2, RED) ; self:Line(x + 14 * r, y - 20, x + 14 * r, y - 11, 2, RED) ; self:Line(x + 14 * r, y - 11, x, y - 11, 2, RED)
+		self:Number(x + 18 * r, y - 22, gt("base") .. "  " .. M().grid(camp.x, camp.z))
+	end
 	local o = M().E.orders()
 	local tx, tz
 	if o then tx, tz = o.target() end
@@ -281,6 +287,15 @@ function ZmF19Map:DrawSide(mx, my)
 	if post then
 		if post.wave == 0 then row(gt("hold_now"), "holdnow", false) end
 		row(gt("hold_off"), "holdoff", false)
+	end
+	local F = zm_core.enabled("f32") and zm_f32_base
+	if F and F.current() then
+		y = y + 12
+		row(fmt(gt("base_state"), F.state_text()), "base", false)
+		row(F.stock_text(), "base", false)
+		if F.can_order() then row(gt("base_order"), "baseorder", false) end
+		if F.can_pack() then row(gt("base_pack"), "basepack", false) end
+		y = y + 12
 	end
 	row(gt("tool_wipe"), "wipe", false)
 	for i = n + 1, #self.rows do self.rows[i].back:Show(false) ; self.rows[i].txt:Show(false) ; self.rows[i].act = nil end
@@ -428,6 +443,9 @@ function ZmF19Map:Press(act)
 	elseif act == "raidoff" then zm_f29_raid.call_off()
 	elseif act == "holdnow" then zm_f30_hold.begin_now()
 	elseif act == "holdoff" then zm_f30_hold.give_up()
+	elseif act == "base" then return
+	elseif act == "baseorder" then zm_f32_base.order()
+	elseif act == "basepack" then zm_f32_base.pack()
 	elseif act == "ask" then M().E.orders().ask()
 	elseif act:match("^s%d") then M().choose(tonumber(act:sub(2)))
 	else M().set_tool(act) end

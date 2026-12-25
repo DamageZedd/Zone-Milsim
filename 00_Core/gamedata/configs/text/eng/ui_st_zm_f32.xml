@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f32_radio">
+		<text>Base radio</text>
+	</string>
+	<string id="ui_st_zm_f32_radio_descr">
+		<text>A field radio for a base, 11 kg with its battery. Set it up on open ground, out of sight and not beside a camp. It brings supplies for money, and the bearers come to it. Whoever is hostile and near will find it sooner or later.</text>
+	</string>
+	<string id="ui_st_zm_f32_bags">
+		<text>Empty sandbags</text>
+	</string>
+	<string id="ui_st_zm_f32_bags_descr">
+		<text>A bundle of empty sandbags and a folding spade. Filled beside a base radio they make a wall of 1.7 metres, cover for one who kneels. Twenty seconds of digging, less with companions around you.</text>
+	</string>
+	<string id="ui_st_zm_f32_set_radio">
+		<text>Set up the base here</text>
+	</string>
+	<string id="ui_st_zm_f32_lay">
+		<text>Fill and lay here</text>
+	</string>
+	<string id="ui_st_zm_f32_tip">
+		<text>Take ammunition and bandages</text>
+	</string>
+	<string id="ui_st_zm_f32_one_only">
+		<text>You have a base already. Pack it up first.</text>
+	</string>
+	<string id="ui_st_zm_f32_not_here">
+		<text>Not here: no open ground, or a camp is too near.</text>
+	</string>
+	<string id="ui_st_zm_f32_foes">
+		<text>Not with the enemy this near.</text>
+	</string>
+	<string id="ui_st_zm_f32_no_ground">
+		<text>No ground for it here.</text>
+	</string>
+	<string id="ui_st_zm_f32_set">
+		<text>The base is up. Lay sandbags, order supplies on the paper map.</text>
+	</string>
+	<string id="ui_st_zm_f32_too_far">
+		<text>Too far from the base radio.</text>
+	</string>
+	<string id="ui_st_zm_f32_enough">
+		<text>Eight walls are enough.</text>
+	</string>
+	<string id="ui_st_zm_f32_digging">
+		<text>Filling sandbags: %d seconds. Stay here.</text>
+	</string>
+	<string id="ui_st_zm_f32_stopped">
+		<text>You stopped digging.</text>
+	</string>
+	<string id="ui_st_zm_f32_laid">
+		<text>The sandbags are laid.</text>
+	</string>
+	<string id="ui_st_zm_f32_packed">
+		<text>The base is packed up.</text>
+	</string>
+	<string id="ui_st_zm_f32_no_money">
+		<text>You cannot pay for that.</text>
+	</string>
+	<string id="ui_st_zm_f32_ordered">
+		<text>Base, this is supply. On our way, 45 minutes.</text>
+	</string>
+	<string id="ui_st_zm_f32_too_hot">
+		<text>Supply: enemies at your base. We wait.</text>
+	</string>
+	<string id="ui_st_zm_f32_delivered">
+		<text>Supply: the load is at your base.</text>
+	</string>
+	<string id="ui_st_zm_f32_empty">
+		<text>Nothing there. Order supplies on the paper map.</text>
+	</string>
+	<string id="ui_st_zm_f32_no_gun">
+		<text>Take the gun into your hands that you want rounds for.</text>
+	</string>
+	<string id="ui_st_zm_f32_taken">
+		<text>Rounds and bandages taken. %d left.</text>
+	</string>
+	<string id="ui_st_zm_f32_quiet">
+		<text>quiet</text>
+	</string>
+	<string id="ui_st_zm_f32_noticed">
+		<text>noticed</text>
+	</string>
+	<string id="ui_st_zm_f32_found">
+		<text>found</text>
+	</string>
+	<string id="ui_st_zm_f32_stock">
+		<text>Supplies: %d of 8</text>
+	</string>
+	<string id="ui_st_zm_f32_stock_order">
+		<text>Supplies: %d of 8, more on the way</text>
+	</string>
+	<string id="ui_st_zm_f32_scouted">
+		<text>Somebody has been looking at our base.</text>
+	</string>
+	<string id="ui_st_zm_f32_attacked">
+		<text>The base is found! They will be there in five minutes.</text>
+	</string>
+	<string id="ui_st_zm_f32_they_come">
+		<text>They have found the base. They are coming!</text>
+	</string>
+	<string id="ui_st_zm_f32_at_radio">
+		<text>They are at the base radio!</text>
+	</string>
+	<string id="ui_st_zm_f32_lost">
+		<text>The base is lost.</text>
+	</string>
+	<string id="ui_st_zm_f32_held">
+		<text>They give up. The base is yours.</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f32">
+		<text>F32 Forward Base</text>
+	</string>
+	<string id="ui_mcm_zm_f32_desc">
+		<text>Set up a base radio on open ground and lay sandbags around it. Order supplies on the paper map and take ammunition and bandages at the radio. Hostile squads nearby find the base in time and come for the radio. Radio and sandbags are sold by traders.</text>
+	</string>
+</string_table>
