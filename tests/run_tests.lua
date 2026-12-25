@@ -2,7 +2,7 @@
 local H = dofile((arg[0]:match("^(.*)[/\\]") or ".") .. "/harness.lua")
 local test, eq, ok = H.test, H.eq, H.ok
 
-local IDS = { "f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20", "f21" }
+local IDS = { "f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20", "f21", "f22" }
 
 local function boot(mcm_values)
 	H.set_mcm(mcm_values)
@@ -17,10 +17,10 @@ local function first_update(core)
 end
 
 -- ------------------------------------------------------------ Task 1
-test("registry lists 21 features in order", function()
+test("registry lists 22 features in order", function()
 	local core = boot()
 	local f = core.features()
-	eq(#f, 21, "count")
+	eq(#f, 22, "count")
 	for i, id in ipairs(IDS) do eq(f[i].id, id, "order " .. i) end
 	ok(f[1].module == "zm_f01_downed", "module name")
 end)
@@ -288,7 +288,7 @@ test("MCM tree shape and hints, no ui_mcm.get during build", function()
 	local mcm = H.load_script("zm_mcm")
 	local tree = mcm.on_mcm_load()
 	eq(tree.id, "zm")
-	eq(#tree.gr, 22)
+	eq(#tree.gr, 23)
 	eq(tree.gr[1].id, "core")
 	for i, id in ipairs(IDS) do
 		local g = tree.gr[i + 1]

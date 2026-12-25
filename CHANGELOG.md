@@ -16,6 +16,8 @@ All notable changes to **Zone Milsim** are documented in this file.
 ### Added: map and compass, casualty evacuation, observation post
 - **Map and compass (F19):** a paper map with a 100 m grid that does not know where you are. Look at a landmark, open the map (`M`), click the landmark: a line leads back to you, two lines cross where you stand. Marks, distances, mortar targets by map. The PDA no longer shows your own position (option).
 - **Casualty evacuation (F20):** a companion who goes down twice in a short time cannot walk any more. Drag him to the pickup named by grid reference, mark it with smoke and hold it until the bearers are there.
+- **Squad orders by map (F22):** click a place on the paper map and your companions go there, take post and report; one part covers while the other moves.
+- **Weapons come back** after dragging or being revived, also with mods that put empty hands into their place (Wearable Devices).
 - **Keeping still (F21):** crouch or lie flat without moving and you are noticed much later; a companion beside you reports what he sees.
 
 ### Added: Milsim Boot Camp

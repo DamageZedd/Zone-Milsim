@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f22_too_far">
+		<text>They cannot hear you. You need a tactical radio.</text>
+	</string>
+	<string id="ui_st_zm_f22_nobody">
+		<text>Nobody is there who could go.</text>
+	</string>
+	<string id="ui_st_zm_f22_no_way">
+		<text>There is no way to that place.</text>
+	</string>
+	<string id="ui_st_zm_f22_moving">
+		<text>Understood, moving.</text>
+	</string>
+	<string id="ui_st_zm_f22_coming">
+		<text>Coming back to you.</text>
+	</string>
+	<string id="ui_st_zm_f22_there">
+		<text>In position.</text>
+	</string>
+	<string id="ui_st_zm_f22_all_there">
+		<text>Everybody in position.</text>
+	</string>
+	<string id="ui_st_zm_f22_stuck">
+		<text>We don't get any further. Holding here.</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f22">
+		<text>F22 Squad Orders by Map</text>
+	</string>
+	<string id="ui_mcm_zm_f22_desc">
+		<text>With the paper map open choose Squad: go there and click a place. Your companions go there, take post and report. Squad: follow me calls them back. Out of earshot you need a radio.</text>
+	</string>
+</string_table>

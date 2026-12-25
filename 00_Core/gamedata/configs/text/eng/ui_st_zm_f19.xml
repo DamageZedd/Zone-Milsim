@@ -75,4 +75,16 @@
 	<string id="ui_mcm_zm_f19_pda_position_desc">
 		<text>Off: the arrow with your own position is taken off the PDA's map.</text>
 	</string>
+	<string id="ui_st_zm_f19_tool_squad">
+		<text>Squad: go there</text>
+	</string>
+	<string id="ui_st_zm_f19_tool_follow">
+		<text>Squad: follow me</text>
+	</string>
+	<string id="ui_st_zm_f19_squad">
+		<text>Squad</text>
+	</string>
+	<string id="ui_st_zm_f19_do_squad">
+		<text>Click the place. Your companions go there, spread out and take post.</text>
+	</string>
 </string_table>

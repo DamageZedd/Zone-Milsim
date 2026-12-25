@@ -235,6 +235,10 @@ A companion who goes down twice in a short time cannot walk any more. The radio 
 
 Lie flat, lamp off, do not move for half a minute: enemies need about three times as long to notice you. A companion beside you quietly tells you bearing, distance and number of those he sees. Put it on the map.
 
+### 3.16 Squad orders by map (F22)
+
+Open the map, choose **Squad: go there** and click a place with a view of the enemy. When they report *In position*, move yourself. **Squad: follow me** calls them back. Out of earshot you need the radio.
+
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
 1. **Range it:** look through the **Vector 21** and press the **fire key**. If it moves, hold the key and follow it. The range goes to the Kestrel and the Nomad.

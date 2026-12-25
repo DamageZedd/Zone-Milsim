@@ -52,6 +52,7 @@ docs/features/fNN.md                                                        [fea
 | f19 | `zm_f19_map.script`, `zm_f19_map_ui.script` | `ui_st_zm_f19.xml` | `docs/features/f19.md` |
 | f20 | `zm_f20_evac.script` | `ui_st_zm_f20.xml` | `docs/features/f20.md` |
 | f21 | `zm_f21_still.script` | `ui_st_zm_f21.xml` | `docs/features/f21.md` |
+| f22 | `zm_f22_orders.script` | `ui_st_zm_f22.xml` | `docs/features/f22.md` |
 
 **A feature `fNN` may create/edit only** (under `00_Core/gamedata/` unless noted):
 

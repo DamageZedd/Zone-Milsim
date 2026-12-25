@@ -153,4 +153,10 @@
 	<string id="ui_mcm_zm_core_f21_enabled_desc">
 		<text>Harder to see while you do not move; a companion keeps watch.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f22_enabled">
+		<text>F22 Squad orders by map</text>
+	</string>
+	<string id="ui_mcm_zm_core_f22_enabled_desc">
+		<text>Send your companions to a place on the paper map.</text>
+	</string>
 </string_table>

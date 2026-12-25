@@ -42,6 +42,10 @@ test("f19: a mortar target from the map needs the radio; marks are kept in the s
 	local M, w = map() ; M.open() ; M.set_tool("fire") ; eq(M.click(5, 6, 1), nil) ; w.radio = true ; M.click(5, 6, 1) ; eq(w.fired[1][2], 6) ; ok(not M.is_open())
 	M.open() ; M.click(1, 2, 1) ; local t = {} ; M.zm_feature.save(t) ; M.zm_feature.load({}) ; eq(#M.list(), 0) ; M.zm_feature.load(t) ; eq(#M.list(), 1) ; rawset(_G, "zm_f19_map_ui", nil)
 end)
+test("f19: squad orders from the map leave one mark", function()
+	local M, w = map() ; local sent = {} ; M.open() ; M.set_tool("squad") ; eq(M.click(5, 6, 1), nil) ; M.E.squad = function() return { send = function(x, z) sent[#sent + 1] = { x, z } M.squad_mark(x, z) end, follow = function() M.squad_mark(nil) end } end
+	M.click(5, 6, 1) ; ok(not M.is_open()) ; M.open() ; M.set_tool("squad") ; M.click(50, 60, 1) ; eq(#sent, 2) ; eq(#M.list(), 1) ; eq(M.list()[1].x, 50) ; M.open() ; M.call_back() ; eq(#M.list(), 0) ; ok(not M.is_open()) ; rawset(_G, "zm_f19_map_ui", nil)
+end)
 test("f19: every sheet lies the right way round", function()
 	local M = map() ; local n = 0 ; for k, s in pairs(M.SHEETS) do n = n + 1 ; ok(s[4] > s[2] and s[5] > s[3], k) end ; eq(n, 26) ; rawset(_G, "zm_f19_map_ui", nil)
 end)

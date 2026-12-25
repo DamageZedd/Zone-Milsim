@@ -39,6 +39,7 @@ FEATURES = {
 	{ id = "f19", module = "zm_f19_map" },
 	{ id = "f20", module = "zm_f20_evac" },
 	{ id = "f21", module = "zm_f21_still" },
+	{ id = "f22", module = "zm_f22_orders" },
 }
 
 LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }

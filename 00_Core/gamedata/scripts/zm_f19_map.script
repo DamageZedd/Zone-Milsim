@@ -71,6 +71,8 @@ function E.fire(x, z)                    -- nil: no radio, or F14 is off
 	return function() zm_f14_fires.call_at(x, z) end
 end
 
+function E.squad() return zm_core.enabled("f22") and zm_f22_orders.ready() and zm_f22_orders or nil end
+
 local sights = {}                  -- newest first: { az, r = metres or nil, t }
 local marks = {}                   -- [level] = { { k = "line"|"cross"|"way", x, z, az, r, x2, z2 } }
 local given = false
@@ -98,7 +100,7 @@ local function add(m)
 end
 
 local function off(m, x, z)               -- how far (x, z) is from a mark
-	if m.k == "cross" then return way(x, z, m.x, m.z) end
+	if m.k == "cross" or m.k == "squad" then return way(x, z, m.x, m.z) end
 	local x2, z2 = m.x2, m.z2
 	if m.k == "line" then x2, z2 = line_end(m) end
 	local dx, dz = x2 - m.x, z2 - m.z
@@ -112,6 +114,13 @@ function sight_list() return sights end
 function state() return tool, chosen, first end
 function choose(i) if sights[i] then tool, chosen, first = "line", i, nil end end
 function set_tool(t) tool, first = t, nil end
+
+-- Where the squad was sent (F22): one mark, gone when they follow again.
+function squad_mark(x, z)
+	local l = list()
+	for i = #l, 1, -1 do if l[i].k == "squad" then table.remove(l, i) end end
+	if x then add({ k = "squad", x = x, z = z }) end
+end
 
 -- A click on the paper; reach = how many metres off the rubber still takes a mark. Returns what was done.
 function click(x, z, reach)
@@ -132,6 +141,11 @@ function click(x, z, reach)
 		end
 		if not best then return nil end
 		table.remove(l, best)
+	elseif tool == "squad" then
+		local s = E.squad()
+		if not s then return nil end
+		close()
+		s.send(x, z)
 	elseif tool == "fire" then
 		local f = E.fire(x, z)
 		if not f then return nil end
@@ -142,6 +156,13 @@ function click(x, z, reach)
 end
 function wipe() marks[E.level()] = nil end
 function can_fire() return E.fire(0, 0) ~= nil end
+function can_order() return E.squad() ~= nil end
+function call_back()
+	local s = E.squad()
+	if not s then return end
+	close()
+	s.follow()
+end
 
 local function note(s)
 	for i = #sights, 1, -1 do if sights[i].az == s.az and sights[i].r == s.r then table.remove(sights, i) end end

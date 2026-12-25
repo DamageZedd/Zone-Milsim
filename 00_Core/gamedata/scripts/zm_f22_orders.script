@@ -1,0 +1,176 @@
+--[[
+	Zone Milsim - F22 Squad orders by map (zm_f22_orders)
+	Point at a place on the paper map (F19): the companions go there, spread out, take post and report. "Follow me" calls
+	them back. They must hear you, or you need the radio. So one part of the squad can cover while the other moves.
+	Design: docs/features/f22.md
+--]]
+
+local FID = "f22"
+local THERE_M, LATE_MS = 5, 120000
+local FAR_OFF_M = 8                        -- how far from the click a place to stand may be
+local SPREAD = { { 0, 0 }, { 4, 0 }, { -4, 0 }, { 0, 4 }, { 0, -4 }, { 7, 4 }, { -7, 4 }, { 7, -4 }, { -7, -4 } }
+local HEIGHTS = { 0, 3, -3, 6, -6, 10, -10, 15, -15, 22, -22, 30, -30 }
+
+local floor, sqrt = math.floor, math.sqrt
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f22_" .. id) end
+function E.me() local p = db.actor:position() return p.x, p.y, p.z end
+function E.radio() return db.actor:object("zm_f07_radio") ~= nil end
+function E.voice() return tonumber(zm_core.cfg("f07", "voice_m")) or 60 end
+function E.npc(id) return level.object_by_id(id) end
+function E.pos(o) local p = o:position() return p.x, p.y, p.z end
+function E.name(o) return o:character_name() end
+function E.say(name, text) actor_menu.set_msg(1, name and name .. ": " .. text or text, 5) end
+function E.squad()                         -- companions who can walk
+	local t = {}
+	for _, id in ipairs(zm_core.get_companions()) do
+		local o = level.object_by_id(id)
+		if o and o:alive() and not zm_core.is_npc_downed(id) and not zm_f01_camp.is_away(id) then t[#t + 1] = id end
+	end
+	return t
+end
+-- A place to stand at (x, z), looked for from height y up and down: vertex, x, z; nil when there is none near.
+function E.vertex(o, x, y, z)
+	local best, bx, bz, bd
+	for _, h in ipairs(HEIGHTS) do
+		local v = level.vertex_id(vector():set(x, y + h, z))
+		if v < 16777215 and o:accessible(v) then
+			local p = level.vertex_position(v)
+			local d = sqrt((p.x - x) ^ 2 + (p.z - z) ^ 2)
+			if d < FAR_OFF_M and (not bd or d < bd - 0.5) then best, bx, bz, bd = v, p.x, p.z, d end
+		end
+	end
+	return best, bx, bz
+end
+-- GAMMA's companion mod (Useful Idiots) takes a move order while they wait; the base game's behaviour only while they follow.
+function E.other_mod() return rawget(_G, "idiots_ui") ~= nil end
+function E.go(o, v)
+	local st = db.storage[o:id()]
+	local b = st and st.beh
+	if not b then return false end
+	if E.other_mod() then
+		axr_companions.set_companion_to_wait_state(o)
+		b.movePoint = v
+	else axr_companions.set_companion_to_follow_state(o) end
+	b.rally_lvid = v
+	save_var(o, "fight_from_point", v)
+	return true
+end
+function E.again(o, v)                     -- the base game forgets the place when its behaviour changes
+	local st = db.storage[o:id()]
+	if not E.other_mod() and st and st.beh then st.beh.rally_lvid = v end
+end
+function E.stay(o) axr_companions.set_companion_to_wait_state(o) end
+function E.follow(o)
+	axr_companions.set_companion_to_follow_state(o)
+	local st = db.storage[o:id()]
+	if st and st.beh then st.beh.rally_lvid, st.beh.movePoint = nil, nil end
+	save_var(o, "fight_from_point", nil)
+end
+function E.mark(x, z) zm_f19_map.squad_mark(x, z) end
+
+local orders = {}                  -- [id] = { v, x, z, t }
+local count, speaker = 0, nil
+
+function current() return orders end
+function ready() return #E.squad() > 0 end
+
+local function hearing()
+	local list, deaf = {}, 0
+	local x, _, z = E.me()
+	local reach = E.radio() and 5000 or E.voice()
+	for _, id in ipairs(E.squad()) do
+		local a, _, c = E.pos(E.npc(id))
+		if (a - x) ^ 2 + (c - z) ^ 2 <= reach * reach then list[#list + 1] = id else deaf = deaf + 1 end
+	end
+	if #list == 0 then E.say(nil, E.gt(deaf > 0 and "too_far" or "nobody")) end
+	return list
+end
+
+function send(x, z)
+	local list = hearing()
+	if #list == 0 then return false end
+	local _, y = E.me()
+	local taken, sent = {}, 0
+	orders, speaker = {}, nil
+	for _, id in ipairs(list) do
+		local o = E.npc(id)
+		for _, s in ipairs(SPREAD) do
+			local v, vx, vz = E.vertex(o, x + s[1], y, z + s[2])
+			if v and not taken[v] then
+				taken[v] = true
+				if E.go(o, v) then
+					orders[id] = { v = v, x = vx, z = vz, t = E.now() }
+					sent, speaker = sent + 1, speaker or E.name(o)
+				end
+				break
+			end
+		end
+	end
+	count = sent
+	if sent == 0 then
+		E.say(E.name(E.npc(list[1])), E.gt("no_way"))
+		return false
+	end
+	E.mark(x, z)
+	E.say(speaker, E.gt("moving"))
+	zm_core.emit("f22_move", x, z, sent)
+	return true
+end
+
+function follow()
+	local list = hearing()
+	if #list == 0 then return false end
+	orders = {}
+	for _, id in ipairs(list) do E.follow(E.npc(id)) end
+	E.mark(nil)
+	E.say(E.name(E.npc(list[1])), E.gt("coming"))
+	zm_core.emit("f22_follow")
+	return true
+end
+
+function tick(now)
+	if next(orders) == nil then return end
+	local late = false
+	for id, r in pairs(orders) do
+		local o = E.npc(id)
+		if not o or not o:alive() or zm_core.is_npc_downed(id) then orders[id] = nil
+		else
+			local x, _, z = E.pos(o)
+			if (x - r.x) ^ 2 + (z - r.z) ^ 2 < THERE_M ^ 2 then
+				E.stay(o)
+				orders[id] = nil
+			elseif now - r.t > LATE_MS then
+				E.stay(o)
+				orders[id] = nil
+				late = true
+			else E.again(o, r.v) end
+		end
+	end
+	if late then E.say(speaker, E.gt("stuck"))
+	elseif next(orders) == nil then
+		E.say(speaker, E.gt(count > 1 and "all_there" or "there"))
+		zm_core.emit("f22_there")
+	end
+end
+
+local function reset() orders, speaker = {}, nil end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f22",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f22_desc" } } end,
+	on_enable = function() end,
+	on_disable = reset,
+	save = function() end,
+	load = reset,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 500, tick)
+	RegisterScriptCallback("actor_on_net_destroy", reset)
+end
