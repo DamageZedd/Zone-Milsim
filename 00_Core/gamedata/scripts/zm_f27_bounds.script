@@ -1,0 +1,144 @@
+--[[
+	Zone Milsim - F27 Fire and movement (zm_f27_bounds)
+	One part fires, the other moves. Hold the order key (F07): "cover me", the squad stays and fires where you look while
+	you run. Hold it again: "move up", now you fire and they go past you towards the enemy; once there they cover again by
+	themselves. Whoever is under fire keeps his head down and notices less (F08), so moving without covering fire is
+	what gets people hit. A tap of the key stays the plain order to suppress.
+	Design: docs/features/f27.md
+--]]
+
+local FID = "f27"
+local AHEAD_M = 14                         -- they go this far past you
+local AIM_M = 40                           -- a foe this near to where you looked is what they fire at
+local AGAIN_MS = 10000                     -- the order to fire is renewed this often
+local QUIET_MS, CALL_MS = 5000, 12000      -- without covering fire so long they ask for it, not oftener than
+local LEFT_M = 90                          -- you are gone this far: they come after you
+
+local sqrt = math.sqrt
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f27_" .. id) end
+function E.me() local p = db.actor:position() return p.x, p.y, p.z end
+function E.looking()                       -- where you look: a point, or 100 m ahead when that is sky
+	local q = zm_f07_callouts.look_point()
+	if q then return q.x, q.y, q.z end
+	local p, d = db.actor:position(), device().cam_dir
+	return p.x + d.x * 100, p.y, p.z + d.z * 100
+end
+function E.hearing() return zm_f22_orders.hearing() end
+function E.place(id) local o = level.object_by_id(id) if o then local p = o:position() return p.x, p.z end end
+function E.name(id) local o = level.object_by_id(id) return o and o:character_name() or "?" end
+function E.say(id, text) actor_menu.set_msg(1, (id and E.name(id) .. ": " or "") .. text, 4) end
+function E.stay(id) local o = level.object_by_id(id) if o then zm_f22_orders.E.stay(o) end end
+function E.foes() return zm_f21_still.E.foes() end       -- { id, x, y, z }
+function E.engaged(ids)                    -- does one of them have an enemy?
+	for _, id in ipairs(ids) do local o = level.object_by_id(id) if o and o:best_enemy() then return true end end
+	return false
+end
+function E.suppress(x, y, z) zm_f07_callouts.order_suppressive_fire({ x = x, y = y, z = z }, true) end
+function E.pinned(id) return zm_core.enabled("f08") and zm_f08_suppression.pinned(id) end
+function E.send(x, z) return zm_f22_orders.send(x, z, "bounding") end
+function E.on_the_way() return next(zm_f22_orders.current()) ~= nil end
+function E.follow() zm_f22_orders.follow() end
+
+local phase = nil                  -- "base": they cover, "move": they go
+local aim = nil                    -- { x, y, z }: what is fired at
+local who = {}                     -- ids that heard it
+local fire_t, shot_t, call_t = 0, 0, 0
+local ours = false                 -- an order of F22 that comes from here
+
+function current() return phase, aim end
+
+-- The foe nearest to where you look, else the place itself.
+function pick(x, y, z)
+	local best, d
+	for _, f in ipairs(E.foes()) do
+		local r = sqrt((f.x - x) ^ 2 + (f.z - z) ^ 2)
+		if r < AIM_M and (not d or r < d) then best, d = f, r end
+	end
+	return best and { x = best.x, y = best.y, z = best.z } or { x = x, y = y, z = z }
+end
+
+local function cover(now, words)
+	phase, fire_t = "base", now
+	for _, id in ipairs(who) do E.stay(id) end
+	E.suppress(aim.x, aim.y, aim.z)
+	E.say(who[1], E.gt(words))
+	zm_core.emit("f27_cover", #who)
+end
+
+local function move_up(now)
+	local x, _, z = E.me()
+	local dx, dz = aim.x - x, aim.z - z
+	local l = math.max(1, sqrt(dx * dx + dz * dz))
+	local far = math.min(AHEAD_M, math.max(0, l - 25))      -- not into their arms
+	ours = true
+	local ok = E.send(x + dx / l * far, z + dz / l * far)
+	ours = false
+	if not ok then return end
+	phase, shot_t, call_t = "move", now, now
+	zm_core.emit("f27_move", #who)
+end
+
+-- The order key was held.
+function switch()
+	local list, now = E.hearing(), E.now()
+	if #list == 0 then return false end                      -- F22 says why
+	who = list
+	aim = pick(E.looking())
+	if phase == "base" then move_up(now) else cover(now, "covering") end
+	return true
+end
+
+local function done() phase, aim, who = nil, nil, {} end
+
+local function anyone_pinned()
+	for _, f in ipairs(E.foes()) do if E.pinned(f.id) then return true end end
+	return false
+end
+
+function tick(now)
+	if not phase then return end
+	local x, _, z = E.me()
+	local px, pz = E.place(who[1])
+	if not px then return done() end
+	if phase == "base" then
+		if (px - x) ^ 2 + (pz - z) ^ 2 > LEFT_M ^ 2 then
+			done()
+			return E.follow()
+		end
+		if now - fire_t >= AGAIN_MS and E.engaged(who) then
+			fire_t = now
+			aim = pick(aim.x, aim.y, aim.z)
+			E.suppress(aim.x, aim.y, aim.z)
+		end
+		return
+	end
+	if not E.on_the_way() then return cover(now, "your_turn") end
+	if now - shot_t >= QUIET_MS and now - call_t >= CALL_MS and #E.foes() > 0 and not anyone_pinned() then
+		call_t = now
+		E.say(who[1], E.gt("need_fire"))
+		zm_core.emit("f27_need_fire")
+	end
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f27",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f27_desc" } } end,
+	on_enable = function() end,
+	on_disable = done,
+	save = function() end,
+	load = done,
+}
+
+function on_game_start()
+	zm_core.tick(FID, 500, tick)
+	zm_core.on("f22_move", function() if not ours then done() end end, FID)       -- another order counts
+	zm_core.on("f22_follow", done, FID)
+	zm_core.on("f16_report", function() if phase then done() ; E.follow() end end, FID)      -- the fight is over
+	RegisterScriptCallback("actor_on_weapon_fired", function() shot_t = E.now() end)
+	RegisterScriptCallback("actor_on_net_destroy", done)
+end

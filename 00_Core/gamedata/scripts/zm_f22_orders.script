@@ -78,7 +78,7 @@ local count, speaker = 0, nil
 function current() return orders end
 function ready() return #E.squad() > 0 end
 
-local function hearing()
+function hearing()
 	local list, deaf = {}, 0
 	local x, _, z = E.me()
 	local reach = E.radio() and 5000 or E.voice()

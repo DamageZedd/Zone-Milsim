@@ -183,4 +183,10 @@
 	<string id="ui_mcm_zm_core_f26_enabled_desc">
 		<text>Question wounded enemies; what they know goes on the map.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f27_enabled">
+		<text>F27 Fire and movement</text>
+	</string>
+	<string id="ui_mcm_zm_core_f27_enabled_desc">
+		<text>Hold the order key: the squad covers while you move, then you cover while they move.</text>
+	</string>
 </string_table>

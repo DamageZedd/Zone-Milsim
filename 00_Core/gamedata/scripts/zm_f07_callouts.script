@@ -342,7 +342,10 @@ local function point_out(npc, list, enemies, now)
 	end
 end
 
-function order_suppressive_fire(target_pos)
+function look_point() return looked_at(db.actor) end
+
+-- quiet: no answer (F27 renews its order this way)
+function order_suppressive_fire(target_pos, quiet)
 	if not zm_core.enabled(FID) then return 0 end
 	local actor = db and db.actor
 	if not actor then return 0 end
@@ -373,7 +376,8 @@ function order_suppressive_fire(target_pos)
 	local name = (responder and safe(responder, "character_name")) or "Squad"
 	local msg = tr("ui_st_zm_f07_suppress_ack")
 	if msg == "ui_st_zm_f07_suppress_ack" then msg = "Suppressing target area!" end
-	if type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
+	if quiet then                                      -- nothing is said
+	elseif type(actor_menu) == "table" and type(actor_menu.set_msg) == "function" then
 		pcall(actor_menu.set_msg, 1, name .. ": " .. msg, 4)
 	elseif type(actor.give_game_news) == "function" then
 		pcall(actor.give_game_news, actor, name, msg, "ui_inGame2_PD_Lider", 0, 4000)
@@ -505,12 +509,25 @@ end
 -- True while a hit of yours is being called: no correction of the impact on top of it.
 function calls_hit(target_id) return cfg("call_hits") and zm_core.enabled(FID) and watched[tonumber(target_id) or -1] ~= nil end
 
+local held_t = nil
 local function on_key_press(dik)
 	if not zm_core.enabled(FID) then return end
 	if dik == tonumber(cfg("key_suppress") or DEFAULT_KEY_SUPPRESS) then
 		if zm_core.enabled("f14") and zm_f14_fires.call() then return end      -- through the Vector 21 the order goes to the mortar crew
-		order_suppressive_fire()
+		if not zm_core.enabled("f27") then return order_suppressive_fire() end
+		held_t = zm_core.now()                             -- a tap: suppress; held: fire and movement (F27)
 	end
+end
+local HOLD_MS = 400
+local function on_key_release(dik)
+	if not held_t or dik ~= tonumber(cfg("key_suppress") or DEFAULT_KEY_SUPPRESS) then return end
+	held_t = nil
+	order_suppressive_fire()
+end
+local function watch_key(now)
+	if not held_t or now - held_t < HOLD_MS then return end
+	held_t = nil
+	zm_f27_bounds.switch()
 end
 
 -- ------------------------------------------------------------- contract
@@ -563,6 +580,8 @@ local function on_net_destroy() dots, watched, targets = {}, {}, {} end
 function on_game_start()
 	RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
 	RegisterScriptCallback("on_key_press", on_key_press)
+	RegisterScriptCallback("on_key_release", on_key_release)
+	zm_core.tick(FID, 50, watch_key)
 	RegisterScriptCallback("bullet_on_impact", on_bullet_impact)
 	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)
 	zm_core.tick(FID, 100, judge_hits)

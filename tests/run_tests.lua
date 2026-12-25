@@ -2,7 +2,7 @@
 local H = dofile((arg[0]:match("^(.*)[/\\]") or ".") .. "/harness.lua")
 local test, eq, ok = H.test, H.eq, H.ok
 
-local IDS = { "f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20", "f21", "f22", "f23", "f24", "f25", "f26" }
+local IDS = { "f01","f02","f03","f04","f05","f06","f07","f08","f09","f10","f11","f12","f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20", "f21", "f22", "f23", "f24", "f25", "f26", "f27" }
 
 local function boot(mcm_values)
 	H.set_mcm(mcm_values)
@@ -17,7 +17,7 @@ local function first_update(core)
 end
 
 -- ------------------------------------------------------------ Task 1
-test("registry lists 26 features in order", function()
+test("registry lists 27 features in order", function()
 	local core = boot()
 	local f = core.features()
 	eq(#f, #IDS, "count")

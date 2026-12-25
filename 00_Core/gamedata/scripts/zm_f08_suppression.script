@@ -199,7 +199,7 @@ end
 local function suppress_npc(id, now)
 	local dur = (cfg("npc_cover_s") or 15) * 1000
 	local c = covered[id]
-	if c then c.until_ms = now + dur return end
+	if c then c.until_ms, c.hit_ms = now + dur, now return end
 	if cover_n >= MAX_COVER or type(load_var) ~= "function" then return end
 	local obj = level.object_by_id(id)
 	if not obj or zm_core.is_companion(id) then return end
@@ -207,9 +207,27 @@ local function suppress_npc(id, now)
 	local vid = safe(obj, "level_vertex_id")
 	if not vid then return end
 	save_var(obj, "fight_from_point", vid)
-	covered[id] = { vid = vid, until_ms = now + dur }
+	covered[id] = { vid = vid, until_ms = now + dur, hit_ms = now }
 	cover_n = cover_n + 1
 	zm_core.dbg(FID, "npc %s seeks cover", tostring(id))
+end
+
+-- Under fire just now: his head is down, and he notices less of what moves.
+local PINNED_MS, PINNED_EYE = 6000, 0.4
+function pinned(id, now)
+	local c = covered[id]
+	return c ~= nil and (c.hit_ms or 0) > (now or zm_core.now()) - PINNED_MS
+end
+local eye = nil
+local function wrap_eyes()
+	local m = visual_memory_manager
+	if eye or type(m) ~= "table" or type(m.get_visible_value) ~= "function" then return end
+	eye = m.get_visible_value
+	m.get_visible_value = function(npc, who, ...)
+		local v = eye(npc, who, ...)
+		if cover_n > 0 and type(v) == "number" and v > 0 and npc and zm_core.enabled(FID) and pinned(npc:id()) then return v * PINNED_EYE end
+		return v
+	end
 end
 
 -- Clears our var if the NPC is online; false = offline, try again later.
@@ -420,6 +438,7 @@ zm_feature = {
 	end,
 
 	on_enable = function()
+		wrap_eyes()
 		zm_core.dbg(FID, "enabled (Dynamic Suppression %s)", other_blur_present() and "found" or "absent")
 	end,
 

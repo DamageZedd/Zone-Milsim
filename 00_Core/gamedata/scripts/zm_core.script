@@ -44,6 +44,7 @@ FEATURES = {
 	{ id = "f24", module = "zm_f24_orders" },
 	{ id = "f25", module = "zm_f25_pouches" },
 	{ id = "f26", module = "zm_f26_prisoners" },
+	{ id = "f27", module = "zm_f27_bounds" },
 }
 
 LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }

@@ -33,4 +33,7 @@
 	<string id="ui_st_zm_f22_falling_back">
 		<text>Falling back to the rally point!</text>
 	</string>
+	<string id="ui_st_zm_f22_bounding">
+		<text>Moving! Cover us!</text>
+	</string>
 </string_table>

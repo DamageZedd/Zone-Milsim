@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f27_covering">
+		<text>Covering you. Go!</text>
+	</string>
+	<string id="ui_st_zm_f27_your_turn">
+		<text>In position, covering. Your turn!</text>
+	</string>
+	<string id="ui_st_zm_f27_need_fire">
+		<text>We need covering fire!</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f27">
+		<text>F27 Fire and Movement</text>
+	</string>
+	<string id="ui_mcm_zm_f27_desc">
+		<text>Hold the key for the suppressive fire order. First the squad stays and fires where you look while you move. Hold it again and they move up past you while you fire. Enemies under fire notice less. A tap stays the order to suppress. When the fight is over they come back to you.</text>
+	</string>
+</string_table>
