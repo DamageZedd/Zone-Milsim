@@ -5,13 +5,12 @@ ignoring it costs something, and it needs no pile of new keys.
 
 ## Next, best first
 
-Built since: call for fire, smoke that hides, final exercise, after-action report, people in the camp, obstacle course, pulse, data book, map and compass, casualty evacuation, keeping still, squad orders by map, trip flare.
+Built since: call for fire, smoke that hides, final exercise, after-action report, people in the camp, obstacle course, pulse, data book, map and compass, casualty evacuation, keeping still, squad orders by map, trip flare, mission orders, vest and pack, prisoners, lesson list, cold hands.
 
-1. **Orders.** A mission sheet before a job: task, enemy, own people, grid references, signal for falling back. Kept at the map.
-2. **Ammunition by weight and pouch.** Reloading from the vest is quick, from the pack it takes a pause behind cover.
-3. **Prisoners.** A wounded enemy can be searched and questioned; what he knows goes on the map as a cross.
+1. **Handing prisoners over.** Bring a prisoner to a camp of your side for money and a longer report.
+2. **Radio net.** Call signs and short set messages between you, the squad, the mortar and the bearers.
+3. **Night kit.** Chemical lights to mark a cleared room, a casualty or the way back.
 
 ## Small
 
-- The camp's lessons as a list in the menu.
-- Cold and wet hands: slower at the dials in a storm without gloves.
+- Lessons for mission orders, vest and pack, and prisoners.

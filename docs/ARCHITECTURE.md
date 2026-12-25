@@ -54,6 +54,9 @@ docs/features/fNN.md                                                        [fea
 | f21 | `zm_f21_still.script` | `ui_st_zm_f21.xml` | `docs/features/f21.md` |
 | f22 | `zm_f22_orders.script` | `ui_st_zm_f22.xml` | `docs/features/f22.md` |
 | f23 | `zm_f23_tripflare.script` | `ui_st_zm_f23.xml` | `docs/features/f23.md` |
+| f24 | `zm_f24_orders.script` | `ui_st_zm_f24.xml` | `docs/features/f24.md` |
+| f25 | `zm_f25_pouches.script` | `ui_st_zm_f25.xml` | `docs/features/f25.md` |
+| f26 | `zm_f26_prisoners.script` | `ui_st_zm_f26.xml` | `docs/features/f26.md` |
 
 **A feature `fNN` may create/edit only** (under `00_Core/gamedata/` unless noted):
 

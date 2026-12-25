@@ -26,6 +26,16 @@ function E.back(yes)               -- is there a game to go back to? Not its nam
 	c:w_value("zm_bootcamp", "back", yes and 1 or 0)
 	c:save()
 end
+function E.next(id)                        -- the lesson chosen in the menu; read once
+	local c = axr_main.config
+	if id == nil then
+		id = c:r_value("zm_bootcamp", "next", 0)
+		if not id or id == "" or id == "-" then return nil end
+		c:w_value("zm_bootcamp", "next", "-")
+	else c:w_value("zm_bootcamp", "next", id) end
+	c:save()
+	return id
+end
 function E.last_save()
 	local l = getFS():file_list_open_ex("$game_saves$", bit_or(FS.FS_ListFiles, FS.FS_RootOnly), "*" .. EXT)
 	l:Sort(FS.FS_sort_by_modif_down)
@@ -74,6 +84,18 @@ function enter()
 	return true
 end
 
+-- A lesson out of the list: at once in the camp, else as soon as the camp is up.
+function lesson(id)
+	if E.in_camp() then
+		E.exec("main_menu off")
+		E.unpause()
+		zm_bootcamp_course.go(id)
+		return true
+	end
+	E.next(id)
+	return enter()
+end
+
 -- Leaves the camp for a save, or for the main menu when there is none to go back to.
 function leave(name)
 	name = name or E.back() and SAVE
@@ -114,15 +136,8 @@ end
 
 -- ----------------------------------------------------------------- the button
 local function on_menu(menu)
-	menu.zm_box = CUIMessageBoxEx()
-	menu:Register(menu.zm_box, "zm_camp_box")
 	menu:AddCallback("btn_zm_camp", ui_events.BUTTON_CLICKED, function()
-		menu.zm_box:InitMessageBox("message_box_yes_no")
-		menu.zm_box:SetText(E.text(E.in_camp() and "ask_leave" or E.in_game() and "ask_save" or "ask_enter"))
-		menu.zm_box:ShowDialog(true)
-	end, menu)
-	menu:AddCallback("zm_camp_box", ui_events.MESSAGE_BOX_YES_CLICKED, function()
-		if E.in_camp() then leave() else enter() end
+		zm_bootcamp_list.show()
 	end, menu)
 end
 

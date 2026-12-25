@@ -243,6 +243,18 @@ Open the map, choose **Squad: go there** and click a place with a view of the en
 
 Look across the path you want to close and choose **Set it here** on the flare. The wire runs left and right of it, three metres each way. Put it 40 to 60 m out: the light shows them and leaves you in the dark.
 
+### 3.18 Mission orders (F24)
+
+Open the map and choose **Orders**. Read who is there and how old the report is. Mark a **Rally point** where you leave cover: the order now gives distance and bearing to the target. If it goes wrong throw smoke at your own feet, and the squad falls back to that point while you leave under the smoke.
+
+### 3.19 Vest and pack (F25)
+
+Count your reloads. When *Last magazine in the vest* appears, get behind cover before the next one, or draw the pistol: it has its own pouches. Between two fights stay where you are for half a minute and the vest is full again.
+
+### 3.20 Prisoners (F26)
+
+Look at the body of a wounded enemy to dress his wound, then at his head to question him. A bandage buys the truth. Without it check what he says before you walk there.
+
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
 1. **Range it:** look through the **Vector 21** and press the **fire key**. If it moves, hold the key and follow it. The range goes to the Kestrel and the Nomad.

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f24_h_situation">
+		<text>Situation</text>
+	</string>
+	<string id="ui_st_zm_f24_h_mission">
+		<text>Mission</text>
+	</string>
+	<string id="ui_st_zm_f24_h_execution">
+		<text>Execution</text>
+	</string>
+	<string id="ui_st_zm_f24_h_support">
+		<text>Support</text>
+	</string>
+	<string id="ui_st_zm_f24_h_signal">
+		<text>Signal</text>
+	</string>
+	<string id="ui_st_zm_f24_mutants">
+		<text>Mutants</text>
+	</string>
+	<string id="ui_st_zm_f24_heads">
+		<text>%s %d to %d</text>
+	</string>
+	<string id="ui_st_zm_f24_enemy">
+		<text>Enemy: %s</text>
+	</string>
+	<string id="ui_st_zm_f24_enemy_unknown">
+		<text>Enemy: nothing known</text>
+	</string>
+	<string id="ui_st_zm_f24_reported">
+		<text>Reported at %s, %d hours ago</text>
+	</string>
+	<string id="ui_st_zm_f24_own">
+		<text>Own: you and %d companions</text>
+	</string>
+	<string id="ui_st_zm_f24_target">
+		<text>Target: grid %s, %s</text>
+	</string>
+	<string id="ui_st_zm_f24_target_unknown">
+		<text>Target: place not known</text>
+	</string>
+	<string id="ui_st_zm_f24_way">
+		<text>From the rally point: %d m, bearing %03d</text>
+	</string>
+	<string id="ui_st_zm_f24_no_rally">
+		<text>Choose Rally point and mark where you start from. Distance and bearing to the target follow.</text>
+	</string>
+	<string id="ui_st_zm_f24_elsewhere">
+		<text>The target is on another sheet. Go there first.</text>
+	</string>
+	<string id="ui_st_zm_f24_mortar_ready">
+		<text>Mortar: ready</text>
+	</string>
+	<string id="ui_st_zm_f24_mortar_later">
+		<text>Mortar: no rounds left, later again</text>
+	</string>
+	<string id="ui_st_zm_f24_mortar_no_radio">
+		<text>Mortar: you need a tactical radio</text>
+	</string>
+	<string id="ui_st_zm_f24_evac">
+		<text>Evacuation: bearers, by radio</text>
+	</string>
+	<string id="ui_st_zm_f24_no_support">
+		<text>None</text>
+	</string>
+	<string id="ui_st_zm_f24_signal">
+		<text>Smoke at your feet in a fight: the squad falls back to grid %s</text>
+	</string>
+	<string id="ui_st_zm_f24_no_signal">
+		<text>No rally point: the squad has nowhere to fall back to</text>
+	</string>
+	<string id="ui_st_zm_f24_t_done">
+		<text>Mission accomplished</text>
+	</string>
+	<string id="ui_st_zm_f24_t_failed">
+		<text>Mission failed</text>
+	</string>
+	<string id="ui_st_zm_f24_d_time">
+		<text>Time: %d h %02d min</text>
+	</string>
+	<string id="ui_st_zm_f24_d_fights">
+		<text>Fights: %d, rounds fired: %d, hits: %d</text>
+	</string>
+	<string id="ui_st_zm_f24_d_kills">
+		<text>Enemies down: %d, by the squad: %d</text>
+	</string>
+	<string id="ui_st_zm_f24_d_downs">
+		<text>You went down: %d</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f24">
+		<text>F24 Mission Orders</text>
+	</string>
+	<string id="ui_mcm_zm_f24_desc">
+		<text>Open the paper map and choose Orders: every job you have taken is written as an order with enemy, target grid, support and signal. Mark a rally point; smoke at your feet in a fight sends your squad back there.</text>
+	</string>
+</string_table>

@@ -87,4 +87,31 @@
 	<string id="ui_st_zm_f19_do_squad">
 		<text>Click the place. Your companions go there, spread out and take post.</text>
 	</string>
+	<string id="ui_st_zm_f19_tool_rally">
+		<text>Rally point</text>
+	</string>
+	<string id="ui_st_zm_f19_do_rally">
+		<text>Click the place where your squad gathers when it falls back.</text>
+	</string>
+	<string id="ui_st_zm_f19_rally">
+		<text>Rally</text>
+	</string>
+	<string id="ui_st_zm_f19_tool_back">
+		<text>Squad: fall back</text>
+	</string>
+	<string id="ui_st_zm_f19_target">
+		<text>Target</text>
+	</string>
+	<string id="ui_st_zm_f19_orders">
+		<text>Orders (%d)</text>
+	</string>
+	<string id="ui_st_zm_f19_ask">
+		<text>Radio: new report</text>
+	</string>
+	<string id="ui_st_zm_f19_order">
+		<text>ORDER</text>
+	</string>
+	<string id="ui_st_zm_f19_order_list">
+		<text>JOBS   x: on this sheet</text>
+	</string>
 </string_table>

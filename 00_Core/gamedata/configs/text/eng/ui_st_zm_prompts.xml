@@ -90,4 +90,13 @@
 	<string id="ui_st_zm_prompt_revive">
 		<text>Revive</text>
 	</string>
+	<string id="ui_st_zm_prompt_prisoner">
+		<text>Wounded enemy</text>
+	</string>
+	<string id="ui_st_zm_prompt_deed_ask">
+		<text>Question him</text>
+	</string>
+	<string id="ui_st_zm_prompt_deed_aid">
+		<text>Dress his wound</text>
+	</string>
 </string_table>

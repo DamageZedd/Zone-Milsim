@@ -426,4 +426,19 @@
 	<string id="ui_st_zm_camp_drill_map">
 		<text>Go to grid %s</text>
 	</string>
+	<string id="ui_st_zm_camp_leave">
+		<text>Leave the camp</text>
+	</string>
+	<string id="ui_st_zm_camp_no_lesson">
+		<text>Go to the camp without a lesson</text>
+	</string>
+	<string id="ui_st_zm_camp_list_in">
+		<text>Choose a lesson. Esc: back.</text>
+	</string>
+	<string id="ui_st_zm_camp_list_out">
+		<text>Choose a lesson. Esc: back.</text>
+	</string>
+	<string id="ui_st_zm_camp_list_save">
+		<text>Your game is saved first. Leaving the camp brings you back to it. Esc: stay.</text>
+	</string>
 </string_table>

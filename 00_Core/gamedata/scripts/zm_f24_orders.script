@@ -1,0 +1,256 @@
+--[[
+	Zone Milsim - F24 Mission orders (zm_f24_orders)
+	The jobs you have taken, written as an order of five paragraphs and kept at the paper map (F19): situation, mission,
+	execution, support, signal. The enemy's place and strength are a report with a time on it: it gets old, the radio
+	brings a new one. A rally point on the map gives distance and bearing to the target; smoke at your feet during a
+	fight is the signal to fall back there. When the job is done a page sums it up.
+	The game's own tasks are only read, never changed. Design: docs/features/f24.md
+--]]
+
+local FID = "f24"
+local AROUND_M = 150                       -- others this near the target belong to the report
+local AGAIN_H = 2                          -- game hours between two reports over the radio
+local SIGNAL_M, SIGNAL_AGAIN_MS = 15, 60000
+local TITLE_LEN = 90
+
+local floor, ceil, max = math.floor, math.ceil, math.max
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f24_" .. id) end
+function E.tr(s) return game.translate_string(s) end
+function E.hours() return game.get_game_time():diffSec(level.get_start_time()) / 3600 end
+function E.clock() return fmt("%02d:%02d", level.get_time_hours(), level.get_time_minutes()) end
+function E.random() return math.random() end
+function E.level() return level.name() end
+function E.radio() return db.actor:object("zm_f07_radio") ~= nil end
+function E.squad() return #zm_f22_orders.E.squad() end      -- who is here and can walk
+function E.me() local p = db.actor:position() return p.x, p.z end
+function E.msg(id) actor_menu.set_msg(1, E.gt(id), 5) end
+function E.mortar()                        -- "ready", "later", "no_radio" or nil
+	if not zm_core.enabled("f14") then return nil end
+	if not zm_f14_fires.E.radio() then return "no_radio" end
+	return zm_f14_fires.cooldown() > 0 and "later" or "ready"
+end
+function E.evac() return zm_core.enabled("f20") and zm_f20_evac.holds ~= nil end
+function E.fighting() return zm_f16_report.current() ~= nil end
+function E.casualty() for id in pairs(zm_core.downed_npcs()) do if zm_f20_evac.holds(id) then return true end end return false end
+function E.send(x, z) return zm_core.enabled("f22") and zm_f22_orders.ready() and zm_f22_orders.send(x, z, "falling_back") end
+function E.page(title, lines) zm_f16_report.E.show(title, lines) end
+function E.rally() return zm_f19_map.rally() end
+-- The jobs that run: { id, title, target = id of an object or nil }
+function E.tasks()
+	local t = {}
+	for id, k in pairs(task_manager.get_task_manager().task_info) do
+		if k.stage ~= 255 and k.status ~= "completed" and k.status ~= "fail" and db.actor:get_task(id, true) then
+			local n = tonumber(k.current_target)
+			t[#t + 1] = { id = id, title = k.current_title, target = n and n > 0 and n < 65535 and n or nil }
+		end
+	end
+	return t
+end
+function E.outcome(id)                     -- of a job that ran a moment ago: "done", "failed"
+	local k = task_manager.get_task_manager().task_info[id]
+	local is = k and (k.last_check_task or k.status)
+	return is == "fail" and "failed" or "done"
+end
+local function level_of(s) return alife():level_name(game_graph():vertex(s.m_game_vertex_id):level_id()) end
+local function hostile(comm)
+	return comm ~= nil and (comm:find("^monster") ~= nil or comm == "zombied" or game_relations.is_factions_enemies(comm, get_actor_true_community()))
+end
+-- What is at the target: { x, z, level, who = { [community] = heads } }; only enemies are counted.
+function E.look(id)
+	local s = alife_object(id)
+	if not s then return nil end
+	if s.group_id and s.group_id < 65535 then s = alife_object(s.group_id) or s end
+	local r = { x = s.position.x, z = s.position.z, level = level_of(s), who = {} }
+	for sid in pairs(SIMBOARD.squads or {}) do
+		local q = alife_object(sid)
+		local comm = q and q.player_id
+		if comm and q.position and hostile(comm) and (q.id == s.id or (q.position.x - r.x) ^ 2 + (q.position.z - r.z) ^ 2 < AROUND_M ^ 2) and level_of(q) == r.level then
+			if comm:find("^monster") then comm = "monster" end
+			r.who[comm] = (r.who[comm] or 0) + max(1, q:npc_count())
+		end
+	end
+	return r
+end
+function E.who(comm) return comm == "monster" and E.gt("mutants") or E.tr("st_faction_" .. comm) end
+
+local briefs = {}                  -- [task id] = the order as it was written down
+local LIST = "list"
+local shown = nil                  -- task id of the sheet in hand, or LIST
+local signal_t = -SIGNAL_AGAIN_MS
+
+function clean(s)                          -- colours, line breaks and long texts out of the game's titles
+	s = tostring(s or ""):gsub("%%c%[[^%]]*%]", ""):gsub("\\n", " "):gsub("%s+", " "):gsub("^%s", ""):gsub("%s$", "")
+	return #s > TITLE_LEN and s:sub(1, TITLE_LEN):gsub("%s%S*$", "") .. " ..." or s
+end
+
+-- Heads as somebody would report them who saw them from afar.
+function range_of(n, k)
+	local lo, hi = max(1, floor(n * (0.6 + 0.3 * k))), ceil(n * (1.1 + 0.4 * k))
+	return lo, max(lo + 1, hi)
+end
+
+local function report(b, target)
+	local r = target and E.look(target)
+	b.t, b.clock = E.hours(), E.clock()
+	if not r then b.x, b.z, b.level, b.who = nil, nil, nil, nil return end
+	b.x, b.z, b.level, b.who = r.x, r.z, r.level, {}
+	for comm, n in pairs(r.who) do
+		local lo, hi = range_of(n, E.random())
+		b.who[#b.who + 1] = { comm = comm, lo = lo, hi = hi }
+	end
+	table.sort(b.who, function(p, q) return p.hi > q.hi or p.hi == q.hi and p.comm < q.comm end)
+end
+
+local function find(id) for _, k in ipairs(E.tasks()) do if k.id == id then return k end end end
+local function brief(k)
+	local b = briefs[k.id]
+	if not b then
+		b = { start = E.hours(), shots = 0, hits = 0, kills = 0, squad = 0, downs = 0, fights = 0 }
+		briefs[k.id] = b
+		report(b, k.target)
+	end
+	b.title, b.target = clean(E.tr(k.title or "")), k.target
+	return b
+end
+
+-- Jobs on this level first, then by title.
+function list()
+	local t, here = E.tasks(), E.level()
+	for _, k in ipairs(t) do k.b = brief(k) end
+	table.sort(t, function(p, q)
+		local a, b = p.b.level == here, q.b.level == here
+		if a ~= b then return a end
+		if p.b.title ~= q.b.title then return p.b.title < q.b.title end
+		return p.id < q.id
+	end)
+	return t
+end
+function count() return #E.tasks() end
+
+-- The row in the margin: the list of jobs, from a sheet back to the list, then away. One job alone needs no list.
+function turn()
+	local t = list()
+	if shown == LIST or #t == 0 then shown = nil
+	elseif #t == 1 then shown = not shown and t[1].id or nil
+	else shown = LIST end
+	return shown
+end
+function pick(id) if find(id) then shown = id end return shown end
+function listing() return shown == LIST end
+function put_away() shown = nil end
+function sheet() return shown and briefs[shown] or nil end
+
+function can_ask()
+	local b = sheet()
+	return b ~= nil and b.target ~= nil and E.radio() and E.hours() - b.t >= AGAIN_H
+end
+function ask()                             -- a new report over the radio
+	if not can_ask() then return false end
+	report(sheet(), sheet().target)
+	return true
+end
+
+-- The target of the sheet in hand, when it is on this map.
+function target()
+	local b = sheet()
+	if b and b.x and b.level == E.level() then return b.x, b.z end
+end
+
+-- The five paragraphs: { heading, text } each.
+function paragraphs(b)
+	local out, gt = {}, E.gt
+	local function add(id, ...) out[#out + 1] = { gt("h_" .. id), table.concat({ ... }, "\\n") } end
+	local enemy = {}
+	for _, w in ipairs(b.who or {}) do enemy[#enemy + 1] = fmt(gt("heads"), E.who(w.comm), w.lo, w.hi) end
+	add("situation",
+		#enemy > 0 and fmt(gt("enemy"), table.concat(enemy, ", ")) or gt("enemy_unknown"),
+		fmt(gt("reported"), b.clock or "--:--", floor(max(0, E.hours() - b.t) + 0.5)),
+		fmt(gt("own"), E.squad()))
+	local where = b.x and fmt(gt("target"), zm_f19_map.grid(b.x, b.z), E.tr(b.level)) or gt("target_unknown")
+	add("mission", b.title, where)
+	local x, z = E.rally()
+	local here = b.x and b.level == E.level()
+	if x and here then
+		local d, az = zm_f19_map.way(x, z, b.x, b.z)
+		add("execution", fmt(gt("way"), floor(d / 10 + 0.5) * 10, floor(az + 0.5) % 360))
+	else add("execution", gt(b.x and not here and "elsewhere" or "no_rally")) end
+	local s, m = {}, E.mortar()
+	if m then s[#s + 1] = gt("mortar_" .. m) end
+	if E.evac() then s[#s + 1] = gt("evac") end
+	add("support", #s > 0 and table.concat(s, "\\n") or gt("no_support"))
+	add("signal", x and fmt(gt("signal"), zm_f19_map.grid(x, z)) or gt("no_signal"))
+	return out
+end
+
+-- Smoke at your feet in a fight, a rally point on the map: the squad falls back to it.
+function smoke(p)
+	local x, z = E.rally()
+	local now = E.now()
+	if not x or now - signal_t < SIGNAL_AGAIN_MS or not E.fighting() or E.casualty() then return false end
+	local mx, mz = E.me()
+	if (p.x - mx) ^ 2 + (p.z - mz) ^ 2 > SIGNAL_M ^ 2 then return false end
+	if not E.send(x, z) then return false end
+	signal_t = now
+	zm_core.emit("f24_fall_back", x, z)
+	return true
+end
+
+local function fought(f)
+	for _, b in pairs(briefs) do
+		b.fights = b.fights + 1
+		for _, k in ipairs({ "shots", "hits", "kills", "squad", "downs" }) do b[k] = b[k] + (f[k] or 0) end
+	end
+end
+
+-- A job has ended: what it took.
+local function debrief(id, b)
+	local gt, h = E.gt, max(0, E.hours() - b.start)
+	local t = { b.title, fmt(gt("d_time"), floor(h), floor(h % 1 * 60)) }
+	if b.fights > 0 then
+		t[#t + 1] = fmt(gt("d_fights"), b.fights, b.shots, b.hits)
+		t[#t + 1] = fmt(gt("d_kills"), b.kills, b.squad)
+		if b.downs > 0 then t[#t + 1] = fmt(gt("d_downs"), b.downs) end
+	end
+	E.page(gt("t_" .. E.outcome(id)), t)
+	zm_core.emit("f24_debrief", id)
+end
+function watch()
+	local runs = {}
+	for _, k in ipairs(E.tasks()) do
+		runs[k.id] = true
+		brief(k)
+	end
+	for id, b in pairs(briefs) do
+		if runs[id] then b.gone = nil
+		elseif not b.gone then b.gone = true      -- looked for twice: right after loading the list may not be there yet
+		else
+			briefs[id] = nil
+			if shown == id then shown = nil end
+			debrief(id, b)
+		end
+	end
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f24",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f24_desc" } } end,
+	on_enable = function() end,
+	on_disable = function() shown = nil end,
+	save = function(t) t.briefs = briefs end,
+	load = function(t)
+		briefs, shown, signal_t = type(t) == "table" and type(t.briefs) == "table" and t.briefs or {}, nil, -SIGNAL_AGAIN_MS
+	end,
+}
+
+function on_game_start()
+	zm_core.on("f15_smoke", smoke, FID)
+	zm_core.on("f16_report", fought, FID)
+	zm_core.tick(FID, 5000, watch)
+	RegisterScriptCallback("actor_on_net_destroy", function() shown = nil end)
+end

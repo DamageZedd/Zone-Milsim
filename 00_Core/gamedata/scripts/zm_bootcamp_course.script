@@ -62,6 +62,15 @@ function E.only(want) zm_bootcamp_range.only(want) end
 function E.busy() return not (db.actor and db.actor:alive()) or zm_prompts.E.menu_open() end
 function E.best(id) return axr_main.config:r_value("zm_bootcamp", id, 2) end
 function E.save_best(id, s) axr_main.config:w_value("zm_bootcamp", id, s) ; axr_main.config:save() end
+function E.move(x, z)
+	local p = db.actor:position()
+	local v = level.vertex_id(vector():set(x, 0.1, z))
+	if v < 16777215 then
+		local q = level.vertex_position(v)
+		if (q.x - x) ^ 2 + (q.z - z) ^ 2 < 25 then x, z = q.x, q.z end
+	end
+	db.actor:set_actor_position(vector():set(x, math.max(0.1, p.y), z))
+end
 function E.random(a, b) return math.random(a, b) end
 
 -- people and places of lessons 4 to 9
@@ -679,17 +688,43 @@ local function advance(now)
 	if r == true or type(r) == "number" and r >= (s.need or 1) then run.passed = now ; run.took[run.i] = (now - run.t) / 1000 end
 end
 
+-- All lessons by their number: { id, name, n, best }
+function lessons()
+	local all = {}
+	for i, s in ipairs(STATIONS) do
+		local name = E.gt("st_" .. s.id)
+		all[i] = { id = s.id, name = name, n = tonumber(name:match("^%d+")) or i, best = tonumber(E.best(s.id)) }
+	end
+	table.sort(all, function(a, b) return a.n < b.n end)
+	return all
+end
+
+-- A lesson out of the menu: to its board, then it begins.
+local wanted = nil                 -- { id, t }
+function go(id)
+	if not station(id) then return false end
+	stop()
+	wanted = { id = id }
+	return true
+end
+local function bring(now)
+	if not wanted.t then
+		wanted.t = now
+		local s = station(wanted.id)
+		E.move(s.x, s.z)
+	elseif now - wanted.t > 1500 then
+		local id = wanted.id
+		wanted = nil
+		start(id)
+	end
+end
+
 -- By the flag hangs the list of best times.
 local FLAG = { -76, 35 }
 local function times()
-	local t, row, all = {}, nil, {}
-	for i, s in ipairs(STATIONS) do
-		local name = E.gt("st_" .. s.id)
-		all[i] = { id = s.id, name = name, n = tonumber(name:match("^%d+")) or i }
-	end
-	table.sort(all, function(a, b) return a.n < b.n end)
-	for _, s in ipairs(all) do
-		local b = tonumber(E.best(s.id))
+	local t, row = {}, nil
+	for _, s in ipairs(lessons()) do
+		local b = s.best
 		local e = fmt("%s  %s", s.name, b and fmt("%.1f s", b) or E.gt("no_time"))
 		if row then t[#t + 1] = row .. "        " .. e ; row = nil else row = e end
 	end
@@ -707,6 +742,7 @@ function tick(now)
 	for _, s in ipairs(STATIONS) do
 		if (s.x - x) ^ 2 + (s.z - z) ^ 2 < TALK_M ^ 2 then close_to = s end
 	end
+	if wanted then return bring(now) end
 	if run then advance(now) end
 end
 
@@ -824,6 +860,8 @@ function begin()
 	RegisterScriptCallback("actor_on_net_destroy", function() run, note, close_to, flying = nil, nil, nil, {} ; zm_bootcamp_ui.reset() end)
 	for _, n in ipairs({ "camp_hit", "vector21_lased", "f11_splash", "f11_weapon_trued", "contact_spotted", "f07_suppress_order", "suppressed", "camp_tag", "limb_treated",
 		"f14_corrected", "f14_effect", "f14_done", "npc_revived", "npc_died", "npc_bled_out", "f03_revived", "f12_mag_checked", "f13_comtac_vol_changed" }) do zm_core.on(n, function(...) event(n, ...) end, "core") end
+	local ok, id = pcall(zm_bootcamp_menu.E.next)
+	if ok and id then go(id) end
 	zm_core.tick("core", 100, function(now)
 		local ok, err = pcall(tick, now)
 		if not ok then zm_core.log("camp", "lesson stopped: %s", tostring(err)) ; pcall(stop) ; run = nil end

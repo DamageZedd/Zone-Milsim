@@ -165,4 +165,22 @@
 	<string id="ui_mcm_zm_core_f23_enabled_desc">
 		<text>A flare with a wire that lights up whoever walks into it.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f24_enabled">
+		<text>F24 Mission orders</text>
+	</string>
+	<string id="ui_mcm_zm_core_f24_enabled_desc">
+		<text>Your jobs as orders of five paragraphs at the paper map, with a rally point.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f25_enabled">
+		<text>F25 Vest and pack</text>
+	</string>
+	<string id="ui_mcm_zm_core_f25_enabled_desc">
+		<text>Quick reloads only as long as the pouches of your vest hold ammunition.</text>
+	</string>
+	<string id="ui_mcm_zm_core_f26_enabled">
+		<text>F26 Prisoners</text>
+	</string>
+	<string id="ui_mcm_zm_core_f26_enabled_desc">
+		<text>Question wounded enemies; what they know goes on the map.</text>
+	</string>
 </string_table>

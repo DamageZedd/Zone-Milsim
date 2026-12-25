@@ -29,6 +29,9 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 | **F21** | Keeping Still | Harder to see while you do not move; a companion keeps watch and reports. |
 | **F22** | Squad Orders by Map | Click a place on the paper map: your companions go there and take post. |
 | **F23** | Trip Flare | A wire across the path; whoever walks into it stands in white light. |
+| **F24** | Mission Orders | Your jobs as orders of five paragraphs at the paper map, with rally point and smoke as the signal to fall back. |
+| **F25** | Vest and Pack | Quick reloads as long as the pouches hold magazines; after that you dig in the pack. |
+| **F26** | Prisoners | Question wounded enemies; a dressed wound buys the truth. |
 
 ## Milsim Boot Camp
 

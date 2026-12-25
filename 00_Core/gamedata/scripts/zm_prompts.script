@@ -211,6 +211,17 @@ local function evac_line(id)
 	return m and m.line(id) or nil
 end
 
+-- An enemy who lies wounded (F26): his head to question him, his body to dress the wound.
+local function prisoner_of(o)
+	local P = zm_core.enabled("f26") and mod("zm_f26_prisoners")
+	local can = P and P.offers(o)
+	if not can then return nil end
+	local list = {}
+	if can.ask then list[1] = { limb = "head", state = "none", deed = "ask" } end
+	if can.aid then list[#list + 1] = { limb = "torso", state = "none", deed = "aid", n = can.aid } end
+	return list
+end
+
 -- A companion who is down gets up from one medkit, whichever limb it is used on.
 local function can_revive(o, d, reach)
 	local C = mod("zm_f01_camp")
@@ -231,6 +242,7 @@ local function look_at(id, target_id, cam, dir, here)
 	if not d or d > math.max(reach, tonumber(zm_core.cfg("f04", "range_m")) or 2) then return nil end
 	local list = {}
 	if d <= reach and zm_core.enabled("f02") and zm_core.cfg("f02", "limb_dots") ~= false and not E.is_enemy(o) then list = care_of(id) end
+	if E.is_enemy(o) then list = prisoner_of(o) or list end
 	local drag = zm_core.enabled("f04") and D().can_drag(o) == true
 	local revive = can_revive(o, d, reach)
 	if #list == 0 and not drag and not revive then return nil end
@@ -369,7 +381,11 @@ local function describe(t)
 	local e, job = body.sel, T().action()
 	local o = { state = e and e.state or "none" }
 	act = { kind = "body", id = body.id, drag = body.drag }
-	if e then
+	if e and e.deed then
+		act.deed = e.deed
+		o[1] = gt("prisoner")
+		o[2] = tap_text(gt("deed_" .. e.deed) .. (e.n and " (" .. e.n .. ")" or ""))
+	elseif e then
 		o[1] = gt("limb_" .. e.limb) .. " - " .. gt("wound_" .. e.wound)
 		if job and job.id == body.id then
 			act.busy, o.job = true, true
@@ -398,7 +414,7 @@ local function describe(t)
 	if body.drag then o[#o + 1] = hold_text(gt("drag")) end
 	if body.revive and not e and not act.treat and not act.busy then o[#o + 1] = gt("no_medkit") end
 	if not e then o[#o + 1] = evac_line(body.id) end
-	if not (act.treat or act.drag or act.busy) then act = nil end   -- nothing to offer: the key stays the game's
+	if not (act.deed or act.treat or act.drag or act.busy) then act = nil end   -- nothing to offer: the key stays the game's
 	text = o
 end
 
@@ -436,7 +452,8 @@ end
 local function tapped(p)
 	local a = p.a
 	if a.kind == "self" or a.busy then return end
-	if a.treat then treat(a) else give_back(p.dik) end
+	if a.deed then zm_f26_prisoners.start(a.id, a.deed)
+	elseif a.treat then treat(a) else give_back(p.dik) end
 end
 
 local function held(p)
@@ -507,11 +524,19 @@ local function fires_hint()
 end
 
 -- The line at the lower centre and, while treating, how far it is (0..1).
+local BUSY = { f25 = "zm_f25_pouches", f26 = "zm_f26_prisoners" }
 local function bottom(at_dot)
 	if act and act.kind == "drag" then return D().phase() ~= "release" and tap_text(gt("let_go")) or nil end
 	local job = T().action()
 	if job and job.id ~= 0 and not at_dot then
 		return game.translate_string("ui_st_zm_f02_kind_" .. job.kind), T().progress()
+	end
+	for id, name in pairs(BUSY) do                     -- digging in the pack, questioning
+		local m = zm_core.enabled(id) and mod(name)
+		if m and m.line then
+			local s, part = m.line()
+			if s then return s, part end
+		end
 	end
 	return hint and hint.text or fires_hint()
 end

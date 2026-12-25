@@ -1,0 +1,213 @@
+--[[
+	Zone Milsim - F25 Vest and pack (zm_f25_pouches)
+	Ammunition ready to hand is in the pouches of the vest, the rest is in the pack. Reloading out of the vest is as quick
+	as ever. With the pouches empty a reload means: weapon down, dig in the pack, some seconds without a gun. In a lull
+	the pouches are filled again by themselves while you stay where you are. The pistol has pouches of its own.
+	Nothing is moved in the inventory; only what the pouches hold is counted. Design: docs/features/f25.md
+--]]
+
+local FID = "f25"
+local RELOAD, IDLE = 7, 0
+local MAGS, MAGS_PISTOL, MAGS_BARE = 6, 3, 2       -- magazines the pouches hold; without an outfit: pockets
+local LOOSE, SHELLS, BELT = 40, 24, 75             -- rounds: small magazines, shotguns; from BELT on a magazine is a box
+local OPEN_MS, EACH_MS, TAKE = 2500, 1500, 2       -- digging: so long, for so many magazines
+local LULL_MS, FILL_MS, STILL_M = 20000, 4000, 0.6
+local UP_MS = 4000                         -- after digging the weapon has to be back by then
+local OUTFIT = 7
+
+local ceil, floor, max, min = math.ceil, math.floor, math.max, math.min
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f25_" .. id) end
+function E.say(text) actor_menu.set_msg(1, text, 4) end
+function E.ok() return rawget(_G, "magazines") == nil and not zm_bootcamp.here() end      -- a magazine mod has its own rules
+function E.actor() return db.actor ~= nil and db.actor:alive() and not zm_core.is_actor_downed() end
+function E.pos() local p = db.actor:position() return p.x, p.z end
+function E.outfit() return db.actor:item_in_slot(OUTFIT) ~= nil end
+function E.dragging() return zm_core.enabled("f04") and zm_f04_drag.is_dragging() end
+function E.aiming(w) return zm_f05_zeroing.is_aiming(w) end
+function E.away(on) zm_core.weapon_away(on) end
+function E.sound(id) utils_obj.play_sound(id) end
+function E.stop_reload(w) w:switch_state(IDLE) end
+function E.reload() local dik = bind_to_dik(key_bindings.kWPN_RELOAD) level.press_action(dik) level.release_action(dik) end
+function E.weapon()
+	local w = db.actor:active_item()
+	return w and IsWeapon(w) and not IsMelee(w) and w or nil
+end
+function E.state(w) return w:get_state() end
+function E.rounds(w) return w:get_ammo_in_magazine() end
+function E.carried(w) return math.max(0, w:get_ammo_total() - w:get_ammo_in_magazine()) end      -- the total counts the weapon too
+function E.grenades(w) return w:weapon_in_grenade_mode() end
+function E.jammed(w)
+	local ok, is = pcall(function() return w:cast_Weapon():IsMisfire() end)
+	if ok and is == true then return true end
+	local J = rawget(_G, "arti_jamming")
+	return J ~= nil and type(J.get_jammed) == "function" and J.get_jammed(w:id()) == true
+end
+local facts = {}                   -- [section] = { group, tube, pistol, shotgun }
+function E.facts(w)
+	local s = w:section()
+	if not facts[s] then
+		local list = str_explode(ini_sys:r_string_ex(s, "ammo_class") or "", ",")
+		local tri = ini_sys:r_string_ex(s, "tri_state_reload")
+		local kind = ini_sys:r_string_ex(s, "kind") or ""
+		facts[s] = { group = list[1] ~= "" and list[1] or nil, tube = tri ~= nil and tri ~= "off" and tri ~= "false", pistol = kind == "w_pistol", shotgun = kind == "w_shotgun" }
+	end
+	return facts[s]
+end
+function E.size(w) return w:cast_Weapon():GetAmmoMagSize() end
+
+local vest = {}                    -- [ammunition] = rounds in the pouches
+local last = nil                   -- the weapon a moment ago: { id, n = rounds in it, state, grew }
+local dig = nil                    -- { t0, ms, id, group, take }
+local after = nil                  -- { id, t_end }: reload as soon as the weapon is up
+local calm_t, fill = 0, nil        -- the last shot or contact; { t, x, z, told }
+
+-- What the pouches hold of this weapon's ammunition.
+function capacity(f, size, outfit)
+	local n
+	if f.pistol then n = MAGS_PISTOL * size
+	elseif f.shotgun then n = SHELLS
+	elseif size >= BELT then n = 2 * size
+	elseif size <= 12 then n = max(LOOSE, 2 * size)
+	else n = MAGS * size end
+	return outfit and n or min(n, MAGS_BARE * max(size, f.shotgun and 6 or 5))
+end
+function content() return vest end
+
+local function left_text(f, size, n)
+	if n <= 0 then return E.gt("empty") end
+	if f.tube or size <= 5 then return n <= 2 * size and fmt(E.gt("rounds"), n) or nil end
+	local m = ceil(n / size)
+	return m == 1 and E.gt("last") or m == 2 and fmt(E.gt("mags"), m) or nil
+end
+
+local function finish(back)
+	if not dig then return end
+	dig = nil
+	if back then E.away(false) end
+end
+-- Breaking off: whoever goes down, drags somebody or reaches for the pistol keeps what the pouches had.
+function stop() finish(true) after = nil end
+
+local function start(w, f, size, spare, now)
+	local take = min(spare, TAKE * max(size, f.shotgun and 6 or 1))
+	dig = { t0 = now, ms = OPEN_MS + EACH_MS * TAKE, id = w:id(), group = f.group, take = take }
+	fill = nil
+	E.away(true)
+	E.sound("interface\\inv_open")
+	zm_core.emit("f25_dig", take)
+end
+
+-- The line on screen while digging, and how far it is.
+function line()
+	if not dig then return nil end
+	return E.gt("digging"), max(0, min(1, (E.now() - dig.t0) / dig.ms))
+end
+
+local function dug(now)
+	local d = dig
+	if now - d.t0 < d.ms then return end
+	vest[d.group] = (vest[d.group] or 0) + d.take
+	finish(true)
+	after = { id = d.id, t_end = now + UP_MS }
+end
+
+local function refill(w, f, size, cap, spare, now)
+	local x, z = E.pos()
+	if spare <= 0 or vest[f.group] >= cap or now - calm_t < LULL_MS or E.state(w) ~= IDLE or E.aiming(w) then fill = nil return end
+	if not fill or (fill.x - x) ^ 2 + (fill.z - z) ^ 2 > STILL_M ^ 2 then fill = { t = now, x = x, z = z } return end
+	if now - fill.t < FILL_MS then return end
+	fill.t = now
+	if not fill.told then
+		fill.told = true
+		E.say(E.gt("filling"))
+	end
+	local more = min(spare, max(size, 5), cap - vest[f.group])
+	vest[f.group] = vest[f.group] + more
+	E.sound("interface\\inv_properties")
+	if vest[f.group] >= cap or more >= spare then E.say(E.gt("full")) end
+end
+
+function tick(now)
+	if not E.actor() or E.dragging() or not E.ok() then
+		stop()
+		last = nil
+		return
+	end
+	if dig then return dug(now) end
+	local w = E.weapon()
+	if not w or E.grenades(w) then last, fill = nil, nil return end
+	local f, size, id = E.facts(w), E.size(w), w:id()
+	if not f.group or size < 1 then last = nil return end
+	local n, state, carried = E.rounds(w), E.state(w), E.carried(w)
+	local cap = capacity(f, size, E.outfit())
+	if not vest[f.group] then vest[f.group] = min(cap, carried) end        -- the first time it is all packed
+	if not last or last.id ~= id then last = { id = id, n = n, state = state } end
+	local grown = n - last.n
+	if grown > 0 then                                  -- loaded: out of the pouches
+		vest[f.group] = max(0, vest[f.group] - grown)
+		last.grew = true
+		local s = not (f.tube and state == RELOAD and vest[f.group] > 0) and carried > 0 and left_text(f, size, vest[f.group])
+		if s then E.say(s) end
+	end
+	vest[f.group] = min(vest[f.group], carried, cap)
+	last.n = n
+	if state == RELOAD and carried > 0 and vest[f.group] <= 0 and n < size and not E.jammed(w) then
+		if last.state ~= RELOAD then                   -- nothing left to take: put it off, dig first
+			E.stop_reload(w)
+			state = IDLE
+			start(w, f, size, carried, now)
+		elseif f.tube and last.grew then E.stop_reload(w) state = IDLE end      -- shell by shell: the pouch is empty now
+	end
+	if state ~= RELOAD then last.grew = nil end
+	last.state = state
+	if after and not dig then
+		if after.id ~= id or now >= after.t_end or state == RELOAD then after = nil
+		elseif state == IDLE then
+			after = nil
+			E.reload()
+		end
+	end
+	if not dig then refill(w, f, size, cap, carried - vest[f.group], now) end
+end
+
+local function busy() calm_t, fill = E.now(), nil end
+local WEAPON_KEYS = nil
+local function on_key(_, bind)
+	if not dig or not key_bindings then return end
+	if not WEAPON_KEYS then
+		WEAPON_KEYS = {}
+		for i = 1, 6 do local k = key_bindings["kWPN_" .. i] if k then WEAPON_KEYS[k] = true end end
+	end
+	if WEAPON_KEYS[bind] then stop() end               -- the pistol instead: the key goes on to the game
+end
+
+local function reset() dig, after, last, fill = nil, nil, nil, nil end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f25",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f25_desc" } } end,
+	on_enable = function() end,
+	on_disable = stop,
+	save = function(t) t.vest = vest end,
+	load = function(t)
+		reset()
+		vest = type(t) == "table" and type(t.vest) == "table" and t.vest or {}
+	end,
+}
+
+function on_game_start()
+	zm_core.on("actor_downed", stop, FID)
+	zm_core.on("contact_spotted", busy, FID)
+	zm_core.on("suppressed", busy, FID)
+	zm_core.tick(FID, 0, tick)
+	RegisterScriptCallback("actor_on_weapon_fired", busy)
+	RegisterScriptCallback("actor_on_hit_callback", function(n) if (tonumber(n) or 0) > 0 then busy() end end)
+	RegisterScriptCallback("on_before_key_press", on_key)
+	RegisterScriptCallback("actor_on_net_destroy", reset)
+end

@@ -90,7 +90,8 @@ local function hearing()
 	return list
 end
 
-function send(x, z)
+-- words: what they answer, "moving" when not given
+function send(x, z, words)
 	local list = hearing()
 	if #list == 0 then return false end
 	local _, y = E.me()
@@ -116,7 +117,7 @@ function send(x, z)
 		return false
 	end
 	E.mark(x, z)
-	E.say(speaker, E.gt("moving"))
+	E.say(speaker, E.gt(words or "moving"))
 	zm_core.emit("f22_move", x, z, sent)
 	return true
 end

@@ -30,6 +30,7 @@ local function boot(mcm)
 	rawset(_G, "zm_f05_zeroing", { zm_feature = { id = "f05", defaults = { key_turrets = 211 } }, can_dial = function(w) return w._scope == true end, is_aiming = function() return fx.aim == true end })
 	rawset(_G, "zm_f11_carry", { is_up = function() return fx.up end, held_section = function() return fx.up and "zm_kestrel" or nil end })
 	P = H.load_script("zm_prompts") ; P.on_game_start()
+	H.load_script("zm_f26_prisoners").offers = function() return fx.offers end ; zm_f26_prisoners.start = function(id, kind) fx.deed = kind .. id return true end
 	rawset(_G, "zm_prompts_ui", { show = function(on) fx.shown = on end })
 	local E = P.E
 	E.health = function() return db.actor.health end
@@ -189,6 +190,13 @@ T("a long press with nothing to hold for treats as well", function()
 	boot()
 	patient() ; wound(7, "leftleg", { bleed = 2 }) ; fx.items = { bandage = 1 } ; tick(100)
 	ok(down()) ; tick(400) ; eq(tri.action().kind, "bandage") ; up() ; eq(#fx.given, 0)
+end)
+
+T("a wounded enemy: look at his head to question him, at his body to dress the wound", function()
+	boot()
+	local n = patient({ drag = true, enemy = true }) ; fx.offers = { ask = true, aid = 2 } ; tick(200)
+	local b = P.get_body() ; ok(b and #b.list == 2) ; local s = b.sel.deed ; eq(P.get_text()[1], "ui_st_zm_prompt_prisoner") ; ok(down()) ; up() ; eq(fx.deed, s .. "7") ; eq(#fx.given, 0, "the game does not get the key")
+	fx.offers = { ask = true } ; tick(200) ; eq(P.get_text()[2], "[F] ui_st_zm_prompt_deed_ask") ; eq(P.get_text()[3], "[ui_st_zm_prompt_hold F] ui_st_zm_prompt_drag")
 end)
 
 T("a tap with no use here is given back to the game, once", function()

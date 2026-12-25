@@ -41,6 +41,9 @@ FEATURES = {
 	{ id = "f21", module = "zm_f21_still" },
 	{ id = "f22", module = "zm_f22_orders" },
 	{ id = "f23", module = "zm_f23_tripflare" },
+	{ id = "f24", module = "zm_f24_orders" },
+	{ id = "f25", module = "zm_f25_pouches" },
+	{ id = "f26", module = "zm_f26_prisoners" },
 }
 
 LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }
@@ -708,18 +711,20 @@ end
 -- The game's own pair, plus the way back: some mods (Wearable Devices) put empty hands into their place, and
 -- then the engine does not give the weapon back. Calls must come in pairs: one restore too many blocks weapons.
 local BACK_MS, EMPTY_SLOT = 2500, 15
-local away_slot, back_until = nil, nil
+local away_slot, back_until, away_n = nil, nil, 0
 
 function weapon_away(on)
 	local a = db.actor
 	if not a then return end
 	if on then
-		if not back_until then away_slot = a:active_slot() end      -- still on its way back: the slot is known
-		back_until = nil
+		-- Still on its way back, or put away by a second one of us: the slot is known.
+		if not back_until and away_n == 0 then away_slot = a:active_slot() end
+		away_n, back_until = away_n + 1, nil
 		a:hide_weapon()
 	else
 		a:restore_weapon()
-		back_until = time_global() + BACK_MS
+		away_n = math.max(0, away_n - 1)
+		if away_n == 0 then back_until = time_global() + BACK_MS end
 	end
 end
 
@@ -754,6 +759,7 @@ end
 -- (on_disable is NOT called here; it means "player turned the feature off".)
 local function actor_on_net_destroy()
 	started = false
+	away_slot, back_until, away_n = nil, nil, 0
 	for id in pairs(active) do active[id] = false end
 end
 

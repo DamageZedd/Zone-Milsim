@@ -570,6 +570,7 @@ zm_feature = {
 			{ id = "key_wind_right", type = "key_bind", val = 2, def = DEFAULT_KEY_WR },
 			{ id = "key_turrets", type = "key_bind", val = 2, def = DEFAULT_KEY_TURRETS },
 			{ id = "hand", type = "check", val = 1, def = true },
+			{ id = "cold_hands", type = "check", val = 1, def = true },
 			{ id = "twist_invert", type = "check", val = 1, def = false },
 			{ id = "own_bullets", type = "check", val = 1, def = true },
 			{ id = "far_impacts", type = "check", val = 1, def = true },

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f25_empty">
+		<text>Vest empty. The next reload comes out of the pack.</text>
+	</string>
+	<string id="ui_st_zm_f25_last">
+		<text>Last magazine in the vest</text>
+	</string>
+	<string id="ui_st_zm_f25_mags">
+		<text>%d magazines left in the vest</text>
+	</string>
+	<string id="ui_st_zm_f25_rounds">
+		<text>%d rounds left in the vest</text>
+	</string>
+	<string id="ui_st_zm_f25_digging">
+		<text>Digging ammunition out of the pack</text>
+	</string>
+	<string id="ui_st_zm_f25_filling">
+		<text>Filling the pouches from the pack. Stay where you are.</text>
+	</string>
+	<string id="ui_st_zm_f25_full">
+		<text>Pouches filled</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f25">
+		<text>F25 Vest and Pack</text>
+	</string>
+	<string id="ui_mcm_zm_f25_desc">
+		<text>The pouches of your vest hold six magazines, three for the pistol, two without an outfit. When they are empty a reload means putting the weapon down and digging in the pack. In a lull they fill up again while you stay where you are. Off with a magazine mod.</text>
+	</string>
+</string_table>

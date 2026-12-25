@@ -259,7 +259,23 @@ local function wear(w)
 end
 
 -- The dials follow the setting: by hand in dial mode, by themselves otherwise (devices, keys).
+-- Wet, cold hands: two minutes in heavy rain under open sky make the fingers slow, one minute under a roof warms them.
+local WET_MS, DRY_MS, SLOWEST = 120000, 60000, 0.35
+local wet, wet_t = 0, nil
+function E.rain()
+	if zm_core.cfg("f05", "cold_hands") == false or level.rain_factor() < 0.15 then return 0 end
+	local p = device().cam_pos
+	return ray_pick(vector():set(p.x, p.y + 0.3, p.z), vector():set(0, 1, 0), 50, rq_target.rqtStatic, db.actor):query() and 0 or level.rain_factor()
+end
+function weather(t)
+	local u = wet_t and math.min(2000, t - wet_t) or 0
+	wet_t = t
+	local r = E.rain()
+	wet = math.max(0, math.min(1, wet + (r > 0 and u * math.min(1, r * 1.5) / WET_MS or -u / DRY_MS)))
+end
+function hand_speed() return 1 - (1 - SLOWEST) * wet end
 local function follow(w, dt)
+	dt = dt * hand_speed()
 	local d = worn
 	local e, wi = Z().get_turret(d.id)
 	local want = { elev = e, wind = wi }
@@ -440,6 +456,7 @@ function take_off()
 end
 
 function on_game_start()
+	zm_core.tick("f05", 1000, weather)
 	RegisterScriptCallback("actor_on_update", update)
 	RegisterScriptCallback("on_key_press", on_key_press)
 	RegisterScriptCallback("on_mouse_wheel", on_mouse_wheel)

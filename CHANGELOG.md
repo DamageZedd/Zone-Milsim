@@ -21,6 +21,13 @@ All notable changes to **Zone Milsim** are documented in this file.
 - **Weapons come back** after dragging or being revived, also with mods that put empty hands into their place (Wearable Devices).
 - **Keeping still (F21):** crouch or lie flat without moving and you are noticed much later; a companion beside you reports what he sees.
 
+### Added: mission orders, vest and pack, prisoners
+- **Mission orders (F24):** your jobs as orders of five paragraphs at the paper map: enemy as a report with a time on it, target grid, support, signal. Mark a rally point; smoke at your feet in a fight sends the squad back there. A page sums the job up.
+- **Vest and pack (F25):** six magazines in the vest reload as quickly as ever. After that you put the weapon down and dig in the pack. In a lull the pouches fill up again while you stay where you are.
+- **Prisoners (F26):** question wounded enemies. Dress the wound first and you get the truth, otherwise perhaps a lie or silence. What they say goes on the map.
+- **Wet, cold hands:** two minutes in heavy rain and your hand turns the scope dials much slower; under a roof it warms up. Option in F05.
+- **List of lessons in the menu:** the Boot Camp button shows every lesson with your best time and takes you straight to it.
+
 ### Added: Milsim Boot Camp
 - Lesson 14 Map and compass: find out where you are, then find three places by their grid reference.
 - Lesson 13 Obstacle course: a run over the course, then three plates at 50 m with a racing pulse. Your best times hang by the flag. The camp has a loading picture.

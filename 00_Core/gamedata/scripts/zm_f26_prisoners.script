@@ -1,0 +1,211 @@
+--[[
+	Zone Milsim - F26 Prisoners (zm_f26_prisoners)
+	An enemy who lies wounded can tell something. Look at his body and dress his wound, look at his head and question him.
+	Whoever was helped tells the truth: where others of his people are and about how many. Whoever was not says nothing
+	as often as not, or a wrong place. What he says goes on the paper map (F19). A prisoner is out of the fight: nobody
+	shoots at him, he shoots at nobody. Your companions spare the wounded. Killing him costs you your good name.
+	The prompt and the key are in zm_prompts. Design: docs/features/f26.md
+--]]
+
+local FID = "f26"
+local REACH_M, LEAVE_M = 2.2, 3.2
+local ASK_MS, AID_MS = 5000, 4000
+local TELL, LIE = 0.45, 0.75               -- not helped: up to the first he tells the truth, up to the second he lies
+local MOST = 2                             -- places he knows
+local NO_TALK = { monolith = true, zombied = true }
+local GOOD, BAD = 20, -60                  -- good name for helping, for killing
+
+local floor, sin, cos, rad = math.floor, math.sin, math.cos, math.rad
+local fmt = string.format
+
+E = {}
+function E.now() return zm_core.now() end
+function E.gt(id) return game.translate_string("ui_st_zm_f26_" .. id) end
+function E.random() return math.random() end
+function E.on() return zm_core.enabled(FID) and not zm_bootcamp.here() end
+function E.obj(id) return level.object_by_id(id) end
+function E.enemy(o) return o:relation(db.actor) == game_object.enemy end
+function E.down(o) return zm_core.is_npc_downed(o) end
+function E.comm(o) return o:character_community() end
+function E.name(o) return o:character_name() end
+function E.dist(o) return zm_core.dist(o:position(), db.actor:position()) end
+function E.busy() return zm_core.is_actor_downed() or not db.actor:alive() or zm_core.enabled("f04") and zm_f04_drag.is_dragging() end
+function E.away(on) zm_core.weapon_away(on) end
+function E.bandages() return zm_f02_triage.count_items("bandage") end
+function E.use_bandage()
+	local it = zm_f02_triage.find_item("bandage")
+	if not it then return false end
+	if utils_item and utils_item.discharge then utils_item.discharge(it) else alife_release(it) end
+	return true
+end
+function E.say(name, text)
+	actor_menu.set_msg(1, name .. ": " .. text, 7)
+	db.actor:give_game_news(name, text, "ui_inGame2_PD_Lider", 0, 10000)
+end
+function E.sound() utils_obj.play_sound("interface\\inv_properties") end
+function E.reputation(n) db.actor:change_character_reputation(n) end
+function E.clock() return fmt("%02d:%02d", level.get_time_hours(), level.get_time_minutes()) end
+function E.mark(x, z, text) if zm_core.enabled("f19") then zm_f19_map.info_mark(x, z, text) end end
+function E.grid(x, z) return zm_f19_map.grid(x, z) end
+function E.inside(x, z)                    -- on the sheet, not at its very edge
+	local s = zm_f19_map.sheet()
+	return not s or x > s[2] + 40 and x < s[4] - 40 and z > s[3] + 40 and z < s[5] - 40
+end
+function E.faction(c) return game.translate_string("st_faction_" .. c) end
+function E.range(n) return zm_f24_orders.range_of(n, E.random()) end
+-- Others of his people on this level, nearest first: { x, z, n, d }
+function E.others(o)
+	local t, comm, p, own = {}, E.comm(o), o:position(), alife_object(o:id())
+	own = own and own.group_id
+	for sid in pairs(SIMBOARD.squads or {}) do
+		local q = alife_object(sid)
+		if q and q.id ~= own and q.player_id == comm and q.position and simulation_objects.is_on_the_actor_level(q) then
+			local d = ((q.position.x - p.x) ^ 2 + (q.position.z - p.z) ^ 2) ^ 0.5
+			local n = q:npc_count()
+			if n > 0 and d > 30 then t[#t + 1] = { x = q.position.x, z = q.position.z, n = n, d = d } end
+		end
+	end
+	table.sort(t, function(a, b) return a.d < b.d end)
+	return t
+end
+-- Out of the fight: he gets no medkit from the game's script and does not recover by himself.
+function E.keep_down(id)
+	local st = db.storage[id]
+	local w = st and st.wounded
+	if w then
+		w.autoheal = false
+		if w.wound_manager then w.wound_manager.can_use_medkit = false end
+	end
+end
+-- Your companions do not shoot a man who lies wounded and could still talk.
+function E.spares(obj, enemy) return zm_core.is_companion(obj:id()) and IsStalker(enemy) and enemy:id() ~= 0 and enemy:wounded() and not NO_TALK[E.comm(enemy)] end
+function E.exists(id) return alife():object(id) ~= nil end
+
+local held = {}                    -- [id] = { aid, asked }: enemies who are prisoners now
+
+function is_prisoner(id) return held[id] ~= nil end
+function prisoners() return held end
+
+local job = nil                    -- { id, kind, t0, ms }
+-- What can be done with him: { aid = bandages or nil, ask = true or nil }, nil = nothing.
+function offers(o)
+	if job or not E.on() or not o:alive() or not E.enemy(o) or not E.down(o) or NO_TALK[E.comm(o)] or E.dist(o) > REACH_M then return nil end
+	local h = held[o:id()] or {}
+	local n = not h.aid and not h.asked and E.bandages() or 0
+	local r = { aid = n > 0 and n or nil, ask = not h.asked or nil }
+	return (r.aid or r.ask) and r or nil
+end
+
+local function finish() if job then job = nil ; E.away(false) end end
+function working() return job and job.id end
+function line()
+	if job then return E.gt("doing_" .. job.kind), math.max(0, math.min(1, (E.now() - job.t0) / job.ms)) end
+end
+
+function start(id, kind)
+	local o = E.obj(id)
+	local can = o and not job and not E.busy() and offers(o)
+	if not can or not can[kind] then return false end
+	job = { id = id, kind = kind, t0 = E.now(), ms = kind == "aid" and AID_MS or ASK_MS }
+	held[id] = held[id] or {}                          -- from now on nobody shoots at him
+	E.keep_down(id)
+	E.away(true)
+	return true
+end
+
+local function answer(o, h)
+	local name, k = E.name(o), h.aid and 0 or E.random()
+	h.asked = true
+	zm_core.emit("f26_asked", o:id(), h.aid == true)
+	if k >= LIE then return E.say(name, E.gt("silent")) end
+	local list = E.others(o)
+	if #list == 0 then return E.say(name, E.gt("knows_nothing")) end
+	local words, who = {}, E.faction(E.comm(o))
+	for i = 1, math.min(MOST, #list) do
+		local q = list[i]
+		local x, z = q.x, q.z
+		if k >= TELL then                              -- a lie: the wrong place
+			local a, r = E.random() * 360, 180 + 150 * E.random()
+			for turn = 0, 330, 30 do
+				x, z = q.x + sin(rad(a + turn)) * r, q.z + cos(rad(a + turn)) * r
+				if E.inside(x, z) then break end
+			end
+		end
+		x, z = floor(x / 10 + 0.5) * 10, floor(z / 10 + 0.5) * 10
+		local lo, hi = E.range(q.n)
+		words[#words + 1] = fmt(E.gt("place"), E.grid(x, z), lo, hi)
+		E.mark(x, z, fmt(E.gt("mark"), who, lo, hi, E.clock()))
+	end
+	E.say(name, fmt(E.gt("tells"), table.concat(words, "; ")))
+end
+
+function tick(now)
+	local j = job
+	if not j then return end
+	local o = E.obj(j.id)
+	if not o or not o:alive() or not E.down(o) or E.busy() or E.dist(o) > LEAVE_M then return finish() end
+	if now - j.t0 < j.ms then return end
+	finish()
+	local h = held[j.id]
+	E.sound()
+	if j.kind == "aid" then
+		if not E.use_bandage() then return end
+		h.aid = true
+		E.reputation(GOOD)
+		E.say(E.name(o), E.gt("thanks"))
+	else answer(o, h) end
+end
+
+function watch()
+	for id in pairs(held) do
+		if not E.exists(id) then held[id] = nil else E.keep_down(id) end
+	end
+end
+
+local function on_enemy_eval(obj, enemy, flags)
+	if not (flags and obj and enemy) or not zm_core.enabled(FID) then return end
+	if held[obj:id()] or held[enemy:id()] or E.spares(obj, enemy) then flags.override, flags.result = true, false end
+end
+-- Somebody else's bullet: a man who had him in his sights before does not let go at once.
+local function before_hit(npc, shit, _, flags)
+	if next(held) == nil or not npc or not held[npc:id()] or not zm_core.enabled(FID) then return end
+	local who = shit and shit.draftsman
+	if who and who:id() ~= 0 then
+		shit.power = 0
+		if flags then flags.ret_value = false end
+	end
+end
+local function death(victim, who)
+	local id = victim and victim:id()
+	if not id or not held[id] then return end
+	held[id] = nil
+	if job and job.id == id then finish() end
+	if who and who:id() == 0 then
+		E.reputation(BAD)
+		E.say(E.gt("radio"), E.gt("shot_him"))
+	end
+end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f26",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f26_desc" } } end,
+	on_enable = function() end,
+	on_disable = finish,
+	save = function(t) t.held = held end,
+	load = function(t)
+		job = nil
+		held = type(t) == "table" and type(t.held) == "table" and t.held or {}
+	end,
+}
+
+function on_game_start()
+	zm_core.on("actor_downed", finish, FID)
+	zm_core.tick(FID, 100, tick)
+	zm_core.tick(FID, 1000, watch)
+	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)
+	RegisterScriptCallback("npc_on_before_hit", before_hit)
+	RegisterScriptCallback("npc_on_death_callback", death)
+	RegisterScriptCallback("actor_on_net_destroy", function() job = nil end)
+end

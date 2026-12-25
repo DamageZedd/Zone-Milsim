@@ -1,0 +1,93 @@
+--[[
+	Zone Milsim - Boot Camp: the list of lessons in the menu (zm_bootcamp_list)
+	Behind the button of the main and the pause menu: every lesson with its best time, the camp without a lesson, and
+	in the camp the way back. A lesson chosen outside is noted in the option file and starts when the camp is up.
+--]]
+
+local GUI = nil
+local W, ROW_H, TOP = 430, 24, 150
+
+local function put(w, x, y, ww, h)
+	w:SetWndPos(vector2():set(x, y))
+	w:SetWndSize(vector2():set(ww, h))
+end
+
+class "ZmCampList" (CUIScriptWnd)
+
+function ZmCampList:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self:SetAutoDelete(true)
+	local ok, r = pcall(utils_xml.screen_ratio)
+	self.r = ok and type(r) == "number" and r > 0 and r or 1
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_prompts.xml")
+	local function fill(a, red, green, blue)
+		local s = xml:InitStatic("strip", self)
+		s:SetTextureColor(GetARGB(a, red, green, blue))
+		return s
+	end
+	self.shade, self.back = fill(120, 0, 0, 0), fill(235, 24, 24, 20)
+	self.title, self.note = xml:InitTextWnd("title", self), xml:InitTextWnd("line", self)
+	self.rows = {}
+	for i = 1, 20 do self.rows[i] = { back = fill(0, 238, 196, 112), left = xml:InitTextWnd("line", self), right = xml:InitTextWnd("line", self) } end
+end
+
+function ZmCampList:__finalize() GUI = nil end
+
+function ZmCampList:Start(title, note, items)
+	self.items, self.t = items, time_global()
+	local x, y = 512 - W / 2 * self.r, TOP
+	put(self.shade, 0, 0, 1024, 768)
+	put(self.back, x - 16 * self.r, y - 14, (W + 32) * self.r, 62 + #items * ROW_H)
+	self.title:SetText(title) ; put(self.title, x, y, W * self.r, 18)
+	self.note:SetText(note) ; put(self.note, x, y + 18, W * self.r, 18)
+	for i, q in ipairs(self.rows) do
+		local it = items[i]
+		q.back:Show(it ~= nil) ; q.left:Show(it ~= nil) ; q.right:Show(it ~= nil)
+		if it then
+			q.y = y + 42 + (i - 1) * ROW_H
+			put(q.back, x - 8 * self.r, q.y, (W + 16) * self.r, ROW_H - 2)
+			put(q.left, x, q.y + 2, 300 * self.r, 17) ; q.left:SetText(it.text)
+			put(q.right, x + 330 * self.r, q.y + 2, 110 * self.r, 17) ; q.right:SetText(it.right or "")
+		end
+	end
+end
+
+function ZmCampList:Under()
+	local c = GetCursorPosition()
+	if math.abs(c.x - 512) > (W / 2 + 8) * self.r then return nil end
+	for i = 1, #self.items do local q = self.rows[i] if c.y >= q.y and c.y < q.y + ROW_H - 2 then return i end end
+end
+
+function ZmCampList:Update()
+	CUIScriptWnd.Update(self)
+	local hot = self:Under()
+	for i = 1, #self.items do self.rows[i].back:SetTextureColor(GetARGB(i == hot and 70 or 0, 238, 196, 112)) end
+end
+
+function ZmCampList:OnKeyboard(dik, action)
+	CUIScriptWnd.OnKeyboard(self, dik, action)
+	if action ~= ui_events.WINDOW_KEY_PRESSED or time_global() - self.t < 200 and device().time_delta > 0 then return true end
+	if dik == DIK_keys.DIK_ESCAPE then self:HideDialog()
+	elseif dik == DIK_keys.MOUSE_1 then
+		local i = self:Under()
+		if i then
+			self:HideDialog()
+			self.items[i].act()
+		end
+	end
+	return true
+end
+
+function show()
+	local M, C = zm_bootcamp_menu, zm_bootcamp_course
+	local inside, items = M.E.in_camp(), {}
+	for _, s in ipairs(C.lessons()) do
+		items[#items + 1] = { text = s.name, right = s.best and string.format("%.1f s", s.best) or "", act = function() M.lesson(s.id) end }
+	end
+	if inside then items[#items + 1] = { text = M.E.text("leave"), act = function() M.leave() end }
+	else items[#items + 1] = { text = M.E.text("no_lesson"), act = function() M.enter() end } end
+	GUI = GUI or ZmCampList()
+	GUI:Start(M.E.text("menu"), M.E.text(inside and "list_in" or M.E.in_game() and "list_save" or "list_out"), items)
+	if not GUI:IsShown() then GUI:ShowDialog(true) end
+end

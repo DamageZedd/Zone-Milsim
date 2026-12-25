@@ -71,6 +71,7 @@ function E.fire(x, z)                    -- nil: no radio, or F14 is off
 	return function() zm_f14_fires.call_at(x, z) end
 end
 
+function E.orders() return zm_core.enabled("f24") and zm_f24_orders or nil end
 function E.squad() return zm_core.enabled("f22") and zm_f22_orders.ready() and zm_f22_orders or nil end
 
 local sights = {}                  -- newest first: { az, r = metres or nil, t }
@@ -100,7 +101,7 @@ local function add(m)
 end
 
 local function off(m, x, z)               -- how far (x, z) is from a mark
-	if m.k == "cross" or m.k == "squad" then return way(x, z, m.x, m.z) end
+	if m.k ~= "line" and m.k ~= "way" then return way(x, z, m.x, m.z) end
 	local x2, z2 = m.x2, m.z2
 	if m.k == "line" then x2, z2 = line_end(m) end
 	local dx, dz = x2 - m.x, z2 - m.z
@@ -122,6 +123,23 @@ function squad_mark(x, z)
 	if x then add({ k = "squad", x = x, z = z }) end
 end
 
+-- The rally point (F24): one on each sheet.
+function rally()
+	for _, m in ipairs(list()) do if m.k == "rally" then return m.x, m.z end end
+end
+local function set_rally(x, z)
+	local l = list()
+	for i = #l, 1, -1 do if l[i].k == "rally" then table.remove(l, i) end end
+	add({ k = "rally", x = x, z = z })
+end
+-- A cross somebody else puts on the map, with a note beside it; n = level, the one you are on when left out.
+function info_mark(x, z, text, n)
+	n = n or E.level()
+	marks[n] = marks[n] or {}
+	table.insert(marks[n], { k = "info", x = x, z = z, s = text })
+	if #marks[n] > MARKS then table.remove(marks[n], 1) end
+end
+
 -- A click on the paper; reach = how many metres off the rubber still takes a mark. Returns what was done.
 function click(x, z, reach)
 	if tool == "line" then
@@ -129,6 +147,10 @@ function click(x, z, reach)
 		if not s then return nil end
 		add({ k = "line", x = x, z = z, az = s.az, r = s.r })
 	elseif tool == "cross" then add({ k = "cross", x = x, z = z })
+	elseif tool == "rally" then
+		set_rally(x, z)
+		tool = "line"
+		return "rally"
 	elseif tool == "way" then
 		if not first then first = { x = x, z = z } return "first" end
 		add({ k = "way", x = first.x, z = first.z, x2 = x, z2 = z })
@@ -157,6 +179,12 @@ end
 function wipe() marks[E.level()] = nil end
 function can_fire() return E.fire(0, 0) ~= nil end
 function can_order() return E.squad() ~= nil end
+function fall_back()
+	local s, x, z = E.squad(), rally()
+	if not s or not x then return end
+	close()
+	s.send(x, z, "falling_back")
+end
 function call_back()
 	local s = E.squad()
 	if not s then return end
@@ -177,6 +205,8 @@ function is_open() return open_now end
 function close()
 	if not open_now then return end
 	open_now, first = false, nil
+	local o = E.orders()
+	if o then o.put_away() end
 	E.window(false)
 end
 function open()

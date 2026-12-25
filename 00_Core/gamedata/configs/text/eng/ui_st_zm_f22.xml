@@ -30,4 +30,7 @@
 	<string id="ui_mcm_zm_f22_desc">
 		<text>With the paper map open choose Squad: go there and click a place. Your companions go there, take post and report. Squad: follow me calls them back. Out of earshot you need a radio.</text>
 	</string>
+	<string id="ui_st_zm_f22_falling_back">
+		<text>Falling back to the rally point!</text>
+	</string>
 </string_table>

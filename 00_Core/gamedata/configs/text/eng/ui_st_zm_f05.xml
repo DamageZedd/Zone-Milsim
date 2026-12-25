@@ -156,4 +156,10 @@
 	<string id="ui_mcm_zm_f05_own_reticle_desc">
 		<text>Scopes with dials show a mil reticle: one mark is 1 mil, ten clicks of a dial, at every zoom. Off: the reticle the scope came with, whose marks do not fit the dials.</text>
 	</string>
+	<string id="ui_mcm_zm_f05_cold_hands">
+		<text>Wet, cold hands</text>
+	</string>
+	<string id="ui_mcm_zm_f05_cold_hands_desc">
+		<text>Two minutes in heavy rain under open sky: your hand turns the dials much slower. Under a roof it warms up again.</text>
+	</string>
 </string_table>

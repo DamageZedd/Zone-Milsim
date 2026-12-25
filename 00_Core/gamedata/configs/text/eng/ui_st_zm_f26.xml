@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_st_zm_f26_doing_ask">
+		<text>Questioning</text>
+	</string>
+	<string id="ui_st_zm_f26_doing_aid">
+		<text>Dressing his wound</text>
+	</string>
+	<string id="ui_st_zm_f26_thanks">
+		<text>Thank you. You did not have to do that.</text>
+	</string>
+	<string id="ui_st_zm_f26_silent">
+		<text>I tell you nothing.</text>
+	</string>
+	<string id="ui_st_zm_f26_knows_nothing">
+		<text>I am alone out here. There is nobody else.</text>
+	</string>
+	<string id="ui_st_zm_f26_tells">
+		<text>Others of us are there: %s</text>
+	</string>
+	<string id="ui_st_zm_f26_place">
+		<text>grid %s, %d to %d heads</text>
+	</string>
+	<string id="ui_st_zm_f26_mark">
+		<text>%s %d-%d, %s</text>
+	</string>
+	<string id="ui_st_zm_f26_radio">
+		<text>Radio</text>
+	</string>
+	<string id="ui_st_zm_f26_shot_him">
+		<text>You killed a prisoner. Word gets around.</text>
+	</string>
+	<string id="ui_mcm_menu_zm_f26">
+		<text>F26 Prisoners</text>
+	</string>
+	<string id="ui_mcm_zm_f26_desc">
+		<text>Look at the head of a wounded enemy to question him, at his body to dress his wound first. Whoever was helped tells the truth, others may lie or say nothing. The places go on your paper map.</text>
+	</string>
+</string_table>
