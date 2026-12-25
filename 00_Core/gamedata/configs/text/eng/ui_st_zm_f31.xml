@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mcm_menu_zm_f31">
+		<text>F31 Compass</text>
+	</string>
+	<string id="ui_mcm_zm_f31_desc">
+		<text>Hold the map key (M): your left hand raises the compass that belongs to the paper map. Read the red degrees under the black line. The aim key brings the sights to your eye: wire on the target, bearing in the lens. The mouse wheel turns the bezel by three degrees a click. Hold the key again to put it away. Running shakes the dial, anomalies pull it aside.</text>
+	</string>
+</string_table>

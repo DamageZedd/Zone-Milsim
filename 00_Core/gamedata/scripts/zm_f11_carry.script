@@ -37,6 +37,9 @@ DATA = {
 		pos = { -0.067238, 0.040447, 0.006532 }, rot = { 130.388, -76.097, -4.14 } },
 	zm_ballistic_calc = { visual = [[dynamics\zm\zm_ballistic_calc_hud.ogf]], show = 1.53, hide = 1.27,
 		pos = { -0.068104, 0.043081, 0.010883 }, rot = { 170.251, -84.502, 17.522 } },
+	-- The compass (F31) belongs to the paper map: no slot of its own, no screen. Its grip and motions are its own (assets/tools/make_compass_hands.py).
+	zm_compass = { visual = [[dynamics\zm\zm_compass_case.ogf]], show = 0.87, hide = 0.67, loose = true, fit = "zm_f31_compass", item = "zm_f19_map",
+		pos = { -0.122161, -0.003078, 0.022764 }, rot = { 85.379, -26.66, -12.976 } },
 }
 
 -- Raised weapon: right hand offset, metres and degrees (pitch, yaw, roll).
@@ -66,6 +69,7 @@ function E.slot_section()
 	return it and it:section() or nil
 end
 
+function E.carries(item) return db.actor ~= nil and db.actor:object(item) ~= nil end
 function E.detector_section()
 	local it = db.actor and db.actor:active_detector()
 	return it and it:section() or nil
@@ -118,6 +122,7 @@ function E.attach(sec)
 	t:set_position(d.pos[1], d.pos[2], d.pos[3])
 	t:set_rotation(d.rot[1], d.rot[2], d.rot[3])
 	t:set_scale(1)
+	if d.fit then return _G[d.fit].fitted(t) end
 	local function v3(key)
 		local r = {}
 		for n in string.gmatch(ini_sys:r_string_ex(sec, key) or "", "[^,%s]+") do r[#r + 1] = tonumber(n) or 0 end
@@ -190,13 +195,14 @@ end
 
 -- ----------------------------------------------------------------- queries
 function supported(sec) return DATA[sec] ~= nil and zm_core.enabled(FID) and E.available() end
+function hiding() return s ~= nil and s.phase == "hide" end
 function is_up() return s ~= nil and s.phase ~= "hide" end
 function busy() return s ~= nil end       -- also while it is being put away
 function section() return is_up() and s.sec or nil end
 -- The programmable device in the left hand, carried or drawn as a detector.
 function held_section()
 	local sec = section() or E.detector_section()
-	return DATA[sec or ""] and sec or nil
+	return DATA[sec or ""] and not DATA[sec].loose and sec or nil
 end
 
 -- ----------------------------------------------------------------- show / hide
@@ -232,12 +238,20 @@ local function begin(sec, auto)
 	zm_core.dbg(FID, "carry: %s up", sec)
 end
 
+-- Is it at hand: in the device slot, or carried with something else.
+function has(sec)
+	local d = DATA[sec]
+	if d and d.loose then return E.carries(d.item) end
+	return E.slot_section() == sec
+end
+
 -- auto = put the device away again after programming. False when it cannot be used now.
 function show(sec, auto)
 	if s and s.phase == "hide" then drop() end
 	if s or pend then return true end
-	if not supported(sec) or E.slot_section() ~= sec or aiming then return false end
-	if E.right_hand() ~= "weapon" then return false end
+	if not supported(sec) or not has(sec) or aiming then return false end
+	local hand = E.right_hand()
+	if hand ~= "weapon" and not (DATA[sec].loose and hand == "none") then return false end
 	if E.ready() then begin(sec, auto) else pend = { sec = sec, auto = auto, t = now(), next_t = 0 } end
 	return true
 end
@@ -263,10 +277,10 @@ local function update()
 	local t = now()
 	if t >= sharp_t then
 		sharp_t = t + 100
-		sharp(held_section() ~= nil)
+		sharp(held_section() ~= nil or is_up())
 	end
 	if pend then
-		if E.right_hand() ~= "weapon" or t - pend.t > RETRY_FOR_MS then pend = nil
+		if E.right_hand() ~= "weapon" and not DATA[pend.sec].loose or t - pend.t > RETRY_FOR_MS then pend = nil
 		elseif t >= pend.next_t then
 			pend.next_t = t + RETRY_MS
 			if E.ready() then local p = pend ; pend = nil ; begin(p.sec, p.auto) end
@@ -280,7 +294,7 @@ local function update()
 		elseif part ~= 1 or E.lost() then drop(true, "hide interrupted") end
 		return
 	end
-	if E.slot_section() ~= s.sec then return hide("not equipped") end
+	if not has(s.sec) then return hide("not equipped") end
 	if not s.attached and t - s.t >= ATTACH_MS then
 		s.attached = true
 		if not E.attach(s.sec) then return drop(false, "no model") end
@@ -330,7 +344,8 @@ local function update()
 	end
 	if s.phase == "show" and t - s.t >= DATA[s.sec].show * 1000 then s.phase = "held" end
 	if s.phase == "held" then
-		local anm = E.move_anm()
+		local anm, fit = E.move_anm(), DATA[s.sec].fit
+		if fit then anm = _G[fit].motion(anm) end
 		if anm ~= s.anm then play(anm) end
 	end
 end
@@ -342,6 +357,7 @@ local function is_slot_key(bind)
 	return bind == key_bindings.kWPN_NEXT
 end
 
+local zoom_t = 0
 function on_before_key_press(dik, bind, dis, flags)
 	if dis or not flags or flags.ret_value == false or key_bindings == nil then return end
 	if not zm_core.enabled(FID) or E.menu_open() or zm_f11_program.is_open() then return end
@@ -362,6 +378,12 @@ function on_before_key_press(dik, bind, dis, flags)
 		elseif is_up() then
 			flags.ret_value = false
 		end
+	elseif bind == kb.kWPN_ZOOM and is_up() and DATA[s.sec].fit then          -- the compass goes to the eye instead
+		flags.ret_value = false
+		if now() - zoom_t > 200 then           -- the engine reports it again and again while the key is down
+			_G[DATA[s.sec].fit].sight()
+		end
+		zoom_t = now()
 	elseif (bind == kb.kWPN_ZOOM or bind == kb.kWPN_RELOAD) and is_up() then
 		hide("aim or reload")
 	elseif is_up() and s.phase ~= "hide" and E.right_hand() == "none" and is_slot_key(bind) then

@@ -234,3 +234,19 @@ anm_idle_aim             = zm_vector21_aim, idle
 anm_idle_moving          = zm_vector21_walk, idle
 anm_idle_moving_crouch   = zm_vector21_walk, idle, 0.75
 anm_idle_sprint          = zm_vector21_sprint, idle
+
+; The compass of F31 is no item: the paper map carries it. Its section only holds the sounds.
+[zm_compass]
+snd_draw                 = weapons\detector\detector_8_draw
+snd_holster              = weapons\detector\detector_8_holster
+
+; Its own hand motions: at the chest, the sights at the eye, and the way between.
+[zm_compass_carry_hud]:zm_kestrel_carry_hud
+anm_show                 = zm_compass_show
+anm_hide                 = zm_compass_hide
+anm_idle                 = zm_compass_idle
+anm_idle_moving          = zm_compass_walk
+anm_idle_sprint          = zm_compass_sprint
+anm_eye_in               = zm_compass_eye_in
+anm_eye                  = zm_compass_eye
+anm_eye_out              = zm_compass_eye_out

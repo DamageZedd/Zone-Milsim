@@ -48,6 +48,7 @@ FEATURES = {
 	{ id = "f28", module = "zm_f28_ambush" },
 	{ id = "f29", module = "zm_f29_raid" },
 	{ id = "f30", module = "zm_f30_hold" },
+	{ id = "f31", module = "zm_f31_compass" },
 }
 
 LIMBS = { "head", "torso", "leftarm", "rightarm", "leftleg", "rightleg" }

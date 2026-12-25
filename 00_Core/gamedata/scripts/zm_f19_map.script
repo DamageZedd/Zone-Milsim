@@ -57,6 +57,7 @@ function E.carried() return db.actor:object(MAP) ~= nil end
 function E.level() return level.name() end
 function E.heading() local d = device().cam_dir return deg(atan2(d.x, d.z)) % 360 end
 function E.free() return db.actor:alive() and not zm_core.is_actor_downed() and not zm_prompts.E.menu_open() end
+function E.compass() if not zm_f31_compass.toggle() then E.msg("hands") end end
 function E.window(on) zm_f19_map_ui.show(on) end
 function E.msg(id) actor_menu.set_msg(1, E.gt(id), 4) end
 function E.sound() utils_obj.play_sound("interface\\inv_open") end
@@ -236,8 +237,23 @@ function open()
 	E.window(true)
 end
 
+-- A tap opens the map, held the key raises the compass (F31).
+local HOLD_MS = 300
+local held_t = nil
 local function on_key(dik)
-	if zm_core.enabled(FID) and not open_now and zm_core.is_key(dik, FID, "key") and E.carried() and E.free() then open() end
+	if not zm_core.enabled(FID) or open_now or not zm_core.is_key(dik, FID, "key") or not E.carried() or not E.free() then return end
+	if not zm_core.enabled("f31") then return open() end
+	held_t = E.now()
+end
+local function on_key_up(dik)
+	if not held_t or not zm_core.is_key(dik, FID, "key") then return end
+	held_t = nil
+	if E.free() then open() end
+end
+local function watch_key(now)
+	if not held_t or now - held_t < HOLD_MS then return end
+	held_t = nil
+	if E.free() then E.compass() end
 end
 
 -- "Read" in the inventory
@@ -285,5 +301,7 @@ function on_game_start()
 	zm_core.on("actor_downed", close, FID)
 	zm_core.tick(FID, 3000, watch)
 	RegisterScriptCallback("on_key_press", on_key)
+	RegisterScriptCallback("on_key_release", on_key_up)
+	zm_core.tick(FID, 50, watch_key)
 	RegisterScriptCallback("actor_on_net_destroy", function() open_now, sights, first = false, {}, nil ; zm_f19_map_ui.reset() end)
 end

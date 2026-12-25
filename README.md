@@ -36,6 +36,7 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 | **F28** | Ambush | The squad lies beside a path and waits for your first shot. |
 | **F29** | Raid With a Plan | Scout an objective, set H-hour, squad and mortar start together. |
 | **F30** | Hold the Point | Prepare a place, then hold it against three waves. |
+| **F31** | Compass in the Hand | A US lensatic compass: read bearings at the chest, or sight on a target and read them in the lens. |
 
 ## Milsim Boot Camp
 

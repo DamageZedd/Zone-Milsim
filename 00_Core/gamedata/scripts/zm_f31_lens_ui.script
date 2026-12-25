@@ -1,0 +1,100 @@
+--[[
+	Zone Milsim - F31 what the lens of the compass shows (zm_f31_lens_ui)
+	The red scale of the dial, magnified, sliding under the black line. Drawn on the glass by zm_f31_compass (set_ui);
+	fonts do not draw there, so digits and strokes are pieces of the dial's own picture. The picture lies inside the
+	plate, larger than the hole: the plate cuts it round. Sizes in metres.
+--]]
+
+local GUI = nil
+W, H = 0.0116, 0.0116                      -- the hole is 0.0106
+local SPAN = 30                            -- degrees across it
+local STROKES, DIGITS = 8, 9
+local DIGIT_W, DIGIT_H = 0.00135, 0.0024
+local TICK_Y, NUM_Y = 0.0030, 0.0062
+
+local floor = math.floor
+
+function get_ui()
+	if not GUI then GUI = ZmCompassLens() end
+	return GUI
+end
+
+local function put(w, x, y, ww, h)
+	w:SetWndPos(vector2():set(x, y))
+	w:SetWndSize(vector2():set(ww, h))
+	w:Show(true)
+end
+
+-- The row of the texture for a brightness of 0 to 1: its shader takes no colour, so the picture is there four times.
+local ROWS = { 1, 0.6, 0.32, 0.14 }
+function row_of(light)
+	local best = 1
+	for i, v in ipairs(ROWS) do if math.abs(v - light) < math.abs(ROWS[best] - light) then best = i end end
+	return best - 1
+end
+
+-- What stands in the lens at reading r: strokes { x, long } and digits { x, n }.
+function scale(r)
+	local strokes, digits, k = {}, {}, W / SPAN
+	for g = math.ceil((r - SPAN / 2) / 5) * 5, floor((r + SPAN / 2) / 5) * 5, 5 do
+		local x = W / 2 + (g - r) * k
+		strokes[#strokes + 1] = { x, g % 10 == 0 }
+		if g % 20 == 0 then
+			local s = tostring(g % 360)
+			for i = 1, #s do
+				local dx = x + (i - 1 - #s / 2) * DIGIT_W
+				if dx >= 0 and dx + DIGIT_W <= W then digits[#digits + 1] = { dx, tonumber(s:sub(i, i)) } end
+			end
+		end
+	end
+	return strokes, digits
+end
+
+class "ZmCompassLens" (CUIScriptWnd)
+
+function ZmCompassLens:__init() super()
+	self:Show(true)
+	self:SetWndSize(vector2():set(W, H))
+	local xml = CScriptXmlInit()
+	xml:ParseFile("ui_zm_f31_lens.xml")
+	local function pool(n, what)
+		local t = {}
+		for i = 1, n do t[i] = xml:InitStatic(what, self) t[i]:Show(false) end
+		return t
+	end
+	self.card = xml:InitStatic("card", self)
+	put(self.card, 0, 0, W, H)
+	self.tick = pool(STROKES, "red")
+	self.digit = pool(DIGITS, "digit")
+	self.line = xml:InitStatic("ink", self)
+	self.lit = nil
+	put(self.line, W / 2 - 0.00007, 0.0005, 0.00014, 0.0055)
+end
+
+function ZmCompassLens:Update()
+	CUIScriptWnd.Update(self)
+	local r = zm_f31_compass.in_lens()
+	self.card:Show(r ~= nil)
+	self.line:Show(r ~= nil)
+	local function cell(x, w) return Frect():set(x, 1622 + self.lit * 105, x + w, 1702 + self.lit * 105) end
+	local lit = r and row_of(zm_f31_compass.light()) or self.lit
+	if lit ~= self.lit then
+		self.lit = lit
+		self.card:SetTextureRect(cell(1310, 60))
+		self.line:SetTextureRect(cell(1210, 60))
+		for _, w in ipairs(self.tick) do w:SetTextureRect(cell(1110, 60)) end
+	end
+	local strokes, digits = {}, {}
+	if r then strokes, digits = scale(r) end
+	for i, w in ipairs(self.tick) do
+		local t = strokes[i]
+		if t then put(w, t[1] - 0.00011, TICK_Y, 0.00022, t[2] and 0.0026 or 0.0017) else w:Show(false) end
+	end
+	for i, w in ipairs(self.digit) do
+		local t = digits[i]
+		if t then
+			w:SetTextureRect(cell(22 + t[2] * 100, 56))
+			put(w, t[1], NUM_Y, DIGIT_W, DIGIT_H)
+		else w:Show(false) end
+	end
+end

@@ -273,6 +273,16 @@ Mark the objective, then scout from two sides: whoever you have not seen is not 
 
 Choose a place with one covered side. Flares 40 to 60 m out, the squad where you cannot look, a rally point behind you. The next wave never comes from where the last one did.
 
+### 3.25 Compass in the hand (F31)
+
+Hold **`M`**: your left hand raises the compass, whatever weapon the right one holds.
+
+* **Somebody calls "contact, bearing 110":** turn until the red 110 stands under the black line. That is where to look.
+* **Report a bearing yourself:** press the **aim key**. Lay the wire on the target, read the red number in the lens, press it again to lower the compass.
+* Stand still for a few seconds: the dial swings and settles. Hold it level. Running shakes it, anomalies pull it aside.
+* **At night:** set the bezel with the **mouse wheel** so its long light covers the north arrow. Walk so that the two stay together.
+* Hold **`M`** again to put it away.
+
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
 1. **Range it:** look through the **Vector 21** and press the **fire key**. If it moves, hold the key and follow it. The range goes to the Kestrel and the Nomad.

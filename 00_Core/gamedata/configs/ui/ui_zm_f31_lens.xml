@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<!-- Zone Milsim F31: pieces of the dial's picture for the lens, placed by zm_f31_lens_ui in metres -->
+<w>
+	<card x="0" y="0" width="0.001" height="0.001" stretch="1">
+		<texture shader="hud\p3d" x="720" y="1860" width="120" height="120">item\zm\zm_compass_dial</texture>
+	</card>
+	<red x="0" y="0" width="0.001" height="0.001" stretch="1">
+		<texture shader="hud\p3d" x="120" y="1860" width="120" height="120">item\zm\zm_compass_dial</texture>
+	</red>
+	<ink x="0" y="0" width="0.001" height="0.001" stretch="1">
+		<texture shader="hud\p3d" x="420" y="1860" width="120" height="120">item\zm\zm_compass_dial</texture>
+	</ink>
+	<digit x="0" y="0" width="0.001" height="0.001" stretch="1">
+		<texture shader="hud\p3d" x="22" y="1610" width="96" height="180">item\zm\zm_compass_dial</texture>
+	</digit>
+</w>

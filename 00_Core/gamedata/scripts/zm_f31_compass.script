@@ -1,0 +1,203 @@
+--[[
+	Zone Milsim - F31 Compass in the hand (zm_f31_compass)
+	The compass that belongs to the paper map (F19): the US lensatic compass, after its maker's manual. Hold the map key:
+	the left hand raises it, beside whatever the right hand holds (zm_f11_carry), and it opens.
+	  centre hold      lid flat, lens folded back: read the red degrees under the black line. "Bearing 110": turn until 110 stands there.
+	  compass to cheek the aim key: lid upright, lens at the eye. Lay the wire on the target, read its bearing in the lens.
+	The dial floats on its pivot and is braked by induction: at rest within six seconds. It swings while you turn and run,
+	sticks when the case is not level, is locked while the lens is folded down, and anomalies pull it aside. The wheel
+	turns the bezel, 120 clicks of three degrees. Seven tritium lights glow at night.
+	Models: assets/tools/make_compass.py. The scale in the lens: zm_f31_lens_ui. Design: docs/features/f31.md
+--]]
+
+local FID = "f31"
+SEC = "zm_compass"
+-- The loose parts: hinge or place in the case (x, y up, z ahead, metres) and what they hang on.
+local PARTS = { { "bezel" }, { "dial" }, { "case_light" }, { "bezel_light", on = "bezel" }, { "dial_light", on = "dial" },
+	{ "lid", at = { 0, 0.0116, 0.033 } }, { "lid_light", on = "lid" }, { "lens", at = { 0, 0.0124, -0.033 } } }
+-- Degrees the lid and the lens are turned up.
+local SHUT, CHEST, EYE = { lid = 180, lens = 0 }, { lid = 0, lens = 125 }, { lid = 86, lens = 116 }
+local SIGHT_MS = 530                       -- the hand on its way to the eye or back
+local FREE_DEG = 45                        -- the lens folded farther down than this lifts the dial off its pivot
+local TURN_S = 6                           -- how fast lid and lens follow
+local LEVEL_DEG = 28                       -- looking farther up or down the case is not level: the dial drags
+local CLICK = 3
+local PULL, DAMP = 24, 2.2                 -- the dial as a spring: at rest within six seconds, as the maker promises
+local SWING_RUN, SWING_WALK = 9, 2.2       -- degrees it is thrown about
+local ANOMALY_M, ANOMALY_DEG = 14, 70
+
+local floor, deg, rad, sin, cos, atan2, sqrt, abs, max, min = math.floor, math.deg, math.rad, math.sin, math.cos, math.atan2, math.sqrt, math.abs, math.max, math.min
+
+E = {}
+function E.now() return zm_core.now() end
+function E.heading() local d = device().cam_dir return deg(atan2(d.x, d.z)) % 360 end
+function E.hiding() return zm_f11_carry.hiding() end
+function E.moving() return IsMoveState("mcSprint") and "run" or IsMoveState("mcAnyMove") and (IsMoveState("mcCrouch") and "slow" or "walk") or nil end
+function E.random() return math.random() * 2 - 1 end
+function E.anomalies()                     -- { x, z } of those near you
+	local t, p = {}, db.actor:position()
+	for _, a in pairs(db.anomaly_by_name or {}) do
+		local o = a and a.object
+		local q = o and o:position()
+		if q and abs(q.y - p.y) < 8 and (q.x - p.x) ^ 2 + (q.z - p.z) ^ 2 < ANOMALY_M ^ 2 then t[#t + 1] = { x = q.x, z = q.z } end
+	end
+	return t, p.x, p.z
+end
+function E.sun() local ok, v = pcall(function() return weather.get_value_vector("sun_color").y end) return ok and v or 0.4 end      -- 0.02 at night, 0.4 to 0.5 by day
+function E.torch() local ok, v = pcall(function() return db.actor:object("device_torch"):torch_enabled() end) return ok and v == true end
+function E.click() pcall(function() sound_object([[zm\zm_kestrel_click]]):play(db.actor, 0, sound_object.s2d) end) end
+local parts = {}                   -- [name] = attachment
+-- The picture in the lens: its upper left corner, inside the plate, which it runs along.
+local LENS_UI = { -0.0058, 0.0066, 0.0219 }
+function E.fit(c)                          -- the loose parts onto the case
+	parts = {}
+	for _, p in ipairs(PARTS) do
+		local to = p.on and parts[p.on] or c
+		local t = to:add_attachment("zm_compass_" .. p[1], [[dynamics\zm\zm_compass_]] .. p[1] .. ".ogf")
+		if not t then return false end
+		t:set_type(script_attachment_type.Hud)
+		t:set_position(p.at and p.at[1] or 0, p.at and p.at[2] or 0, p.at and p.at[3] or 0)
+		t:set_scale(1)
+		parts[p[1]] = t
+	end
+	local l = parts.lens
+	l:set_ui("zm_f31_lens_ui.get_ui")
+	l:set_ui_bone(0)
+	l:set_ui_position(LENS_UI[1], LENS_UI[2], LENS_UI[3])
+	l:set_ui_rotation(0, 90, 0)
+	return true
+end
+function E.turn(what, d) if parts[what] then parts[what]:set_rotation(-d, 0, 0) end end      -- d to the right; the engine's headings go left
+function E.fold(what, d) if parts[what] then parts[what]:set_rotation(0, d, 0) end end
+function E.pitch() return deg(math.asin(max(-1, min(1, device().cam_dir.y)))) end
+
+local at, speed, last_t = nil, 0, nil      -- where north of the dial points in the world, degrees; how fast it moves
+local set = 0                      -- the bezel: its mark stands this many degrees right of the line
+local pull, look_t = 0, 0
+local eye = false                  -- compass to cheek
+local eye_t = nil                  -- when the hand set off
+local now_at = nil                 -- { lid, lens }: where the parts are
+
+local function side(a) return (a + 180) % 360 - 180 end
+function reading() return at and (E.heading() - at) % 360 or nil end      -- the number under the line
+function bezel_set() return set end
+
+-- How far something near pulls the needle off north.
+local function disturbance()
+	local list, x, z = E.anomalies()
+	local sum = 0
+	for _, a in ipairs(list) do
+		local dx, dz = a.x - x, a.z - z
+		local d = sqrt(dx * dx + dz * dz)
+		local k = max(0, 1 - d / ANOMALY_M)
+		sum = sum + side(deg(atan2(dx, dz))) * k * k
+	end
+	return max(-ANOMALY_DEG, min(ANOMALY_DEG, sum))
+end
+
+function pose()
+	E.fold("lid", now_at.lid)
+	E.fold("lens", now_at.lens)
+end
+function sighting() return eye end
+function sight()                           -- the aim key: to the eye and back
+	eye, eye_t = not eye, E.now()
+	E.click()
+	zm_core.emit("f31_sight", eye)
+end
+-- Which motion the hand plays, anm being the one for standing, walking or running. Running takes it from the eye.
+function motion(anm)
+	if eye and anm == "anm_idle_sprint" then sight() end
+	if eye_t and E.now() - eye_t < SIGHT_MS then return eye and "anm_eye_in" or "anm_eye_out" end
+	return eye and "anm_eye" or anm
+end
+-- What stands in the lens: the number under the line, nil while the plate is not at the eye.
+function in_lens() return eye and now_at and abs(now_at.lens - EYE.lens) < 8 and reading() or nil end
+
+-- How bright the picture in the lens is, 0 to 1: it has no light of its own, but the engine draws it as if.
+function light() return max(E.torch() and 0.7 or 0, 0.15 + 0.77 * min(1, E.sun() / 0.4)) end
+
+function fitted(case)                      -- zm_f11_carry has put the case into the hand
+	at, speed, last_t, look_t, eye = side(E.random() * 25), 0, nil, 0, false
+	now_at = { lid = SHUT.lid, lens = SHUT.lens }
+	eye_t = nil
+	if not E.fit(case) then return false end
+	E.turn("bezel", set)
+	pose()
+	return true
+end
+
+function update(now)
+	if not at then return end
+	local dt = last_t and min(0.05, (now - last_t) / 1000) or 0
+	last_t = now
+	if now >= look_t then
+		look_t = now + 1000
+		pull = disturbance()
+	end
+	local to = E.hiding() and SHUT or eye and EYE or CHEST
+	for k, v in pairs(now_at) do now_at[k] = abs(to[k] - v) < 0.2 and to[k] or v + (to[k] - v) * min(1, dt * TURN_S) end
+	pose()
+	if now_at.lens < FREE_DEG then                          -- locked: the dial goes round with the case
+		at, speed = side(at + side(E.heading() - (locked_h or E.heading()))), 0
+		locked_h = E.heading()
+		return E.turn("dial", at - E.heading())
+	end
+	locked_h = nil
+	local level = abs(E.pitch()) < LEVEL_DEG
+	local m = E.moving()
+	local throw = m == "run" and SWING_RUN or m == "walk" and SWING_WALK or m == "slow" and SWING_WALK / 2 or 0
+	local want = pull + throw * sin(now / 170) * (0.7 + 0.3 * sin(now / 410))
+	speed = speed + (side(want - at) * (level and PULL or PULL * 0.15) - speed * (level and DAMP or DAMP * 3)) * dt
+	at = side(at + speed * dt)
+	E.turn("dial", at - E.heading())
+end
+
+-- The body turns under the dial: the liquid takes a little of it along.
+local last_h = nil
+locked_h = nil
+function drag_along()
+	local h = E.heading()
+	if last_h and at and not locked_h then at = side(at + side(h - last_h) * 0.12) end
+	last_h = h
+end
+
+function wheel(dir)
+	set = (set + (dir > 0 and CLICK or -CLICK)) % 360
+	E.turn("bezel", set)
+	E.click()
+end
+
+function up() return zm_f11_carry.section() == SEC end
+function toggle()                          -- the map key was held (F19)
+	if up() then zm_f11_carry.hide("key") return true end
+	return zm_f11_carry.show(SEC)
+end
+
+local function reset() at, last_t, last_h, locked_h, now_at, eye = nil, nil, nil, nil, nil, false end
+
+zm_feature = {
+	id = FID,
+	name = "ui_mcm_menu_zm_f31",
+	defaults = {},
+	mcm_options = function() return { { id = "desc", type = "desc", text = "ui_mcm_zm_f31_desc" } } end,
+	on_enable = function() end,
+	on_disable = function() if up() then zm_f11_carry.close() end end,
+	save = function(t) t.set = set end,
+	load = function(t) reset() ; set = type(t) == "table" and tonumber(t.set) or 0 end,
+}
+
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", function()
+		if at and zm_f11_carry.busy() then
+			drag_along()
+			update(E.now())
+		elseif at then reset() end
+	end)
+	RegisterScriptCallback("on_mouse_wheel", function(dir, flags)
+		if not up() or zm_prompts.E.menu_open() then return end
+		if type(flags) == "table" then flags.ret_value = false end
+		wheel(dir)
+	end)
+	RegisterScriptCallback("actor_on_net_destroy", reset)
+end

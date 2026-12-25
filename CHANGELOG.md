@@ -32,6 +32,7 @@ All notable changes to **Zone Milsim** are documented in this file.
 - **Fire and movement (F27):** hold the order key: the squad covers while you move; hold it again and they move past you while you cover. Enemies under fire notice less, so covering fire protects whoever moves.
 - **Ambush (F28):** on the paper map let the squad lie beside a path. They hold their fire and count who walks in; your first shot starts it.
 - **Raid with a plan (F29):** mark an objective, scout it through glass, set H-hour. Your order knows only what you have seen. Squad and mortar start together.
+- **Compass in the hand (F31):** hold the map key. A US lensatic compass with a floating dial, real degrees and mils, its own grip and motions. The aim key brings its sights to the eye with the bearing in the lens; the wheel clicks the bezel; seven tritium lights; anomalies pull the needle.
 - **Hold the point (F30):** five minutes to prepare a place, then three waves from different sides, then relief and pay.
 
 ### Added: Milsim Boot Camp
@@ -40,6 +41,9 @@ All notable changes to **Zone Milsim** are documented in this file.
 - Lesson 13 Obstacle course: a run over the course, then three plates at 50 m with a racing pulse. Your best times hang by the flag. The camp has a loading picture.
 - Lesson 11 Fire and smoke, lesson 12 Final exercise: one run through the camp against the clock, with a report of its parts. Five soldiers now live in the camp.
 - A training camp on a map of its own, reached from the main menu and the pause menu, with seventeen lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol, fire and smoke, final exercise, obstacle course, map and compass, mission orders, vest and pack, prisoners. The map is part of the download (about 60 MB unpacked).
+
+### Changed: impacts without a scope
+- Over iron sights, a red dot or from the hip a bullet leaves its hole, the game's own small effect and beyond 60 m one short wisp of dust. No sparks and no hanging clouds. The large puffs stay for magnified scopes, where you correct by them.
 
 ### Changed: every device has a job
 - **Kestrel** is the only source of wind and air. It measures while you hold it; the last reading stays and gets old. Its own solution uses the rifle's book speed.

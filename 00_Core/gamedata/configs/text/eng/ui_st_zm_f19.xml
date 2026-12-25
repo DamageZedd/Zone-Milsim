@@ -156,4 +156,7 @@
 	<string id="ui_st_zm_f19_hold_off">
 		<text>Hold: give it up</text>
 	</string>
+	<string id="ui_st_zm_f19_hands">
+		<text>You need a free left hand for the compass.</text>
+	</string>
 </string_table>

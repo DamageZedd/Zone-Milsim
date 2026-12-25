@@ -207,4 +207,10 @@
 	<string id="ui_mcm_zm_core_f30_enabled_desc">
 		<text>Prepare a place, then hold it against three waves.</text>
 	</string>
+	<string id="ui_mcm_zm_core_f31_enabled">
+		<text>F31 Compass in the hand</text>
+	</string>
+	<string id="ui_mcm_zm_core_f31_enabled_desc">
+		<text>Hold the map key to raise a military compass with a floating dial.</text>
+	</string>
 </string_table>
