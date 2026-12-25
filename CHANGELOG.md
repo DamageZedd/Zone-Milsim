@@ -24,15 +24,16 @@ All notable changes to **Zone Milsim** are documented in this file.
 ### Added: mission orders, vest and pack, prisoners
 - **Mission orders (F24):** your jobs as orders of five paragraphs at the paper map: enemy as a report with a time on it, target grid, support, signal. Mark a rally point; smoke at your feet in a fight sends the squad back there. A page sums the job up.
 - **Vest and pack (F25):** six magazines in the vest reload as quickly as ever. After that you put the weapon down and dig in the pack. In a lull the pouches fill up again while you stay where you are.
-- **Prisoners (F26):** question wounded enemies. Dress the wound first and you get the truth, otherwise perhaps a lie or silence. What they say goes on the map.
+- **Prisoners (F26):** question wounded enemies. Dress the wound first and you get the truth, otherwise perhaps a lie or silence. What they say goes on the map. A bandaged prisoner can be taken along with his hands up and handed over at a camp of your side: money at once, a full report two hours later. Leave him unguarded and he runs.
 - **Wet, cold hands:** two minutes in heavy rain and your hand turns the scope dials much slower; under a roof it warms up. Option in F05.
 - **List of lessons in the menu:** the Boot Camp button shows every lesson with your best time and takes you straight to it.
 
 ### Added: Milsim Boot Camp
+- Lessons 15 Mission orders, 16 Vest and pack, 17 Prisoners, with their boards beside the map lesson.
 - Lesson 14 Map and compass: find out where you are, then find three places by their grid reference.
 - Lesson 13 Obstacle course: a run over the course, then three plates at 50 m with a racing pulse. Your best times hang by the flag. The camp has a loading picture.
 - Lesson 11 Fire and smoke, lesson 12 Final exercise: one run through the camp against the clock, with a report of its parts. Five soldiers now live in the camp.
-- A training camp on a map of its own, reached from the main menu and the pause menu, with fourteen lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol, fire and smoke, final exercise, obstacle course, map and compass. The map is part of the download (about 60 MB unpacked).
+- A training camp on a map of its own, reached from the main menu and the pause menu, with seventeen lessons that end in a timed drill: scopes, firing range, devices, spotter, moving targets, squad lane, kill house, aid post, eyes and ears (with the hot barrel), night patrol, fire and smoke, final exercise, obstacle course, map and compass, mission orders, vest and pack, prisoners. The map is part of the download (about 60 MB unpacked).
 
 ### Changed: every device has a job
 - **Kestrel** is the only source of wind and air. It measures while you hold it; the last reading stays and gets old. Its own solution uses the rifle's book speed.

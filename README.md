@@ -31,13 +31,13 @@ Tactical milsim overhaul for **S.T.A.L.K.E.R. Anomaly 1.5.3 / G.A.M.M.A.**, comb
 | **F23** | Trip Flare | A wire across the path; whoever walks into it stands in white light. |
 | **F24** | Mission Orders | Your jobs as orders of five paragraphs at the paper map, with rally point and smoke as the signal to fall back. |
 | **F25** | Vest and Pack | Quick reloads as long as the pouches hold magazines; after that you dig in the pack. |
-| **F26** | Prisoners | Question wounded enemies; a dressed wound buys the truth. |
+| **F26** | Prisoners | Question wounded enemies; a dressed wound buys the truth. Take them along and hand them over at a camp. |
 
 ## Milsim Boot Camp
 
 ![The gate of the boot camp](docs/previews/boot_camp_gate.jpg)
 
-A training camp on its own map, reached from the main menu and the pause menu: a 1000 m firing range with pop-up and moving targets, a kill house, an aid post, a street for squad and night work, and fourteen lessons, each ending in a timed drill. Your running game is saved before you leave and loaded when you come back. The map uses the base game's textures and grass.
+A training camp on its own map, reached from the main menu and the pause menu: a 1000 m firing range with pop-up and moving targets, a kill house, an aid post, a street for squad and night work, and seventeen lessons, each ending in a timed drill. Your running game is saved before you leave and loaded when you come back. The map uses the base game's textures and grass.
 
 ## Custom AAA 3D Device Models (`assets/blend/`)
 

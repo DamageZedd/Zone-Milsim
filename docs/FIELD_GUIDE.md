@@ -255,6 +255,8 @@ Count your reloads. When *Last magazine in the vest* appears, get behind cover b
 
 Look at the body of a wounded enemy to dress his wound, then at his head to question him. A bandage buys the truth. Without it check what he says before you walk there.
 
+Take him along when a camp of your side is near: **Take him along** at his body, then stay close or leave a companion with him. Before a fight tell him to wait beside your companion. Handed over at the camp he brings money, and two hours later every group of his people on that map.
+
 ## 4. Long-Range Sniper Kill-Chain (600 m+ Cold-Bore Hit)
 
 1. **Range it:** look through the **Vector 21** and press the **fire key**. If it moves, hold the key and follow it. The range goes to the Kestrel and the Nomad.
